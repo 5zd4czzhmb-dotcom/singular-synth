@@ -26,7 +26,7 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
         .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> {
             if (path != "/" && path != "/index.html") return std::nullopt;
             const auto* d = reinterpret_cast<const std::byte*> (BinaryData::index_html);
-            return Web::Resource { { d, d + BinaryData::index_htmlSize }, "text/html" };
+            return Web::Resource { { d, d + BinaryData::index_htmlSize }, "text/html; charset=utf-8" };
         });
     if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
     else { help.setButtonText (juce::CharPointer_UTF8 ("Installer Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }

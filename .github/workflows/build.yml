@@ -25,6 +25,7 @@ jobs:
           npx vite preview --port 4173 --host 127.0.0.1 & sleep 3
           CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ phone
           CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ desk
+          CHROME=$(which google-chrome) node tests/plugin-ui.mjs
       - uses: actions/upload-artifact@v4
         with: { name: web-single, path: web/dist-single }
       - uses: actions/upload-artifact@v4
@@ -51,7 +52,7 @@ jobs:
           args='${{ matrix.args }}'; args="${args/=packages/=$PWD/packages}"
           cmake -B build -S plugin -DCMAKE_BUILD_TYPE=Release $args
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test
       - name: Host test
         shell: bash
         run: |

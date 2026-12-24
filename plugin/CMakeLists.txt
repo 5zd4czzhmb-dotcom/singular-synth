@@ -6,6 +6,14 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Nothing but the VST3 entry points may be visible: a host also made with JUCE would otherwise share inline code with the plugin and crash
+foreach(lang C CXX OBJC OBJCXX)
+  set(CMAKE_${lang}_VISIBILITY_PRESET hidden)
+endforeach()
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+if(MSVC)
+  add_compile_options(/MP)
+endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # no Visual C++ redistributable needed
 
 # JUCE: a local copy with -DJUCE_DIR=..., otherwise downloaded at the pinned version
