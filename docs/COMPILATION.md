@@ -1,6 +1,6 @@
 # Compiler SINGULAR
 
-Le plus simple : ne rien installer. GitHub compile Windows et macOS à chaque envoi (`.github/workflows/build.yml`). Pour une version publique : `git tag v1.0.0 && git push --tags`.
+Le plus simple : ne rien installer. GitHub compile Windows et macOS à chaque envoi (`.github/workflows/build.yml`). Pour ranger les fichiers d'une compilation réussie dans *Releases* sans recompiler : *Actions > release > Run workflow*, avec le numéro de la compilation et un nom comme `v1.0.0`. `git tag v1.0.0 && git push --tags` recompile puis fait la même chose.
 
 ## Sur ta machine
 Il faut [Node.js 22](https://nodejs.org), [CMake 3.22+](https://cmake.org) et Git. JUCE 9.0.7 est téléchargé automatiquement (ou `-DJUCE_DIR=chemin`).
