@@ -69,7 +69,7 @@ export function Knob({ id, label, size = "m" }: { id: string; label?: string; si
   useTopic("p" + i); useTopic("armed"); useTopic("mods");
   const root = useRef<HTMLDivElement>(null), dot = useRef<SVGCircleElement>(null);
   const drag = useDrag(i);
-  const v = store.get(i), n = toNorm(i, v), zero = p.min < 0 && p.max > 0 ? toNorm(i, 0) : 0;
+  const v = store.get(i), n = toNorm(i, v), zero = p.min === -p.max ? toNorm(i, 0) : 0;
   const routes = p.mod ? store.routes().filter((r) => r.dst === i) : [];
   const armedRoute = store.armed ? routes.find((r) => r.src === store.armed) : undefined;
   const angle = START + SWEEP * n;

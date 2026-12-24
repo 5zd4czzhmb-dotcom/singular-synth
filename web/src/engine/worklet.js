@@ -49,6 +49,7 @@ class SingularCore {
     }
   }
 }
+globalThis.SingularCore = SingularCore; // compatibility mode runs the same class on the page
 if (typeof AudioWorkletProcessor !== "undefined") {
   registerProcessor("singular", class extends AudioWorkletProcessor {
     constructor(o) {

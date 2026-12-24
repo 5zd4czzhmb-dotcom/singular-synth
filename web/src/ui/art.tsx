@@ -11,7 +11,7 @@ export const Wordmark = () => <svg className="wordmark" viewBox="0 0 290 36" rol
 export function Skull({ variant }: { variant: "wide" | "phone" }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { let v = 0; const still = reducedMotion(); return onFrame((t) => { const l = Math.min(1, Math.max(audio.meta(0), audio.meta(1)) * 1.3); v += (l - v) * (l > v ? 0.5 : 0.12); ref.current?.style.setProperty("--glow", (0.16 + v * 0.84 + (still ? 0 : 0.07 * Math.sin(t / 900))).toFixed(3)); }); }, []);
-  return <div ref={ref} className={"skull " + variant} aria-hidden="true"><img src={variant === "wide" ? wide : phone} alt="" draggable={false} /><i className="eye l" /><i className="eye r" /><i className="eye third" /></div>;
+  return <div ref={ref} className={"skull " + variant} aria-hidden="true"><div><img src={variant === "wide" ? wide : phone} alt="" draggable={false} /><i className="eye l" /><i className="eye r" /><i className="eye third" /></div></div>;
 }
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */

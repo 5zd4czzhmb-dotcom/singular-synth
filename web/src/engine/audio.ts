@@ -1,5 +1,6 @@
 // Owns the AudioContext and talks to the engine on the audio thread.
 import workletSource from "./worklet.js?raw";
+import "./worklet.js";
 import { bytes, P, type UserTable } from "./core";
 
 type Msg = Record<string, unknown> & { t: string };
@@ -53,7 +54,7 @@ class AudioHost {
     } catch (e) {
       // Compatibility path: same engine, rendered on the main thread.
       console.warn("SINGULAR: AudioWorklet unavailable, using compatibility mode", e);
-      const Core = new Function(workletSource + ";return SingularCore;")();
+      const Core = (globalThis as any).SingularCore;
       const core = new Core(await WebAssembly.compile(bytes), ctx.sampleRate, receive);
       const node = ctx.createScriptProcessor(1024, 0, 2);
       node.onaudioprocess = (ev) => core.render(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
