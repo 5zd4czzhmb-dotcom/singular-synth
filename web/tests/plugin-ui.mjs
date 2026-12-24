@@ -5,6 +5,7 @@ const url = process.argv[2] ?? "http://127.0.0.1:4173/", factory = JSON.parse(fs
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] }), p = await (await b.newContext({ viewport: { width: 1240, height: 800 } })).newPage();
 let bad = 0; const ok = (n, v, x = "") => { if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + n, x); }, errors = []; p.on("pageerror", (e) => errors.push(e.message));
 await p.addInitScript((preset) => {
+  window.__midi = 0; navigator.requestMIDIAccess = () => { window.__midi++; return Promise.reject(new Error("no")); };
   const l = {}; window.__sent = []; window.__host = (n, m) => (l[n] ?? []).forEach((f) => f(m));
   window.__JUCE__ = { backend: { addEventListener: (n, f) => (l[n] ??= []).push(f), emitEvent: (n, m) => { window.__sent.push(m); if (m.t === "ready") setTimeout(() => window.__host("host", { t: "init", state: Array(559).fill(0).map((_, i) => window.__def?.[i] ?? 0), preset, dirty: false, store: { favourites: '["Forest Bass/Moss Roller"]' }, standalone: false }), 20); } } };
 }, factory[0]);
@@ -19,4 +20,6 @@ await p.evaluate(() => { const f = new Float32Array(559 + 27 + 8), s = new Int16
 await p.waitForTimeout(150); ok("tempo du projet", (await p.locator(".tempo input").inputValue()) === "151.5" && (await p.locator(".tempo button").count()) === 0);
 const k = await p.locator('[data-note="43"]').boundingBox(); await p.mouse.click(k.x + 5, k.y + 90); ok("clavier", (await sent("on")).length === 1 && (await sent("off")).length === 1);
 await p.locator(".tabs button").nth(5).click(); await p.getByText("Exporter", { exact: true }).click(); ok("export par le plugin", JSON.parse((await sent("export"))[0].text).format === "singular-preset"); await p.locator(".star").first().click(); ok("favoris gardés par le plugin", JSON.parse((await sent("store")).at(-1).v).length === 2);
-ok("aucune erreur", !errors.length, errors.join(" | ")); await p.screenshot({ path: "/tmp/plugin-ui.png" }); await b.close(); process.exit(bad ? 1 : 0);
+ok("aucune demande MIDI dans le plugin", (await p.evaluate(() => window.__midi)) === 0);
+ok("sources sur une ligne", (await p.locator(".dock .sources").boundingBox()).height < 60);
+ok("aucune erreur", !errors.length, errors.join(" | ")); await p.locator(".tabs button").first().click(); await p.waitForTimeout(200); await p.screenshot({ path: "/tmp/plugin-ui.png" }); await b.close(); process.exit(bad ? 1 : 0);

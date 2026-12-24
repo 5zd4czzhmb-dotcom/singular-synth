@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { audio } from "../engine/audio";
+import { audio, plugin } from "../engine/audio";
 import { noteName } from "../engine/core";
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -34,12 +34,13 @@ export function Keyboard({ octaves }: { octaves: number }) {
     addEventListener("keydown", d); addEventListener("keyup", u); addEventListener("blur", blur);
     return () => { removeEventListener("keydown", d); removeEventListener("keyup", u); removeEventListener("blur", blur); };
   }, [first]);
-  useEffect(() => { // hardware MIDI, where the browser offers it
+  useEffect(() => { // hardware MIDI, where the browser offers it: asked on the first touch, never in the plugin (the host sends the notes)
     let access: any; const nav = navigator as any;
-    if (!nav.requestMIDIAccess) return;
+    if (plugin || !nav.requestMIDIAccess) return;
     const msg = (e: any) => { const [s, a, b] = e.data, t = s & 0xf0; if (t === 0x90 && b) audio.noteOn(a, b / 127); else if (t === 0x80 || t === 0x90) audio.noteOff(a); else if (t === 0xe0) audio.bend(((b << 7) + a - 8192) / 8192); else if (t === 0xb0 && a === 1) audio.wheel(b / 127); };
-    nav.requestMIDIAccess().then((m: any) => { access = m; const bind = () => m.inputs.forEach((i: any) => (i.onmidimessage = msg)); bind(); m.onstatechange = bind; }, () => {});
-    return () => access?.inputs.forEach((i: any) => (i.onmidimessage = null));
+    const ask = () => nav.requestMIDIAccess().then((m: any) => { access = m; const bind = () => m.inputs.forEach((i: any) => (i.onmidimessage = msg)); bind(); m.onstatechange = bind; }, () => {});
+    addEventListener("pointerdown", ask, { once: true });
+    return () => { removeEventListener("pointerdown", ask); access?.inputs.forEach((i: any) => (i.onmidimessage = null)); };
   }, []);
   return (
     <div className="keyboard">
