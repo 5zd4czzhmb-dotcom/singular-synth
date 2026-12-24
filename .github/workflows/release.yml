@@ -1,0 +1,23 @@
+# Publishes the files of a finished "build" run as a GitHub release, without building again.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "Id of the build run", required: true }
+      tag: { description: "Release name, such as v1.0.0", required: true }
+      prerelease: { description: "Mark as a test version", type: boolean, default: true }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D in
+          mkdir out; find in -name "SINGULAR-*.zip" -exec cp {} out/ \;
+          for w in in/window-*; do [ -f "$w/window.png" ] && cp "$w/window.png" "out/$(basename "$w").png"; done
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --target "$SHA" --title "SINGULAR $TAG" --notes "Build run $RUN" ${{ inputs.prerelease && '--prerelease' || '' }}
