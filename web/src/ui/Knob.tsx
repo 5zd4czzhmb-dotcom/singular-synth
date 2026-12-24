@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from "react";
+import { audio } from "../engine/audio";
+import { P, format, idx, isStepped, parse, toNorm, toReal } from "../engine/core";
+import { store, useTopic } from "../state/store";
+import { onFrame } from "./frame";
+
+const START = 135, SWEEP = 270;
+const polar = (a: number, r: number) => { const t = (a * Math.PI) / 180; return [50 + r * Math.cos(t), 50 + r * Math.sin(t)]; };
+function arc(from: number, to: number, r: number) {
+  if (Math.abs(to - from) < 0.002) return "";
+  const a = START + SWEEP * Math.min(from, to), b = START + SWEEP * Math.max(from, to), [x0, y0] = polar(a, r), [x1, y1] = polar(b, r);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+
+/** Numeric read-out that turns into a text field. */
+export function Value({ i, className }: { i: number; className?: string }) {
+  const [editing, setEditing] = useState(false);
+  useTopic("p" + i);
+  const v = store.get(i);
+  if (editing)
+    return (
+      <input className="value-edit" autoFocus defaultValue={format(i, v)} aria-label={`Valeur de ${P[i].name}`} inputMode={P[i].unit === "note" ? "text" : "decimal"}
+        onFocus={(e) => e.target.select()}
+        onBlur={(e) => { const n = parse(i, e.target.value); if (n !== null) store.edit(() => store.set(i, n)); setEditing(false); }}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setEditing(false); }} />
+    );
+  return <button className={"value " + (className ?? "")} onClick={() => setEditing(true)} aria-label={`${P[i].name} : ${format(i, v)}, toucher pour saisir`}>{format(i, v)}</button>;
+}
+
+/** Shared drag behaviour for every rotary or draggable control. */
+export function useDrag(i: number, opts: { pixels?: number } = {}) {
+  const last = useRef({ y: 0, x: 0, n: 0, tap: 0, moved: false });
+  return {
+    onPointerDown(e: React.PointerEvent) {
+      if (e.button) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      (e.currentTarget as HTMLElement).focus?.({ preventScroll: true });
+      const now = performance.now(), l = last.current;
+      store.begin();
+      if (store.armed) {
+        const r = store.routes().find((q) => q.src === store.armed && q.dst === i);
+        if (P[i].mod && !r) store.route(store.armed, i, 0.2);
+        l.n = store.routes().find((q) => q.src === store.armed && q.dst === i)?.amt ?? 0;
+      } else {
+        if (now - l.tap < 300 && !l.moved) store.set(i, P[i].def);
+        l.n = toNorm(i, store.get(i));
+      }
+      l.y = e.clientY; l.x = e.clientX; l.tap = now; l.moved = false;
+    },
+    onPointerMove(e: React.PointerEvent) {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      const l = last.current, d = l.y - e.clientY + (e.clientX - l.x) * 0.6;
+      l.y = e.clientY; l.x = e.clientX;
+      if (!d) return;
+      if (Math.abs(d) > 0.6) l.moved = true;
+      const steps = isStepped(i) ? P[i].max - P[i].min : 0;
+      const range = (opts.pixels ?? (steps ? Math.min(260, Math.max(90, steps * 13)) : 210)) * (e.shiftKey ? 8 : 1);
+      if (store.armed) { if (!P[i].mod) return; l.n = Math.min(1, Math.max(-1, l.n + d / (range * 0.9))); store.route(store.armed, i, Math.abs(l.n) < 0.004 ? 0 : l.n); return; }
+      l.n = Math.min(1, Math.max(0, l.n + d / range));
+      store.set(i, toReal(i, l.n));
+    },
+    onPointerUp() { store.end(); },
+    onPointerCancel() { store.end(); },
+  };
+}
+
+export function Knob({ id, label, size = "m" }: { id: string; label?: string; size?: "s" | "m" | "l" | "xl" }) {
+  const i = idx(id), p = P[i];
+  useTopic("p" + i); useTopic("armed"); useTopic("mods");
+  const root = useRef<HTMLDivElement>(null), dot = useRef<SVGCircleElement>(null);
+  const drag = useDrag(i);
+  const v = store.get(i), n = toNorm(i, v), zero = p.min < 0 && p.max > 0 ? toNorm(i, 0) : 0;
+  const routes = p.mod ? store.routes().filter((r) => r.dst === i) : [];
+  const armedRoute = store.armed ? routes.find((r) => r.src === store.armed) : undefined;
+  const angle = START + SWEEP * n;
+
+  // live value: follows LFOs, envelopes, macros
+  useEffect(() => {
+    if (!p.mod) return;
+    let shown = false;
+    return onFrame(() => {
+      const el = dot.current; if (!el) return;
+      const live = audio.live(i), base = toNorm(i, store.get(i));
+      const on = live !== null && Math.abs(live - base) > 0.004 && audio.meta(2) + (/^fx|^master/.test(p.id) ? 1 : 0) > 0;
+      if (on) { const [x, y] = polar(START + SWEEP * live!, 45.5); el.setAttribute("cx", x.toFixed(1)); el.setAttribute("cy", y.toFixed(1)); }
+      if (on !== shown) { shown = on; el.style.opacity = on ? "1" : "0"; }
+    });
+  }, [i]);
+
+  useEffect(() => { // wheel must be non-passive to stop the page from scrolling
+    const el = root.current!; let t = 0;
+    const w = (e: WheelEvent) => { e.preventDefault(); store.begin(); const s = isStepped(i) ? 1 / (p.max - p.min) : e.shiftKey ? 0.002 : 0.012; store.set(i, toReal(i, toNorm(i, store.get(i)) - Math.sign(e.deltaY || e.deltaX) * s)); clearTimeout(t); t = window.setTimeout(() => store.end(), 250); };
+    el.addEventListener("wheel", w, { passive: false });
+    return () => el.removeEventListener("wheel", w);
+  }, [i]);
+
+  const key = (e: React.KeyboardEvent) => {
+    const s = isStepped(i) ? 1 / (p.max - p.min) : e.shiftKey ? 0.002 : 0.02, d = { ArrowUp: s, ArrowRight: s, ArrowDown: -s, ArrowLeft: -s }[e.key];
+    if (d) { e.preventDefault(); store.edit(() => store.set(i, toReal(i, toNorm(i, store.get(i)) + d))); }
+    if (e.key === "Delete" || e.key === "Backspace") store.edit(() => store.set(i, p.def));
+  };
+  const name = label ?? p.name;
+  return (
+    <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}`}>
+      <div ref={root} className="dial" role="slider" tabIndex={0} aria-label={name} aria-valuemin={p.min} aria-valuemax={p.max} aria-valuenow={v} aria-valuetext={format(i, v)} data-param={p.mod ? i : undefined} onKeyDown={key} {...drag}>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path className="track" d={arc(0, 1, 40)} />
+          <path className="amount" d={arc(zero, n, 40)} />
+          {routes.map((r) => <path key={r.k} className="mod-range" d={arc(Math.max(0, Math.min(1, n - (r.src <= 4 || (r.src >= 9 && r.src <= 14) ? r.amt : 0))), Math.max(0, Math.min(1, n + r.amt)), 46.5)} />)}
+          <circle className="seed" cx="50" cy="50" r="30" />
+          <g transform={`rotate(${angle} 50 50)`}><path className="needle" d="M63 50 L77.5 50" /><circle className="spark" cx="76" cy="50" r="2.6" /></g>
+          <circle ref={dot} className="live" r="3.4" style={{ opacity: 0 }} />
+        </svg>
+      </div>
+      <span className="knob-name">{name}</span>
+      {store.armed && p.mod ? <span className="value mod-value">{armedRoute ? (armedRoute.amt > 0 ? "+" : "") + Math.round(armedRoute.amt * 100) + " %" : "—"}</span> : <Value i={i} />}
+    </div>
+  );
+}

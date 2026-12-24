@@ -1,0 +1,16 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { viteSingleFile } from "vite-plugin-singlefile";
+
+// SINGLE=1 produces one self-contained HTML file (engine, fonts and presets inlined).
+const single = !!process.env.SINGLE;
+const links = '<link rel="manifest" href="./manifest.webmanifest" />\n<link rel="apple-touch-icon" href="./icon-180.png" />\n<link rel="icon" type="image/png" href="./icon-192.png" />';
+const pwa = { name: "pwa-links", transformIndexHtml: (html: string) => html.replace("<!--pwa-->", single ? "" : links) };
+export default defineConfig({
+  base: "./",
+  plugins: [react(), pwa, ...(single ? [viteSingleFile()] : [])],
+  define: { __SINGLE__: JSON.stringify(single) },
+  server: { fs: { allow: [".."] } },
+  publicDir: single ? false : "public",
+  build: { target: "es2022", outDir: single ? "dist-single" : "dist", assetsInlineLimit: single ? 1e8 : 2048, chunkSizeWarningLimit: 4000 },
+});

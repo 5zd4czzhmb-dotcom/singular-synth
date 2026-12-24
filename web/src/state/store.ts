@@ -1,0 +1,161 @@
+// Single source of truth for the interface: values, undo history, library, transport.
+import { useSyncExternalStore } from "react";
+import { audio } from "../engine/audio";
+import { P, find, idx, installTable, isStepped, toNorm, toReal, type UserTable } from "../engine/core";
+import { CATEGORIES, MOD_SLOTS, decodeTable, defaults, encodeTable, factory, presetToState, stateToPreset, type Preset } from "./presets";
+
+const KEY = "singular.v1.";
+const read = <T,>(k: string, d: T): T => { try { const s = localStorage.getItem(KEY + k); return s ? JSON.parse(s) : d; } catch { return d; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
+
+interface Entry { state: Float32Array; preset: Preset; tables: (UserTable | null)[]; dirty: boolean }
+
+class Store {
+  values!: Float32Array;
+  preset!: Preset;
+  dirty = false;
+  tables: (UserTable | null)[] = [null, null];
+  user: Preset[] = [];
+  favourites = new Set<string>();
+  bpm = 148;
+  playing = false;
+  armed = 0; // modulation source being assigned (0: none)
+  toast = "";
+  private subs = new Map<string, Set<() => void>>();
+  private versions = new Map<string, number>();
+  private undoStack: Entry[] = [];
+  private redoStack: Entry[] = [];
+  private before: Entry | null = null;
+  private saveTimer = 0;
+  private toastTimer = 0;
+
+  init() {
+    this.user = read<Preset[]>("user", []);
+    this.favourites = new Set(read<string[]>("favourites", []));
+    this.bpm = read("bpm", 148);
+    const last = read<{ preset: Preset; dirty: boolean } | null>("session", null);
+    try {
+      this.apply(last?.preset ?? factory.find((p) => p.name === "Root System")!);
+      this.dirty = !!last?.dirty;
+    } catch { this.apply(factory[0]); }
+    audio.provideState = () => [
+      ...this.tables.map((t, slot) => ({ t: "table", slot, frames: t?.frames ?? 0, data: t ? t.data.slice() : null })),
+      { t: "load", state: this.values.slice() }, { t: "transport", bpm: this.bpm, play: this.playing },
+    ];
+    audio.onstate = () => this.bump("audio");
+  }
+
+  // ---- subscriptions, keyed by topic ("p12" for parameter 12, "mods", "preset", "library", ...)
+  sub(topic: string, f: () => void) { let s = this.subs.get(topic); if (!s) this.subs.set(topic, (s = new Set())); s.add(f); return () => { s!.delete(f); }; }
+  version(topic: string) { return this.versions.get(topic) ?? 0; }
+  bump(topic: string) { this.versions.set(topic, this.version(topic) + 1); this.subs.get(topic)?.forEach((f) => f()); }
+  private bumpAll() { for (const t of [...this.subs.keys()]) this.bump(t); }
+
+  // ---- parameters
+  get(i: number) { return this.values[i]; }
+  set(i: number, v: number) {
+    const p = P[i];
+    v = Math.min(p.max, Math.max(p.min, isStepped(i) ? Math.round(v) : v));
+    if (this.values[i] === v) return;
+    this.values[i] = v;
+    audio.param(i, v);
+    if (!this.dirty) { this.dirty = true; this.bump("preset"); }
+    this.bump("p" + i);
+    if (/^mod\d/.test(p.id)) this.bump("mods");
+    if (p.id.startsWith("order.")) this.bump("order");
+    this.bump("any");
+    this.persist();
+  }
+  setId(id: string, v: number) { this.set(idx(id), v); }
+  /** wrap any edit so that it becomes one undo step */
+  begin() { this.before ??= this.entry(); }
+  end() {
+    const b = this.before; this.before = null;
+    if (!b || (b.state.every((v, i) => v === this.values[i]) && b.tables.every((t, i) => t === this.tables[i]))) return;
+    this.undoStack.push(b); if (this.undoStack.length > 100) this.undoStack.shift();
+    this.redoStack = []; this.bump("history");
+  }
+  edit(f: () => void) { this.begin(); f(); this.end(); }
+  private entry(): Entry { return { state: this.values.slice(), preset: this.preset, tables: [...this.tables], dirty: this.dirty }; }
+  private restore(e: Entry) {
+    const samePreset = e.preset === this.preset;
+    e.tables.forEach((t, i) => { if (t !== this.tables[i]) this.putTable(i, t); });
+    if (samePreset) { const changed: number[] = []; e.state.forEach((v, i) => { if (v !== this.values[i]) changed.push(i); }); this.values = e.state.slice(); changed.forEach((i) => audio.param(i, this.values[i])); }
+    else { this.values = e.state.slice(); audio.load(this.values); }
+    this.preset = e.preset; this.dirty = e.dirty; this.bumpAll(); this.persist();
+  }
+  get canUndo() { return this.undoStack.length > 0; }
+  get canRedo() { return this.redoStack.length > 0; }
+  undo() { const e = this.undoStack.pop(); if (e) { this.redoStack.push(this.entry()); this.restore(e); } }
+  redo() { const e = this.redoStack.pop(); if (e) { this.undoStack.push(this.entry()); this.restore(e); } }
+
+  // ---- modulation matrix
+  slots() { return Array.from({ length: MOD_SLOTS }, (_, k) => { const b = idx(`mod${k + 1}.src`); return { k, base: b, src: this.values[b], dst: this.values[b + 1], amt: this.values[b + 2] }; }); }
+  routes() { return this.slots().filter((r) => r.src > 0 && r.dst >= 0); }
+  /** creates or updates a route; amount 0 with `remove` deletes it */
+  route(src: number, dst: number, amt: number) {
+    const all = this.slots(), hit = all.find((r) => r.src === src && r.dst === dst) ?? all.find((r) => r.src === 0 || r.dst < 0);
+    if (!hit) { this.say("Les 24 emplacements de modulation sont utilisés."); return; }
+    this.set(hit.base, src); this.set(hit.base + 1, dst); this.set(hit.base + 2, amt);
+  }
+  clearSlot(k: number) { const b = idx(`mod${k + 1}.src`); this.edit(() => { this.set(b, 0); this.set(b + 1, -1); this.set(b + 2, 0); }); }
+  arm(src: number) { this.armed = this.armed === src ? 0 : src; this.bump("armed"); }
+
+  // ---- wavetables
+  private putTable(slot: number, t: UserTable | null) { this.tables = this.tables.map((o, i) => (i === slot ? t : o)); installTable(slot, t); audio.userTable(slot, t); this.bump("tables"); }
+  setTable(slot: number, t: UserTable | null) { this.putTable(slot, t); if (!this.dirty) { this.dirty = true; this.bump("preset"); } this.persist(); }
+
+  // ---- presets
+  private apply(p: Preset) {
+    const tables = [0, 1].map((k) => { try { return decodeTable(p.userTables?.[k]); } catch { return null; } });
+    tables.forEach((t, i) => { if (t || this.tables[i]) this.putTable(i, t); });
+    this.values = presetToState(p); this.preset = p; this.dirty = false;
+  }
+  load(p: Preset, preview = false) {
+    this.begin(); this.apply(p); audio.load(this.values); this.end(); this.bumpAll(); this.persist();
+    if (preview) this.preview();
+  }
+  preview() { const v = this.preset.preview ?? { note: 48, seconds: 1.6, sequence: false }; audio.preview(v.note, v.seconds, v.sequence && !this.playing); }
+  all() { return [...factory, ...this.user]; }
+  step(d: number) { const a = this.all(), i = a.findIndex((p) => p.name === this.preset.name && p.category === this.preset.category); this.load(a[(i + d + a.length) % a.length], !this.playing); }
+  random() { const a = this.all(); let p = this.preset; while (p === this.preset) p = a[Math.floor(Math.random() * a.length)]; this.load(p, !this.playing); }
+  /** a musical variation of the current sound: nudges tone, movement and texture, never pitch or level */
+  mutate(amount = 0.16) {
+    this.edit(() => P.forEach((p, i) => {
+      if (isStepped(i) || !p.auto || /^(master|macro|seq|mod)|voice\.(level|pitch|glide)|\.(fine|level|pan)$|env1\.|\.output$|makeup|threshold/.test(p.id)) return;
+      if (Math.random() > 0.45) return;
+      const n = toNorm(i, this.values[i]);
+      if ((n === 0 || n === 1) && Math.random() > 0.18) return;
+      this.set(i, toReal(i, n + (Math.random() + Math.random() - 1) * amount));
+    }));
+    if (!this.playing) this.preview();
+  }
+  isFavourite(p: Preset) { return this.favourites.has(p.category + "/" + p.name); }
+  toggleFavourite(p: Preset) { const k = p.category + "/" + p.name; if (!this.favourites.delete(k)) this.favourites.add(k); write("favourites", [...this.favourites]); this.bump("library"); }
+  current(info?: Partial<Preset>): Preset {
+    const p = this.preset;
+    return stateToPreset(this.values, { name: info?.name ?? p.name, category: info?.category ?? p.category, tags: info?.tags ?? p.tags, description: info?.description ?? p.description, preview: p.preview }, this.tables);
+  }
+  save(name: string, category: string, tags: string[]) {
+    const p: Preset = { ...this.current({ name, category: CATEGORIES.includes(category) ? category : CATEGORIES[0], tags, description: "" }), author: "Moi" };
+    const i = this.user.findIndex((u) => u.name === name);
+    this.user = i >= 0 ? this.user.map((u, k) => (k === i ? p : u)) : [...this.user, p];
+    write("user", this.user); this.preset = p; this.dirty = false; this.bump("library"); this.bump("preset"); this.persist(); this.say(`« ${name} » enregistré.`);
+  }
+  addAll(list: Preset[]) { for (const p of list) this.user = [...this.user.filter((u) => u.name !== p.name), p]; write("user", this.user); this.bump("library"); }
+  remove(p: Preset) { this.user = this.user.filter((u) => u !== p); write("user", this.user); this.bump("library"); }
+  isUser(p: Preset) { return this.user.includes(p); }
+  init_() { this.load({ format: "singular-preset", version: 1, name: "Init", category: "Experimental Sounds", tags: [], params: {}, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } }); }
+  private persist() { clearTimeout(this.saveTimer); this.saveTimer = window.setTimeout(() => write("session", { preset: this.current(), dirty: this.dirty }), 600); }
+
+  // ---- transport
+  setBpm(b: number) { this.bpm = Math.min(300, Math.max(40, Math.round(b * 10) / 10)); audio.transport(this.bpm, this.playing); write("bpm", this.bpm); this.bump("transport"); }
+  setPlaying(p: boolean) { this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
+  say(t: string) { this.toast = t; this.bump("toast"); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast = ""; this.bump("toast"); }, 3600); }
+}
+export const store = new Store();
+export const values = () => store.values;
+export { defaults, encodeTable, find };
+
+export function useTopic(topic: string) { useSyncExternalStore((f) => store.sub(topic, f), () => store.version(topic)); }
+export function useParam(id: string): [number, (v: number) => void, number] { const i = idx(id); useTopic("p" + i); return [store.values[i], (v) => store.edit(() => store.set(i, v)), i]; }

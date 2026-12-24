@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { audio } from "../engine/audio";
+import { idx } from "../engine/core";
+import { store, useParam, useTopic } from "../state/store";
+import { Knob } from "../ui/Knob";
+import { Choice, Icon, Pod, Row, Segments, Toggle } from "../ui/controls";
+import { COLORS, useCanvas } from "../ui/frame";
+
+const LANES = [["pitch", "Pitch"], ["vel", "Vélocité"], ["gate", "Gate"], ["time", "Timing"]] as const;
+type Lane = (typeof LANES)[number][0];
+const s = (k: number, f: string) => idx(`seq${k + 1}.${f}`);
+
+const PATTERNS: Record<string, { on: string; pitch?: number[]; vel?: number[]; gate?: number; accent?: string; slide?: string }> = {
+  "Roulante KBBB": { on: "0111011101110111", vel: [0, 0.75, 0.85, 1] },
+  "Galop": { on: "0011001100110011", vel: [0, 0, 0.8, 1], gate: 0.5 },
+  "Contretemps": { on: "0010001000100010", gate: 0.9 },
+  "Forêt mouvante": { on: "0111011101110110", pitch: [0, 0, 0, 0, 0, 0, 0, -2, 0, 0, 0, 0, 0, 3, 5, 0], vel: [0, 0.7, 0.8, 0.95] },
+  "Dark serrée": { on: "0111111101111111", pitch: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 6, 0], gate: 0.4, vel: [0, 0.8, 0.65, 1] },
+  "Acide glissée": { on: "1101110111011011", pitch: [0, 0, 0, 12, 0, 3, 0, 0, 0, 10, 0, 0, 7, 0, 0, 5], accent: "1001000100100100", slide: "0100010001000010", gate: 0.65 },
+};
+function applyPattern(n: string) {
+  const p = PATTERNS[n];
+  store.edit(() => { store.setId("seq.length", 16); for (let k = 0; k < 16; k++) { store.set(s(k, "on"), +p.on[k]); store.set(s(k, "pitch"), p.pitch?.[k] ?? 0); store.set(s(k, "vel"), p.vel?.[k % p.vel.length] || 0.8); store.set(s(k, "gate"), p.gate ?? 0.55); store.set(s(k, "accent"), +(p.accent?.[k] ?? 0)); store.set(s(k, "slide"), +(p.slide?.[k] ?? 0)); store.set(s(k, "time"), 0); } });
+}
+const FIELDS = ["on", "pitch", "vel", "gate", "accent", "slide", "time"];
+function shift(d: number) { const all = Array.from({ length: 16 }, (_, k) => FIELDS.map((f) => store.get(s(k, f)))), n = store.get(idx("seq.length")); store.edit(() => { for (let k = 0; k < n; k++) FIELDS.forEach((f, j) => store.set(s(k, f), all[(k - d + n) % n][j])); }); }
+function vary() { const scale = [0, 0, 0, 0, 0, 1, 3, 5, 7, -2, -5, 12]; store.edit(() => { for (let k = 0; k < 16; k++) { if (store.get(s(k, "on")) < 0.5) continue; if (Math.random() < 0.3) store.set(s(k, "pitch"), scale[Math.floor(Math.random() * scale.length)]); store.set(s(k, "vel"), 0.6 + Math.random() * 0.4); if (Math.random() < 0.18) store.set(s(k, "accent"), Math.random() < 0.5 ? 1 : 0); if (Math.random() < 0.14) store.set(s(k, "slide"), Math.random() < 0.45 ? 1 : 0); } }); }
+
+function LaneView({ lane }: { lane: Lane }) {
+  const [len] = useParam("seq.length");
+  const range = lane === "pitch" ? [-12, 12] : lane === "time" ? [-0.5, 0.5] : [0, 1], bi = range[0] < 0;
+  const ref = useCanvas((c, w, h) => {
+    const cw = w / 16, step = audio.meta(3), zero = bi ? h / 2 : h - 4;
+    for (let k = 0; k < 16; k++) {
+      const on = store.get(s(k, "on")) > 0.5 && k < len, v = store.get(s(k, lane)), acc = store.get(s(k, "accent")) > 0.5;
+      c.fillStyle = k === step ? "rgba(95,240,182,.20)" : k % 4 === 0 ? "rgba(140,190,180,.07)" : "rgba(140,190,180,.03)"; c.beginPath(); c.roundRect(k * cw + 1.5, 0, cw - 3, h, 5); c.fill();
+      const y = bi ? zero - (Math.max(range[0], Math.min(range[1], v)) / range[1]) * (h / 2 - 8) : zero - v * (h - 10), col = !on ? "#3b4b4c" : acc ? "#d8ffe9" : lane === "time" ? COLORS.alt : COLORS.osc;
+      const g = c.createLinearGradient(0, Math.min(y, zero), 0, Math.max(y, zero) + 1); g.addColorStop(y < zero ? 0 : 1, col); g.addColorStop(y < zero ? 1 : 0, col + "22"); c.fillStyle = g; c.fillRect(k * cw + 5, Math.min(y, zero), cw - 10, Math.abs(y - zero));
+      c.fillStyle = col; if (on) { c.shadowColor = col; c.shadowBlur = 8; } c.beginPath(); c.roundRect(k * cw + 4, y - 2.5, cw - 8, 5, 2.5); c.fill(); c.shadowBlur = 0;
+      if (lane === "pitch" && v && on) { c.fillStyle = "#e6f4ef"; c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillText((v > 0 ? "+" : "") + v, k * cw + cw / 2, y > h / 2 ? y - 8 : y + 17); }
+      if (store.get(s(k, "slide")) > 0.5 && on) { c.strokeStyle = COLORS.alt; c.lineWidth = 2; c.beginPath(); c.moveTo(k * cw + cw / 2, y); c.lineTo((k + 1) * cw + 2, y); c.stroke(); }
+    }
+    if (bi) { c.strokeStyle = "rgba(140,190,180,.3)"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, zero); c.lineTo(w, zero); c.stroke(); }
+  }, true, [lane, len]);
+  const paint = (e: React.PointerEvent) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const r = e.currentTarget.getBoundingClientRect(), k = Math.min(15, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 16))), y = (e.clientY - r.top) / r.height;
+    let v = bi ? (0.5 - y) * 2 * range[1] * 1.12 : (1 - y) * 1.04; if (lane === "time" && Math.abs(v) < 0.03) v = 0;
+    store.set(s(k, lane), Math.max(range[0], Math.min(range[1], v)));
+  };
+  return <canvas ref={ref} className="lane" role="img" aria-label={`Piste ${lane}, dessiner avec le doigt`} onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
+}
+function Cells({ f, label }: { f: "on" | "accent" | "slide"; label: string }) {
+  for (let k = 0; k < 16; k++) useTopic("p" + s(k, f));
+  return <div className="cells" role="group" aria-label={label}><span>{label}</span><div>{Array.from({ length: 16 }, (_, k) => <button key={k} className={k % 4 === 0 ? "beat" : ""} aria-pressed={store.get(s(k, f)) > 0.5} aria-label={`${label}, pas ${k + 1}`} onClick={() => store.edit(() => store.set(s(k, f), store.get(s(k, f)) > 0.5 ? 0 : 1))} />)}</div></div>;
+}
+export function BassView() {
+  const [lane, setLane] = useState<Lane>("pitch"), [on, setOn] = useParam("seq.on"); useTopic("transport");
+  const start = () => { if (!store.playing) { if (on < 0.5) setOn(1); store.setId("seq.mode", 0); store.setPlaying(true); } else store.setPlaying(false); };
+  return <>
+    <Pod title="Séquenceur" className="seq" actions={<><button className={"play" + (store.playing ? " on" : "")} onClick={start}><Icon name={store.playing ? "stop" : "play"} />{store.playing ? "Stop" : "Jouer"}</button><Toggle id="seq.on" label="Actif" /></>}>
+      <div className="segments sub">{LANES.map(([k, n]) => <button key={k} role="radio" aria-checked={lane === k} onClick={() => setLane(k)}>{n}</button>)}</div>
+      <LaneView lane={lane} />
+      <Cells f="on" label="Pas" /><Cells f="accent" label="Accent" /><Cells f="slide" label="Slide" />
+      <Row className="tools"><label className="choice"><span>Motif</span><select value="" onChange={(e) => e.target.value && applyPattern(e.target.value)}><option value="">Choisir…</option>{Object.keys(PATTERNS).map((n) => <option key={n}>{n}</option>)}</select></label><button className="soft" onClick={vary}><Icon name="dice" />Varier</button><button className="soft" aria-label="Décaler à gauche" onClick={() => shift(-1)}><Icon name="prev" /></button><button className="soft" aria-label="Décaler à droite" onClick={() => shift(1)}><Icon name="next" /></button></Row>
+    </Pod>
+    <div className="grid two">
+      <Pod title="Moteur de basse"><Row><Knob id="sub.level" label="Sub" size="l" /><Knob id="osc1.level" label="Main Osc" size="l" /><Knob id="osc2.level" label="Osc 2" size="l" /></Row><Row><Knob id="filter1.cutoff" label="Cutoff" /><Knob id="filter1.env" label="Filter Env" /><Knob id="env2.decay" label="Env Decay" /><Knob id="filter1.drive" label="Filter Drive" /></Row><Row><Knob id="voice.pitchenv" label="Pitch Env" /><Knob id="env3.decay" label="Pitch Decay" /><Knob id="osc1.phase" label="Phase" /><Knob id="env1.decay" label="Amp Decay" /></Row></Pod>
+      <Pod title="Caractère et jeu"><Row><Toggle id="fx.multi.on" label="Multibande" /><Toggle id="fx.width.on" label="Contrôle stéréo" /></Row><Row><Knob id="fx.multi.middrive" label="Drive Mid" /><Knob id="fx.multi.lowdrive" label="Drive Low" /><Knob id="fx.width.monobass" label="Mono Below" /><Knob id="fx.width.width" label="Width" /></Row><Row><Choice id="seq.division" label="Division" /><Segments id="seq.mode" names={["Lecture", "Touche tenue"]} /></Row><Row><Knob id="seq.root" label="Root" /><Knob id="seq.length" label="Length" /><Knob id="seq.swing" label="Swing" /><Knob id="voice.accent" label="Accent" /><Knob id="seq.kick" label="Kick Guide" /></Row></Pod>
+    </div>
+  </>;
+}
