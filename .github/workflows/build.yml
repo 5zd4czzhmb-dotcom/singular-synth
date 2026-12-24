@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: Windows, args: "-A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages" }
+          - { os: windows-latest, name: Windows, args: "-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages" }
           - { os: macos-latest, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
     runs-on: ${{ matrix.os }}
     steps:
@@ -46,6 +46,14 @@ jobs:
       - name: WebView2 SDK
         if: runner.os == 'Windows'
         run: nuget install Microsoft.Web.WebView2 -Version 1.0.1901.177 -OutputDirectory packages
+      - name: Visual C++ environment
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          for %%v in (PATH INCLUDE LIB LIBPATH) do call echo %%v=%%%%v%%>> "%GITHUB_ENV%"
+          echo CC=cl>> "%GITHUB_ENV%"
+          echo CXX=cl>> "%GITHUB_ENV%"
       - name: Configure
         shell: bash
         run: |
@@ -59,6 +67,18 @@ jobs:
           V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
           if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
           "$T" "$V" || { [ "$RUNNER_OS" = macOS ] && lldb -b -o run -k "bt all" -k quit -- "$T" "$V"; exit 1; }
+      - name: Picture of the plugin window
+        shell: bash
+        continue-on-error: true
+        run: |
+          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
+          if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
+          "$T" "$V" 25 & sleep 22
+          if [ "$RUNNER_OS" = Windows ]; then powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save("$PWD\window.png")'; else screencapture -x window.png; fi
+          wait
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with: { name: "window-${{ matrix.name }}", path: window.png }
       - name: pluginval
         shell: bash
         run: |

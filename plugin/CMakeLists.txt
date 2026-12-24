@@ -43,7 +43,7 @@ juce_add_plugin(Singular
 juce_add_binary_data(SingularAssets SOURCES ${SINGULAR_UI} ../presets/factory.json assets/skull.png)
 target_sources(Singular PRIVATE source/Processor.cpp source/PresetFormat.cpp source/Editor.cpp)
 target_compile_definitions(Singular PUBLIC
-  JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+  JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
 target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 option(SINGULAR_LTO "Link-time optimisation of the wrapper (slow to link)" OFF)
 if(SINGULAR_LTO)

@@ -86,4 +86,4 @@ main:not([data-view="osc"]) .skull.phone { height: 74px; overflow: hidden; margi
   .toast { top: 200px; }
 }
 @media (min-width: 900px) and (max-height: 760px) { .top { height: 104px; } .right .knob-name { display: none; } .top .skull { height: 108px; } .brand span { display: none; } }
-@media (min-width: 900px) and (max-width: 1249px) { .brand { display: none; } .dock .sources { gap: 5px; flex-wrap: wrap; padding: 6px 10px; } .dock .source { min-height: 34px; } .dock .source { padding: 0 7px; font-size: 13px; white-space: nowrap; } .left { width: 330px; } .dock .sources .lead { display: none; } .macros .knob { width: 66px; } }
+@media (min-width: 900px) and (max-width: 1249px) { .brand { display: none; } .dock .sources { gap: 5px; flex-wrap: wrap; padding: 6px 10px; } .dock .source { min-height: 34px; } .dock .source { padding: 0 7px; font-size: 13px; white-space: nowrap; } .left { width: 300px; } .left .icon { width: 40px; } .dock .sources .lead { display: none; } .macros .knob { width: 66px; } }

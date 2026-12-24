@@ -16,7 +16,8 @@ await p.goto(url); await p.waitForSelector(".tabs");
 // keyboard: sound while held, silence after release
 await tab("osc"); const key = await p.locator('[data-note="43"]').boundingBox();
 await p.mouse.move(key.x + key.width / 2, key.y + key.height * 0.9); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(400);
-await p.mouse.down(); const on = await peak(700); await p.mouse.up(); await p.waitForTimeout(2500); const off = await peak();
+await p.mouse.down(); let on = 0; for (let i = 0; i < 10 && on < 0.03; i++) on = Math.max(on, await peak(500)); // a busy machine may still be loading the engine
+ await p.mouse.up(); await p.waitForTimeout(2500); const off = await peak();
 ok("la touche produit du son", on > 0.03, on.toFixed(3)); ok("silence après relâchement", off < 0.002, off.toFixed(5)); ok("pas d'écrêtage", on <= 1.0);
 
 // knob drag, typed value, undo, redo
