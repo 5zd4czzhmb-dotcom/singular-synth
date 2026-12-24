@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { audio } from "./engine/audio";
+import { audio, plugin } from "./engine/audio";
 import { store, useTopic } from "./state/store";
 import { Meter, Scope, Skull, Spectrum, Terrain, Wordmark } from "./ui/art";
 import { Choice, Icon, Pod, Row, Segments, Sheet, Toggle, useMedia } from "./ui/controls";
@@ -22,9 +22,9 @@ function PresetBar({ onOpen }: { onOpen: () => void }) {
 }
 function Tempo() {
   useTopic("transport"); const [text, setText] = useState<string | null>(null), taps = useRef<number[]>([]);
-  const commit = () => { const n = parseFloat((text ?? "").replace(",", ".")); if (Number.isFinite(n)) store.setBpm(n); setText(null); };
+  const commit = () => { if (plugin?.hostBpm) return setText(null); const n = parseFloat((text ?? "").replace(",", ".")); if (Number.isFinite(n)) store.setBpm(n); setText(null); };
   const tap = () => { const t = performance.now(), l = taps.current; if (l.length && t - l[l.length - 1] > 1800) l.length = 0; l.push(t); if (l.length > 6) l.shift(); if (l.length > 2) store.setBpm(60000 / ((t - l[0]) / (l.length - 1))); };
-  return <div className="tempo"><label><span>BPM</span><input inputMode="decimal" value={text ?? String(store.bpm)} onFocus={(e) => { setText(String(store.bpm)); const el = e.target; setTimeout(() => el.select()); }} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "ArrowUp") store.setBpm(store.bpm + 1); if (e.key === "ArrowDown") store.setBpm(store.bpm - 1); }} /></label><button className="soft" onClick={tap}>Tap</button></div>;
+  return <div className="tempo"><label><span>BPM</span><input inputMode="decimal" readOnly={!!plugin?.hostBpm} title={plugin?.hostBpm ? "Tempo du projet" : undefined} value={text ?? String(store.bpm)} onFocus={(e) => { setText(String(store.bpm)); const el = e.target; setTimeout(() => el.select()); }} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "ArrowUp") store.setBpm(store.bpm + 1); if (e.key === "ArrowDown") store.setBpm(store.bpm - 1); }} /></label>{!plugin?.hostBpm && <button className="soft" onClick={tap}>Tap</button>}</div>;
 }
 function Transport() { useTopic("transport"); return <button className={"icon transport" + (store.playing ? " on" : "")} aria-label={store.playing ? "Arrêter la lecture" : "Lancer la lecture"} onClick={() => store.setPlaying(!store.playing)}><Icon name={store.playing ? "stop" : "play"} /></button>; }
 function History() { useTopic("history"); return <><button className="icon" aria-label="Annuler" disabled={!store.canUndo} onClick={() => store.undo()}><Icon name="undo" /></button><button className="icon" aria-label="Rétablir" disabled={!store.canRedo} onClick={() => store.redo()}><Icon name="redo" /></button></>; }

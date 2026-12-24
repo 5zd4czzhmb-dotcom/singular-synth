@@ -1,12 +1,14 @@
 // Single source of truth for the interface: values, undo history, library, transport.
 import { useSyncExternalStore } from "react";
-import { audio } from "../engine/audio";
+import { audio, plugin } from "../engine/audio";
+import type { HostInit } from "../engine/plugin";
 import { P, find, idx, installTable, isStepped, toNorm, toReal, type UserTable } from "../engine/core";
 import { CATEGORIES, MOD_SLOTS, decodeTable, defaults, encodeTable, factory, presetToState, stateToPreset, type Preset } from "./presets";
 
 const KEY = "singular.v1.";
-const read = <T,>(k: string, d: T): T => { try { const s = localStorage.getItem(KEY + k); return s ? JSON.parse(s) : d; } catch { return d; } };
-const write = (k: string, v: unknown) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
+let hostStore: Record<string, string> = {};
+const read = <T,>(k: string, d: T): T => { try { const s = plugin ? hostStore[k] : localStorage.getItem(KEY + k); return s ? JSON.parse(s) : d; } catch { return d; } };
+const write = (k: string, v: unknown) => { if (plugin) { if (k === "user" || k === "favourites") plugin.remember(k, JSON.stringify(v)); return; } try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
 
 interface Entry { state: Float32Array; preset: Preset; tables: (UserTable | null)[]; dirty: boolean }
 
@@ -45,6 +47,19 @@ class Store {
     audio.onstate = () => this.bump("audio");
   }
 
+  /** Inside the plugin, the plugin owns the state: it survives closing the window and is saved with the project. */
+  initFromHost(h: HostInit) {
+    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", []));
+    const first = !this.values;
+    const known = this.all().find((p) => p.name === h.preset.name && p.category === h.preset.category), preset: Preset = known ?? h.preset;
+    this.tables = [0, 1].map((k) => { let t: UserTable | null = null; try { t = decodeTable(h.preset.userTables?.[k]); } catch { /* unreadable */ } installTable(k, t); return t; });
+    this.values = Float32Array.from(h.state); this.preset = preset; this.dirty = h.dirty; this.undoStack = []; this.redoStack = []; this.before = null;
+    if (!first) { this.bumpAll(); return; }
+    plugin!.onChanges = (l) => { for (let k = 0; k < l.length; k += 2) if (Math.abs(this.values[l[k]] - l[k + 1]) > 1e-6) { this.values[l[k]] = l[k + 1]; this.bump("p" + l[k]); this.bump("any"); } };
+    plugin!.onTransport = () => { if (plugin!.hostBpm > 0) this.bpm = Math.round(plugin!.hostBpm * 100) / 100; this.playing = plugin!.localPlaying; this.bump("transport"); };
+    let t = 0; this.sub("preset", () => { clearTimeout(t); t = window.setTimeout(() => { const { name, category, tags, description, preview } = this.preset; plugin!.info({ name, category, tags, description, preview, dirty: this.dirty }); }, 0); });
+  }
+
   // ---- subscriptions, keyed by topic ("p12" for parameter 12, "mods", "preset", "library", ...)
   sub(topic: string, f: () => void) { let s = this.subs.get(topic); if (!s) this.subs.set(topic, (s = new Set())); s.add(f); return () => { s!.delete(f); }; }
   version(topic: string) { return this.versions.get(topic) ?? 0; }
@@ -68,8 +83,9 @@ class Store {
   }
   setId(id: string, v: number) { this.set(idx(id), v); }
   /** wrap any edit so that it becomes one undo step */
-  begin() { this.before ??= this.entry(); }
+  begin() { audio.begin(); this.before ??= this.entry(); }
   end() {
+    audio.end();
     const b = this.before; this.before = null;
     if (!b || (b.state.every((v, i) => v === this.values[i]) && b.tables.every((t, i) => t === this.tables[i]))) return;
     this.undoStack.push(b); if (this.undoStack.length > 100) this.undoStack.shift();

@@ -1,0 +1,51 @@
+// Loads the finished .vst3 the way a DAW does and checks sound, automation, sync, project recall, presets and sample rates.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <cstdio>
+static int failures = 0;
+static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); }
+
+struct Transport : juce::AudioPlayHead { double bpm = 148, ppq = 0; bool playing = false; juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm (bpm); p.setPpqPosition (ppq); p.setIsPlaying (playing); return p; } };
+struct Result { float peak = 0, last = 0, step = 0; bool finite = true; };
+static Result run (juce::AudioPluginInstance& p, Transport& t, double sr, int block, double seconds, juce::MidiBuffer first = {}) {
+    juce::AudioBuffer<float> b (juce::jmax (2, p.getTotalNumOutputChannels()), block); Result r; float prev = 0;
+    for (int done = 0; done < (int) (seconds * sr); done += block) {
+        b.clear(); juce::MidiBuffer m; if (done == 0) m = first; p.processBlock (b, m); r.last = b.getMagnitude (0, block); r.peak = juce::jmax (r.peak, r.last);
+        for (int i = 0; i < block; ++i) { const float v = b.getSample (0, i); r.finite = r.finite && std::isfinite (v); r.step = juce::jmax (r.step, std::abs (v - prev)); prev = v; }
+        if (t.playing) t.ppq += block / sr * t.bpm / 60;
+    }
+    return r;
+}
+static juce::MidiBuffer note (int n, bool on) { juce::MidiBuffer m; m.addEvent (on ? juce::MidiMessage::noteOn (1, n, 0.9f) : juce::MidiMessage::noteOff (1, n), 5); return m; }
+static juce::AudioProcessorParameter* find (juce::AudioPluginInstance& p, const char* name) { for (auto* x : p.getParameters()) if (x->getName (100) == name) return x; check (false, juce::String ("parameter ") + name); return p.getParameters()[0]; }
+
+int main (int argc, char** argv) {
+    juce::ScopedJuceInitialiser_GUI gui; if (argc < 2) return 2;
+    juce::VST3PluginFormat format; juce::OwnedArray<juce::PluginDescription> found; format.findAllTypesForFile (found, argv[1]);
+    check (found.size() == 1 && found[0]->isInstrument, "found as one instrument: " + (found.isEmpty() ? juce::String ("nothing") : found[0]->name + ", " + found[0]->category)); if (found.isEmpty()) return 1;
+    juce::String error; auto make = [&] (double sr, int bs) { return std::unique_ptr<juce::AudioPluginInstance> (format.createInstanceFromDescription (*found[0], sr, bs, error)); };
+    for (double sr : { 44100.0, 48000.0, 96000.0 }) {
+        auto p = make (sr, 512); if (! p) { check (false, "instance: " + error); return 1; }
+        Transport t; p->setPlayHead (&t); p->prepareToPlay (sr, 512);
+        auto on = run (*p, t, sr, 512, 1, note (41, true)), off = run (*p, t, sr, 512, 3, note (41, false));
+        check (on.peak > .03f && on.peak <= 1.f && on.finite, "note sounds at " + juce::String (sr) + " Hz, peak " + juce::String (on.peak, 3)); check (off.last < 1e-3f, "silent after note off, " + juce::String (off.last, 6));
+    }
+    auto p = make (48000, 256); Transport t; p->setPlayHead (&t); p->prepareToPlay (48000, 256);
+    int automatable = 0; for (auto* x : p->getParameters()) if (x->getName (100).startsWith ("OSC") || x->getName (100).startsWith ("FILTER")) ++automatable;
+    check (p->getParameters().size() > 200 && automatable > 60, juce::String (p->getParameters().size()) + " host parameters"); check (p->getLatencySamples() > 0, "latency reported: " + juce::String (p->getLatencySamples()));
+    // automation is audible
+    auto* cut = find (*p, "FILTER 1 Cutoff"); auto* vol = find (*p, "MASTER Volume");
+    vol->setValue (0.f); auto mute = run (*p, t, 48000, 256, 1, note (41, true)); vol->setValue (.8f); auto loud = run (*p, t, 48000, 256, 1); check (mute.last < loud.peak * .05f, "volume automation, " + juce::String (mute.last, 4) + " -> " + juce::String (loud.peak, 3));
+    run (*p, t, 48000, 256, 1, note (41, false)); check (cut->getText (1.f, 30).contains ("Hz"), "text of cutoff: " + cut->getText (.5f, 30));
+    // host transport drives the sequencer
+    find (*p, "SEQUENCER Sequencer")->setValue (1.f); t.playing = true; auto seq = run (*p, t, 48000, 256, 2); check (seq.peak > .03f, "sequencer follows the host, " + juce::String (seq.peak, 3)); t.playing = false; run (*p, t, 48000, 256, 3); check (run (*p, t, 48000, 256, .2).peak < 2e-3f, "stops with the host");
+    // project recall
+    cut->setValue (.31f); find (*p, "OSC 2 On")->setValue (1.f); run (*p, t, 48000, 256, .1); juce::MemoryBlock state; p->getStateInformation (state);
+    auto q = make (48000, 256); q->prepareToPlay (48000, 256); q->setStateInformation (state.getData(), (int) state.getSize()); juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; for (int i = 0; i < 20; ++i) q->processBlock (b, m);
+    check (std::abs (find (*q, "FILTER 1 Cutoff")->getValue() - .31f) < 1e-3f && find (*q, "OSC 2 On")->getValue() > .5f, "project recall"); q->setStateInformation ("garbage", 7); check (std::abs (find (*q, "FILTER 1 Cutoff")->getValue() - .31f) < 1e-3f, "damaged state ignored");
+    // odd blocks and several instances
+    { bool ok = true; for (int bs : { 1, 17, 64, 1024, 4096 }) { auto r = make (44100, bs); Transport u; r->setPlayHead (&u); r->prepareToPlay (44100, bs); const auto x = run (*r, u, 44100, bs, .3, note (45, true)); ok = ok && x.finite && x.peak > .01f; } check (ok, "block sizes 1 to 4096"); }
+    { std::vector<std::unique_ptr<juce::AudioPluginInstance>> many; for (int i = 0; i < 8; ++i) { many.push_back (make (48000, 512)); many.back()->prepareToPlay (48000, 512); } check (many.back() != nullptr, "8 instances"); }
+    const auto t0 = juce::Time::getMillisecondCounterHiRes(); run (*p, t, 48000, 256, 4, note (41, true)); check (true, "cpu, one note: " + juce::String ((juce::Time::getMillisecondCounterHiRes() - t0) / 40, 1) + " % of one core");
+    if (argc > 2) { std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorAndMakeActive()); check (ed != nullptr && ed->getWidth() > 600, "editor opens"); juce::MessageManager::getInstance()->runDispatchLoopUntil (3000); }
+    p.reset(); q.reset(); std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
+}

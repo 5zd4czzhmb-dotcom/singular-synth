@@ -1,0 +1,91 @@
+// Owns the AudioContext and talks to the engine on the audio thread.
+import workletSource from "./worklet.js?raw";
+import "./worklet.js";
+import { bytes, P, type UserTable } from "./core";
+
+type Msg = Record<string, unknown> & { t: string };
+
+export class AudioHost {
+  ctx: AudioContext | null = null;
+  analyser: AnalyserNode | null = null;
+  mode: "off" | "worklet" | "compat" = "off";
+  /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat */
+  snapshot: Float32Array | null = null;
+  protected send: ((m: Msg) => void) | null = null;
+  private queue: Msg[] = [];
+  private starting: Promise<void> | null = null;
+  onstate: () => void = () => {};
+  /** gives the engine the full state once it exists */
+  provideState: () => Msg[] = () => [];
+
+  get running() { return this.ctx?.state === "running" && this.mode !== "off"; }
+
+  /** Loads the engine ahead of the first touch, so that the first note is immediate. Stays silent and suspended until a gesture. */
+  warm() { this.starting ??= this.create().catch(() => { this.starting = null; this.ctx = null; this.send = null; this.mode = "off"; }); }
+
+  /** Must be called from a user gesture (iOS). Safe to call repeatedly. */
+  start(): Promise<void> {
+    if (this.ctx && this.ctx.state !== "running" && this.ctx.state !== "closed") this.ctx.resume().then(() => this.onstate(), () => {});
+    return (this.starting ??= this.create().catch((e) => { this.starting = null; throw e; }));
+  }
+
+  private async create() {
+    // Without this, the ring/silent switch of an iPhone mutes Web Audio.
+    try { const s = (navigator as any).audioSession; if (s) s.type = "playback"; } catch { /* older Safari */ }
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = (this.ctx = new AC({ latencyHint: "interactive" }));
+    ctx.resume();
+    ctx.onstatechange = () => this.onstate();
+    const an = (this.analyser = ctx.createAnalyser());
+    an.fftSize = 4096;
+    an.smoothingTimeConstant = 0.72;
+    an.connect(ctx.destination);
+    const receive = (s: Float32Array) => { this.snapshot = s; };
+    try {
+      if (!ctx.audioWorklet) throw new Error("no AudioWorklet");
+      const url = URL.createObjectURL(new Blob([workletSource], { type: "text/javascript" }));
+      await ctx.audioWorklet.addModule(url);
+      const node = new AudioWorkletNode(ctx, "singular", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { bytes } });
+      node.port.onmessage = (e) => receive(e.data);
+      node.onprocessorerror = () => console.error("SINGULAR: audio processor error");
+      node.connect(an);
+      this.send = (m) => node.port.postMessage(m);
+      this.mode = "worklet";
+    } catch (e) {
+      // Compatibility path: same engine, rendered on the main thread.
+      console.warn("SINGULAR: AudioWorklet unavailable, using compatibility mode", e);
+      const Core = (globalThis as any).SingularCore;
+      const core = new Core(await WebAssembly.compile(bytes), ctx.sampleRate, receive);
+      const node = ctx.createScriptProcessor(1024, 0, 2);
+      node.onaudioprocess = (ev) => core.render(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
+      node.connect(an);
+      this.send = (m) => core.message(m);
+      this.mode = "compat";
+    }
+    for (const m of this.provideState()) this.send!(m);
+    for (const m of this.queue) this.send!(m);
+    this.queue = [];
+    this.onstate();
+  }
+
+  private post(m: Msg, keep = false) { if (this.send) this.send(m); else if (keep) this.queue.push(m); }
+  param(i: number, v: number) { this.post({ t: "p", i, v }); }
+  load(state: Float32Array) { this.post({ t: "load", state: state.slice() }); }
+  noteOn(n: number, v: number) { this.start(); this.post({ t: "on", n, v }, true); }
+  noteOff(n: number) { this.post({ t: "off", n }, true); }
+  allOff() { this.post({ t: "alloff" }); }
+  panic() { this.post({ t: "panic" }); }
+  bend(v: number) { this.post({ t: "bend", v }); }
+  wheel(v: number) { this.post({ t: "wheel", v }); }
+  transport(bpm: number, play: boolean) { if (play) this.start(); this.post({ t: "transport", bpm, play }, true); }
+  preview(n: number, s: number, q: boolean) { this.start(); this.queue = this.queue.filter((m) => m.t !== "preview"); this.post({ t: "preview", n, s, q }, true); }
+  userTable(slot: number, u: UserTable | null) { this.post({ t: "table", slot, frames: u?.frames ?? 0, data: u ? u.data.slice() : null }); }
+
+  /** start and end of a user gesture: only a plugin host cares */
+  begin() {}
+  end() {}
+
+  live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
+  meta(k: 0 | 1 | 2 | 3 | 4) { const s = this.snapshot; return s && this.running ? s[s.length - 8 + k] : k === 3 ? -1 : 0; }
+  source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
+}

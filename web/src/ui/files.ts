@@ -1,6 +1,8 @@
 // Saving files differs between a normal site, an iPhone and an embedded page.
+import { plugin } from "../engine/audio";
 import { store } from "../state/store";
 export async function saveFile(name: string, text: string) {
+  if (plugin) { plugin.exportFile(name, text); return; }
   const claude = (window as any).claude;
   if (claude?.use) {
     const d = await claude.use("downloads").catch(() => null);

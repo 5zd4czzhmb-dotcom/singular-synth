@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.22)
+project(Singular VERSION 1.0.0 LANGUAGES C CXX)
+if(APPLE)
+  enable_language(OBJC OBJCXX)
+endif()
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # no Visual C++ redistributable needed
+
+# JUCE: a local copy with -DJUCE_DIR=..., otherwise downloaded at the pinned version
+set(JUCE_DIR "" CACHE PATH "Folder of a JUCE 9 checkout")
+if(JUCE_DIR)
+  add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/juce EXCLUDE_FROM_ALL)
+else()
+  include(FetchContent)
+  FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.7 GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(JUCE)
+endif()
+
+# The interface is the web app, built as one self-contained page
+set(SINGULAR_UI ${CMAKE_CURRENT_SOURCE_DIR}/../web/dist-single/index.html)
+if(NOT EXISTS ${SINGULAR_UI})
+  message(FATAL_ERROR "Interface not built. Run first:  cd web && npm ci && npm run build:single")
+endif()
+
+set(SINGULAR_BUILD_TESTS OFF)
+add_subdirectory(../core ${CMAKE_BINARY_DIR}/core)
+
+juce_add_plugin(Singular
+  PRODUCT_NAME "SINGULAR" COMPANY_NAME "Singular Audio" BUNDLE_ID "audio.singular.synth"
+  PLUGIN_MANUFACTURER_CODE Sngl PLUGIN_CODE Sng1 FORMATS VST3 Standalone
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth
+  NEEDS_WEBVIEW2 TRUE NEEDS_WEB_BROWSER TRUE ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/../web/public/icon-512.png)
+juce_add_binary_data(SingularAssets SOURCES ${SINGULAR_UI} ../presets/factory.json assets/skull.png)
+target_sources(Singular PRIVATE source/Processor.cpp source/PresetFormat.cpp source/Editor.cpp)
+target_compile_definitions(Singular PUBLIC
+  JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+
+# Loads the finished .vst3 the way a host does
+option(SINGULAR_HOST_TEST "Build the VST3 host test" ON)
+if(SINGULAR_HOST_TEST)
+  juce_add_console_app(singular_host_test PRODUCT_NAME "singular_host_test")
+  target_sources(singular_host_test PRIVATE tests/host_test.cpp)
+  target_compile_definitions(singular_host_test PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(singular_host_test PRIVATE juce::juce_audio_processors juce::juce_audio_utils juce::juce_recommended_config_flags)
+endif()

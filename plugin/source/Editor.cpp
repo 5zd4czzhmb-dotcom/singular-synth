@@ -1,0 +1,97 @@
+#include "Editor.h"
+#include "BinaryData.h"
+using namespace singular;
+using juce::String; using juce::var;
+
+static juce::File dataFolder() {
+    auto f = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    f = f.getChildFile ("Application Support");
+   #endif
+    return f.getChildFile ("SINGULAR");
+}
+static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
+
+SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p), processor (p), skull (juce::ImageCache::getFromMemory (BinaryData::skull_png, BinaryData::skull_pngSize)) {
+    using Web = juce::WebBrowserComponent;
+    const juce::Colour background (0xff0d1114);
+    const auto options = Web::Options()
+        .withBackend (Web::Options::Backend::webview2)
+        .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (dataFolder().getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (background))
+        .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()
+        .withEventListener ("msg", [this] (var v) { receive (v); })
+        .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> {
+            if (path != "/" && path != "/index.html") return std::nullopt;
+            const auto* d = reinterpret_cast<const std::byte*> (BinaryData::index_html);
+            return Web::Resource { { d, d + BinaryData::index_htmlSize }, "text/html" };
+        });
+    if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
+    else { help.setButtonText (juce::CharPointer_UTF8 ("Installer Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }
+    setResizable (true, true); setResizeLimits (900, 600, 2400, 1500); setSize (processor.editorWidth, processor.editorHeight);
+    startTimerHz (40);
+}
+SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); processor.localPlay = false; }
+
+void SingularEditor::resized() {
+    processor.editorWidth = getWidth(); processor.editorHeight = getHeight();
+    if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (360, 40).translated (0, getHeight() / 5));
+}
+void SingularEditor::paint (juce::Graphics& g) {
+    g.fillAll (juce::Colour (0xff0d1114));
+    if (web) return;
+    auto b = getLocalBounds().toFloat(); g.drawImage (skull, b.removeFromTop (b.getHeight() * .55f).reduced (40), juce::RectanglePlacement::centred);
+    g.setColour (juce::Colour (0xffe6eeec)); g.setFont (juce::FontOptions (18.f));
+    g.drawFittedText (juce::CharPointer_UTF8 ("SINGULAR joue, mais son interface a besoin du composant gratuit Microsoft Edge WebView2.\nInstalle-le puis rouvre cette fen\xc3\xaatre."), b.removeFromTop (70).toNearestInt(), juce::Justification::centred, 3);
+}
+
+void SingularEditor::sendInit() {
+    const auto s = processor.snapshot(); juce::Array<var> values; for (auto v : s.values) values.add ((double) v);
+    auto preset = PresetFormat::toVar (s); auto* store = new juce::DynamicObject();
+    for (const auto& f : dataFolder().getChildFile ("Store").findChildFiles (juce::File::findFiles, false, "*.json")) store->setProperty (juce::Identifier (f.getFileNameWithoutExtension()), f.loadFileAsString());
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "state", values }, { "preset", preset }, { "dirty", s.info.dirty }, { "store", var (store) }, { "standalone", juce::JUCEApplicationBase::isStandaloneApp() } }));
+}
+
+void SingularEditor::receive (const var& m) {
+    const auto t = m["t"].toString();
+    if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
+    else if (t == "end") processor.endGestures();
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); }
+    else if (t == "load") {
+        PresetState s = processor.snapshot(); const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return;
+        for (int i = 0; i < P_COUNT; ++i) s.values[(size_t) i] = (float) (double) a->getReference (i);
+        sanitise (s.values.data()); processor.loadPreset (s, true);
+    }
+    else if (t == "table") { const int slot = m["slot"]; if (slot == 0 || slot == 1) processor.setUserTable (slot, PresetFormat::tableFromVar (m["table"])); }
+    else if (t == "info") {
+        PresetInfo i; i.name = m["name"].toString().substring (0, 60); i.category = m["category"].toString(); i.description = m["description"].toString(); i.preview = m["preview"]; i.dirty = m["dirty"];
+        if (const auto* a = m["tags"].getArray()) for (auto& x : *a) i.tags.add (x.toString());
+        processor.setInfo (i);
+    }
+    else if (t == "transport") processor.setLocalPlay (m["play"], juce::jlimit (20.0, 400.0, (double) m["bpm"]));
+    else if (t == "store") {
+        const auto k = m["k"].toString(); if (k.isEmpty() || ! k.containsOnly ("abcdefghijklmnopqrstuvwxyz")) return;
+        const auto folder = dataFolder().getChildFile ("Store"); folder.createDirectory(); folder.getChildFile (k + ".json").replaceWithText (m["v"].toString());
+    }
+    else if (t == "export") saveFile (m["name"].toString(), m["text"].toString());
+    else processor.event (m);
+}
+void SingularEditor::saveFile (const String& name, const String& text) {
+    const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    chooser = std::make_unique<juce::FileChooser> ("Exporter", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text] (const juce::FileChooser& c) { if (const auto f = c.getResult(); f != juce::File()) f.replaceWithText (text); });
+}
+
+void SingularEditor::timerCallback() {
+    processor.collectTables();
+    if (! web || ! ready) return;
+    if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
+    if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
+
+    // display data, packed: modulated values, sources, meters, then the recent output for the scopes
+    const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + 8;
+    std::array<float, head> f {}; std::copy_n (e.liveNorms(), P_COUNT, f.begin()); std::copy_n (e.liveSources(), (int) SrcCount, f.begin() + P_COUNT);
+    auto* m = f.data() + P_COUNT + SrcCount; m[0] = e.peakL(); m[1] = e.peakR(); m[2] = (float) e.activeVoices(); m[3] = (float) e.currentStep(); m[4] = (float) e.beatPosition();
+    std::array<juce::int16, Engine::kScopeSize> s; const int start = e.scopePos(); for (int i = 0; i < Engine::kScopeSize; ++i) s[(size_t) i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.f, 1.f, e.scope()[(start + i) % Engine::kScopeSize]) * 32767.f);
+    web->emitEventIfBrowserIsVisible ("snap", object ({ { "f", juce::Base64::toBase64 (f.data(), sizeof f) }, { "s", juce::Base64::toBase64 (s.data(), sizeof s) }, { "sr", processor.getSampleRate() }, { "bpm", processor.hostBpm.load() }, { "play", processor.hostPlaying.load() }, { "local", processor.localPlay.load() } }));
+}
