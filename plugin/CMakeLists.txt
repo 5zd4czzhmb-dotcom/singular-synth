@@ -36,7 +36,11 @@ juce_add_binary_data(SingularAssets SOURCES ${SINGULAR_UI} ../presets/factory.js
 target_sources(Singular PRIVATE source/Processor.cpp source/PresetFormat.cpp source/Editor.cpp)
 target_compile_definitions(Singular PUBLIC
   JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
-target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+option(SINGULAR_LTO "Link-time optimisation of the wrapper (slow to link)" OFF)
+if(SINGULAR_LTO)
+  target_link_libraries(Singular PRIVATE juce::juce_recommended_lto_flags)
+endif()
 
 # Loads the finished .vst3 the way a host does
 option(SINGULAR_HOST_TEST "Build the VST3 host test" ON)
@@ -44,5 +48,5 @@ if(SINGULAR_HOST_TEST)
   juce_add_console_app(singular_host_test PRODUCT_NAME "singular_host_test")
   target_sources(singular_host_test PRIVATE tests/host_test.cpp)
   target_compile_definitions(singular_host_test PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-  target_link_libraries(singular_host_test PRIVATE juce::juce_audio_processors juce::juce_audio_utils juce::juce_recommended_config_flags)
+  target_link_libraries(singular_host_test PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
 endif()

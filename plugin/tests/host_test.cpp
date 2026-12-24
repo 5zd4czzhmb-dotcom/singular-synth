@@ -4,7 +4,7 @@
 static int failures = 0;
 static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); }
 
-struct Transport : juce::AudioPlayHead { double bpm = 148, ppq = 0; bool playing = false; juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm (bpm); p.setPpqPosition (ppq); p.setIsPlaying (playing); return p; } };
+struct Transport : juce::AudioPlayHead { double bpm = 148, ppq = 0; bool playing = false; juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm (bpm); p.setPpqPosition (ppq); p.setIsPlaying (playing); p.setTimeInSamples ((juce::int64) (ppq * 60 / bpm * 48000)); return p; } };
 struct Result { float peak = 0, last = 0, step = 0; bool finite = true; };
 static Result run (juce::AudioPluginInstance& p, Transport& t, double sr, int block, double seconds, juce::MidiBuffer first = {}) {
     juce::AudioBuffer<float> b (juce::jmax (2, p.getTotalNumOutputChannels()), block); Result r; float prev = 0;
@@ -37,7 +37,7 @@ int main (int argc, char** argv) {
     vol->setValue (0.f); auto mute = run (*p, t, 48000, 256, 1, note (41, true)); vol->setValue (.8f); auto loud = run (*p, t, 48000, 256, 1); check (mute.last < loud.peak * .05f, "volume automation, " + juce::String (mute.last, 4) + " -> " + juce::String (loud.peak, 3));
     run (*p, t, 48000, 256, 1, note (41, false)); check (cut->getText (1.f, 30).contains ("Hz"), "text of cutoff: " + cut->getText (.5f, 30));
     // host transport drives the sequencer
-    find (*p, "SEQUENCER Sequencer")->setValue (1.f); t.playing = true; auto seq = run (*p, t, 48000, 256, 2); check (seq.peak > .03f, "sequencer follows the host, " + juce::String (seq.peak, 3)); t.playing = false; run (*p, t, 48000, 256, 3); check (run (*p, t, 48000, 256, .2).peak < 2e-3f, "stops with the host");
+    find (*p, "BASSLINE Sequencer")->setValue (1.f); t.playing = true; auto seq = run (*p, t, 48000, 256, 2); check (seq.peak > .03f, "sequencer follows the host, " + juce::String (seq.peak, 3)); t.playing = false; run (*p, t, 48000, 256, 3); check (run (*p, t, 48000, 256, .2).peak < 2e-3f, "stops with the host");
     // project recall
     cut->setValue (.31f); find (*p, "OSC 2 On")->setValue (1.f); run (*p, t, 48000, 256, .1); juce::MemoryBlock state; p->getStateInformation (state);
     auto q = make (48000, 256); q->prepareToPlay (48000, 256); q->setStateInformation (state.getData(), (int) state.getSize()); juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; for (int i = 0; i < 20; ++i) q->processBlock (b, m);

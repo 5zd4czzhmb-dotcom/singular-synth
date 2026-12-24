@@ -16,7 +16,9 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
     using Web = juce::WebBrowserComponent;
     const juce::Colour background (0xff0d1114);
     const auto options = Web::Options()
+       #if JUCE_WINDOWS
         .withBackend (Web::Options::Backend::webview2)
+       #endif
         .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (dataFolder().getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (background))
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
@@ -35,7 +37,7 @@ SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); proces
 
 void SingularEditor::resized() {
     processor.editorWidth = getWidth(); processor.editorHeight = getHeight();
-    if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (360, 40).translated (0, getHeight() / 5));
+    if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, getHeight() / 5));
 }
 void SingularEditor::paint (juce::Graphics& g) {
     g.fillAll (juce::Colour (0xff0d1114));

@@ -57,7 +57,7 @@ jobs:
         run: |
           V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
           if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
-          "$T" "$V"
+          "$T" "$V" || { [ "$RUNNER_OS" = macOS ] && lldb -b -o run -k "bt all" -k quit -- "$T" "$V"; exit 1; }
       - name: pluginval
         shell: bash
         run: |
