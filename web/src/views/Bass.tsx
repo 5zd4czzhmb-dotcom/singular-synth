@@ -37,7 +37,7 @@ function LaneView({ lane }: { lane: Lane }) {
       const y = bi ? zero - (Math.max(range[0], Math.min(range[1], v)) / range[1]) * (h / 2 - 8) : zero - v * (h - 10), col = !on ? "#3b4b4c" : acc ? "#d8ffe9" : lane === "time" ? COLORS.alt : COLORS.osc;
       const g = c.createLinearGradient(0, Math.min(y, zero), 0, Math.max(y, zero) + 1); g.addColorStop(y < zero ? 0 : 1, col); g.addColorStop(y < zero ? 1 : 0, col + "22"); c.fillStyle = g; c.fillRect(k * cw + 5, Math.min(y, zero), cw - 10, Math.abs(y - zero));
       c.fillStyle = col; if (on) { c.shadowColor = col; c.shadowBlur = 8; } c.beginPath(); c.roundRect(k * cw + 4, y - 2.5, cw - 8, 5, 2.5); c.fill(); c.shadowBlur = 0;
-      if (lane === "pitch" && v && on) { c.fillStyle = "#e6f4ef"; c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillText((v > 0 ? "+" : "") + v, k * cw + cw / 2, y > h / 2 ? y - 8 : y + 17); }
+      if (lane === "pitch" && v && on) { c.fillStyle = "#e6f4ef"; c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillText((v > 0 ? "+" : "") + v, k * cw + cw / 2, v > 0 ? y - 8 : y + 17); }
       if (store.get(s(k, "slide")) > 0.5 && on) { c.strokeStyle = COLORS.alt; c.lineWidth = 2; c.beginPath(); c.moveTo(k * cw + cw / 2, y); c.lineTo((k + 1) * cw + 2, y); c.stroke(); }
     }
     if (bi) { c.strokeStyle = "rgba(140,190,180,.3)"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, zero); c.lineTo(w, zero); c.stroke(); }
@@ -55,8 +55,8 @@ function Cells({ f, label }: { f: "on" | "accent" | "slide"; label: string }) {
   return <div className="cells" role="group" aria-label={label}><span>{label}</span><div>{Array.from({ length: 16 }, (_, k) => <button key={k} className={k % 4 === 0 ? "beat" : ""} aria-pressed={store.get(s(k, f)) > 0.5} aria-label={`${label}, pas ${k + 1}`} onClick={() => store.edit(() => store.set(s(k, f), store.get(s(k, f)) > 0.5 ? 0 : 1))} />)}</div></div>;
 }
 export function BassView() {
-  const [lane, setLane] = useState<Lane>("pitch"), [on, setOn] = useParam("seq.on"); useTopic("transport");
-  const start = () => { if (!store.playing) { if (on < 0.5) setOn(1); store.setId("seq.mode", 0); store.setPlaying(true); } else store.setPlaying(false); };
+  const [lane, setLane] = useState<Lane>("pitch"); useTopic("transport");
+  const start = () => store.setPlaying(!store.playing);
   return <>
     <Pod title="Séquenceur" className="seq" actions={<><button className={"play" + (store.playing ? " on" : "")} onClick={start}><Icon name={store.playing ? "stop" : "play"} />{store.playing ? "Stop" : "Jouer"}</button><Toggle id="seq.on" label="Actif" /></>}>
       <div className="segments sub">{LANES.map(([k, n]) => <button key={k} role="radio" aria-checked={lane === k} onClick={() => setLane(k)}>{n}</button>)}</div>

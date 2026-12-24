@@ -1,4 +1,5 @@
 #include "Wavetable.h"
+#include <mutex>
 #include <functional>
 
 namespace singular {
@@ -119,6 +120,7 @@ TableBank::TableBank() {
 }
 
 std::shared_ptr<const TableBank> TableBank::shared() {
+    static std::mutex m; const std::lock_guard<std::mutex> lock (m);   // plugin instances may be prepared from different threads
     static std::weak_ptr<const TableBank> weak;
     auto s = weak.lock();
     if (! s) { s = std::make_shared<const TableBank>(); weak = s; }

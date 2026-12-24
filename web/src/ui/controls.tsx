@@ -51,7 +51,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 const PATHS: Record<string, string> = {
   close: "M6 6l12 12M18 6L6 18", prev: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", undo: "M9 7L4 12l5 5M4 12h10a6 6 0 010 12", redo: "M15 7l5 5-5 5M20 12H10a6 6 0 000 12", play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z",
-  gear: "M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M12 2.5v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100",
+  gear: "M4 7h16M4 12h16M4 17h16",
   star: "M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z", dice: "M12 2.500l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM12 8v.01M8 13v.01M16 13v.01M12 16.500v.01", save: "M12 3v12M7 10l5 5 5-5M4 20h16", share: "M12 15V3M7 8l5-5 5 5M4 14v6h16v-6",
   open: "M3 7h6l2 2h10v11H3z", mutate: "M4 4c0 8 16 8 16 16M20 4c0 8-16 8-16 16M7 8h10M7 16h10", trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", plus: "M12 5v14M5 12h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", grip: "M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01",
   osc: "M2 12c3-11 7-11 10 0s7 11 10 0", filter: "M2 8h8c4 0 4-5 6-3s2 15 6 15", mod: "M12 3a9 9 0 109 9M12 7a5 5 0 105 5M12 12l7-7", fx: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z", bass: "M3 18v-5M7 18V8M11 18v-7M15 18V5M19 18v-9", preset: "M5 4h14M5 9h14M5 14h9M5 19h9M18 14v6M15 17h6", master: "M5 20V10M5 6V4M12 20v-6M12 10V4M19 20V9M19 5V4M3 10h4M10 14h4M17 9h4",

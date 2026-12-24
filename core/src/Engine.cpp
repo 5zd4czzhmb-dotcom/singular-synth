@@ -137,18 +137,27 @@ struct Engine::Impl {
     void stopNote (int note) { for (auto& v : voices) if (v.active() && v.held() && v.note() == note) v.release(); }
 
     bool seqOn() const { return forceSeq || target[P_GLOB + glob::SeqOn] > .5f; }
+    bool seqKeyMode() const { return forceSeq || target[P_GLOB + glob::SeqMode] > .5f; }
+    /** true while the sequencer owns the keys; with the transport stopped, keys play normally */
+    bool seqActive() const { return seqOn() && (seqKeyMode() || playing); }
     bool forceSeq = false; int previewNote = -1, pendingPreview = -1; float previewLeft = 0, pendingLen = 0; bool pendingForce = false;
     void endPreview() { if (previewNote < 0) return; const int n = previewNote; previewNote = -1; noteOff (n); if (forceSeq) { seqStop(); forceSeq = false; } }
+    // Notes arriving during the 6 ms fade-out of a preset change belong to the new preset: they are replayed once it is in place.
+    struct Deferred { int note; float vel; };                    // vel 0: note off
+    Deferred deferred[64]; int numDeferred = 0;
+    void event (int n, float vel) { if (fadeState == 1) { if (numDeferred < 64) deferred[numDeferred++] = { n, vel }; } else if (vel > 0) noteOn (n, vel); else noteOff (n); }
+    void replayDeferred() { const int c = numDeferred; numDeferred = 0; for (int i = 0; i < c; ++i) if (deferred[i].vel > 0) noteOn (deferred[i].note, deferred[i].vel); else noteOff (deferred[i].note); }
+
     void noteOn (int n, float vel) {
         if (n < 0 || n > 127) return;
         removeHeld (n); if (numHeld < 128) { heldNotes[numHeld] = n; heldVel[numHeld++] = vel; }
-        if (seqOn()) return;                                    // the sequencer reads held keys itself
+        if (seqActive()) return;                                // the sequencer reads held keys itself
         play (n, vel, false, false);
     }
     void removeHeld (int n) { for (int i = 0; i < numHeld; ++i) if (heldNotes[i] == n) { for (int k = i; k + 1 < numHeld; ++k) { heldNotes[k] = heldNotes[k + 1]; heldVel[k] = heldVel[k + 1]; } --numHeld; return; } }
     void noteOff (int n) {
         removeHeld (n);
-        if (seqOn()) return;
+        if (seqActive()) return;
         const int mode = (int) target[P_GLOB + glob::VoiceMode];
         if (mode != 0 && numHeld > 0) {                          // fall back to the previous held key
             bool sounding = false; for (auto& v : voices) if (v.active() && v.held() && v.note() == n) sounding = true;
@@ -161,12 +170,13 @@ struct Engine::Impl {
 
     // ---------------------------------------------------------------- sequencer
     void sequencer (double b0, double b1) {
-        const bool keyMode = forceSeq || target[P_GLOB + glob::SeqMode] > .5f;
+        const bool keyMode = seqKeyMode();
         const bool run = seqOn() && (keyMode ? numHeld > 0 : playing);
         if (! run) { if (seqRunning) seqStop(); return; }
         static const double divs[] { .5, 1.0 / 3, .25, 1.0 / 6, .125 };
         const double len = divs[(int) target[P_GLOB + glob::SeqDiv]];
-        if (! seqRunning) { seqRunning = true; seqBase = playing ? 0 : b0; lastPos = (b0 - seqBase) / len - 1e-6; seqTie = false; }
+        if (! seqRunning) { for (auto& v : voices) if (v.active() && v.held()) v.release();   // keys pressed before the start
+            seqRunning = true; seqBase = playing ? 0 : b0; lastPos = (b0 - seqBase) / len - 1e-6; seqTie = false; }
         const double p1 = (b1 - seqBase) / len; double p0 = lastPos;
         if (p1 < p0 || p1 - p0 > 4) p0 = p1 - (b1 - b0) / len;      // the host jumped
         lastPos = p1;
@@ -200,7 +210,7 @@ struct Engine::Impl {
         const float fade0 = fade;
         if (previewNote >= 0 && (previewLeft -= dt) <= 0) endPreview();
         if (pendingPreview >= 0 && fadeState != 1) { endPreview(); forceSeq = pendingForce; previewNote = pendingPreview; previewLeft = pendingLen; pendingPreview = -1; noteOn (previewNote, .85f); }
-        if (fadeState == 1) { fade -= dt / .006f; if (fade <= 0) { fade = 0; applyPending(); fadeState = 2; } }
+        if (fadeState == 1) { fade -= dt / .006f; if (fade <= 0) { fade = 0; applyPending(); fadeState = 2; replayDeferred(); } }
         else if (fadeState == 2) { fade += dt / .004f; if (fade >= 1) { fade = 1; fadeState = 0; } }
 
         // smoothing: about 8 ms, in the normalised domain
@@ -316,10 +326,10 @@ void Engine::render (float* L, float* R, int n) {
 void Engine::setParam (int i, float v) { if (d->fadeState == 1) { if (i >= 0 && i < P_COUNT) d->pending[i] = v; } else d->set (i, v); }
 void Engine::loadState (const float* v) { std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
 float Engine::getParam (int i) const { return i >= 0 && i < P_COUNT ? d->target[i] : 0.f; }
-void Engine::noteOn (int n, float v) { if (v <= 0) noteOff (n); else d->noteOn (n, std::min (v, 1.f)); }
-void Engine::noteOff (int n) { d->noteOff (n); }
-void Engine::allNotesOff() { d->numHeld = 0; d->seqStop(); for (auto& v : d->voices) if (v.active()) v.release(); }
-void Engine::panic() { d->numHeld = 0; d->seqStop(); d->hardReset(); }
+void Engine::noteOn (int n, float v) { if (v <= 0) noteOff (n); else d->event (n, std::min (v, 1.f)); }
+void Engine::noteOff (int n) { d->event (n, 0); }
+void Engine::allNotesOff() { d->numHeld = d->numDeferred = 0; d->seqStop(); for (auto& v : d->voices) if (v.active()) v.release(); }
+void Engine::panic() { d->numHeld = d->numDeferred = 0; d->seqStop(); d->hardReset(); }
 void Engine::preview (int n, float s, bool q) { d->pendingPreview = std::clamp (n, 0, 127); d->pendingLen = s; d->pendingForce = q; }
 void Engine::pitchBend (float b) { d->globals[SrcBend] = clampf (b, -1, 1); }
 void Engine::modWheel (float w) { d->globals[SrcWheel] = clampf (w, 0, 1); }
@@ -347,12 +357,14 @@ int Engine::scopePos() const { return d->scopeW; }
 
 // -------------------------------------------------------------------- display helpers
 void tablePreview (int table, float pos, const Wavetable* const user[2], float* out, int n) {
-    const auto bank = TableBank::shared(); Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
     const auto* w = t.get (table); const float x = clampf (pos, 0, 1) * (float) (w->frames - 1); const int f = std::min ((int) x, std::max (0, w->frames - 2)); const float fr = x - (float) f;
     for (int i = 0; i < n; ++i) { const float p = (float) i / (float) n; const float a = Wavetable::sample (w->read (2, f), w->size[2], p); out[i] = fr > 0 ? lerp (a, Wavetable::sample (w->read (2, f + 1), w->size[2], p), fr) : a; }
 }
 void oscillatorPreview (const float* v, int o, const Wavetable* const user[2], float* out, int n) {
-    const auto bank = TableBank::shared(); Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
     float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p);
     // a clean single cycle: keep the wave and its shaping, drop everything that moves
     p[osc::On] = 1; p[osc::Octave] = p[osc::Semi] = p[osc::Fine] = p[osc::PhaseRand] = p[osc::Pan] = 0; p[osc::Unison] = 1; p[osc::Level] = 1; p[osc::Sync] = 0; p[osc::RM] = p[osc::AM] = 0;

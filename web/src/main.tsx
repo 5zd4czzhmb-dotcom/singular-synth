@@ -27,5 +27,6 @@ boot().then(() => {
   // Safari only unlocks sound at the end of a touch, and suspends it after a call or an app switch.
   for (const ev of ["pointerup", "touchend", "click", "keydown"]) addEventListener(ev, () => { if (!audio.running) audio.start().catch(() => store.say("Le son n'a pas pu démarrer dans ce navigateur.")); }, { capture: true, passive: true });
   createRoot(root).render(<Guard><App /></Guard>);
+  requestAnimationFrame(() => setTimeout(() => audio.warm(), 60));
   if (!__SINGLE__ && import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 }).catch((e) => { root.innerHTML = '<p class="boot"></p>'; root.firstElementChild!.textContent = "Le moteur audio n'a pas pu être chargé (" + (e as Error).message + "). Mets ton navigateur à jour puis recharge la page."; });

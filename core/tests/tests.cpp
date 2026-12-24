@@ -51,6 +51,8 @@ static void testNotes() {
     e.allNotesOff(); run (e, a, 48000); CHECK (e.activeVoices() == 0, "all notes off");
     set (e, "voice.mode", 1); e.noteOn (50, 1); run (e, a, 4800); e.noteOn (55, 1); run (e, a, 9600); CHECK (e.activeVoices() == 1, "mono %d", e.activeVoices());
     e.noteOff (55); run (e, a, 9600); CHECK (e.activeVoices() == 1, "mono fallback"); e.noteOff (50); run (e, a, 48000); CHECK (e.activeVoices() == 0, "mono release");
+    { std::vector<float> st; for (auto& p : paramTable()) st.push_back (p.def); Engine f; f.prepare (48000); Audio b; f.loadState (st.data()); f.noteOn (60, 1); run (f, b, 9600); CHECK (f.activeVoices() == 1 && b.peak() > .02f, "note played right after a preset change is lost");
+      f.loadState (st.data()); f.noteOn (62, 1); f.noteOff (62); run (f, b, 48000); CHECK (f.activeVoices() == 0, "note stuck after a preset change"); }
 }
 static void testTuning() {
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
@@ -110,6 +112,7 @@ static void testSequencer() {
     const double step = 48000 * 60.0 / 150 / 4; int hits = 0; // on-times: silence before, sound after
     for (int k = 0; k < 40; ++k) { const size_t t = (size_t) (k * step) + 63; const float before = t > 200 ? a.peak (t - 100, t - 4) : 0, after = a.peak (t + 20, t + 500); const bool on = k % 4 != 0; if (on) { ++hits; CHECK (after > .05f && before < after * .2f, "step %d late or missing (%g -> %g)", k, (double) before, (double) after); } else CHECK (after < .02f, "step %d should be silent (%g)", k, (double) after); }
     e.setTransport (150, false, 0); run (e, a, 24000); CHECK (e.activeVoices() == 0, "sequencer note hangs after stop");
+    { const size_t t = a.l.size(); e.noteOn (60, 1); run (e, a, 9600); CHECK (a.peak (t) > .02f, "keys are mute while the transport is stopped"); e.setTransport (150, true, 0); run (e, a, 9600); e.noteOff (60); e.setTransport (150, false, 0); run (e, a, 48000); CHECK (e.activeVoices() == 0, "key held across start hangs"); }
     set (e, "seq.mode", 1); e.noteOn (36, 1); run (e, a, 48000); CHECK (a.rms (a.l.size() - 48000) > .003, "key-held mode silent"); e.noteOff (36); run (e, a, 48000); CHECK (e.activeVoices() == 0, "key-held mode hangs");
     // slides must keep a single voice; host loops and jumps must not hang notes
     for (int i = 0; i < 16; ++i) { e.setParam (seqp (i, seq::On), 1); e.setParam (seqp (i, seq::Slide), (float) (i & 1)); e.setParam (seqp (i, seq::Pitch), (float) (i % 5)); e.setParam (seqp (i, seq::Time), .3f * (float) ((i % 3) - 1)); }

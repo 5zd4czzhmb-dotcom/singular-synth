@@ -11,12 +11,13 @@ namespace {
 using S = std::string;
 using Choices = std::vector<S>;
 
-const Choices kDiv { "8/1", "4/1", "2/1", "1/1", "1/2", "1/2T", "1/4D", "1/4", "1/4T", "1/8D", "1/8", "1/8T", "1/16D", "1/16", "1/16T", "1/32", "1/32T", "1/64" };
+// Functions rather than globals: an Engine can itself be a global, constructed before this file's globals would be.
+const Choices& kDiv() { static const Choices c { "8/1", "4/1", "2/1", "1/1", "1/2", "1/2T", "1/4D", "1/4", "1/4T", "1/8D", "1/8", "1/8T", "1/16D", "1/16", "1/16T", "1/32", "1/32T", "1/64" }; return c; }
 const float kDivBeats[] { 32, 16, 8, 4, 2, 4.f / 3, 1.5f, 1, 2.f / 3, .75f, .5f, 1.f / 3, .375f, .25f, 1.f / 6, .125f, 1.f / 12, .0625f };
-const Choices kFxIds { "dist", "sat", "crush", "reverb", "delay", "chorus", "phaser", "flanger", "width", "eq", "comp", "multi" };
-const Choices kFxNames { "Distortion", "Saturation", "Bitcrusher", "Reverb", "Delay", "Chorus", "Phaser", "Flanger", "Stereo Width", "EQ", "Compressor", "Multiband" };
-const Choices kMacroIds { "darkness", "organic", "movement", "acid", "aggression", "psychedelic", "space", "chaos" };
-const Choices kMacroNames { "DARKNESS", "ORGANIC", "MOVEMENT", "ACID", "AGGRESSION", "PSYCHEDELIC", "SPACE", "CHAOS" };
+const Choices& kFxIds() { static const Choices c { "dist", "sat", "crush", "reverb", "delay", "chorus", "phaser", "flanger", "width", "eq", "comp", "multi" }; return c; }
+const Choices& kFxNames() { static const Choices c { "Distortion", "Saturation", "Bitcrusher", "Reverb", "Delay", "Chorus", "Phaser", "Flanger", "Stereo Width", "EQ", "Compressor", "Multiband" }; return c; }
+const Choices& kMacroIds() { static const Choices c { "darkness", "organic", "movement", "acid", "aggression", "psychedelic", "space", "chaos" }; return c; }
+const Choices& kMacroNames() { static const Choices c { "DARKNESS", "ORGANIC", "MOVEMENT", "ACID", "AGGRESSION", "PSYCHEDELIC", "SPACE", "CHAOS" }; return c; }
 
 struct Builder {
     std::vector<ParamInfo> v { (size_t) P_COUNT };
@@ -137,7 +138,7 @@ std::vector<ParamInfo> build() {
         b.choice (lfop (l, lfo::Wave), "wave", "Wave", { "Sine", "Triangle", "Saw", "Rev Saw", "Square", "Random", "Custom" }, 0);
         b.log (lfop (l, lfo::Rate), "rate", "Rate", .01f, 80, rates[l], "Hz");
         b.toggle (lfop (l, lfo::Sync), "sync", "BPM Sync", false);
-        b.choice (lfop (l, lfo::Div), "division", "Division", kDiv, 7);
+        b.choice (lfop (l, lfo::Div), "division", "Division", kDiv(), 7);
         b.pct (lfop (l, lfo::Phase), "phase", "Phase", 0);
         b.pct (lfop (l, lfo::Amount), "amount", "Amount", 1);
         b.toggle (lfop (l, lfo::Retrig), "retrig", "Retrigger", false);
@@ -156,18 +157,18 @@ std::vector<ParamInfo> build() {
     b.pct (P_GEN + gen::RndSmooth, "rndsmooth", "Random Smooth", .8f);
     b.log (P_GEN + gen::ShRate, "shrate", "S&H Rate", .05f, 80, 8, "Hz");
     b.toggle (P_GEN + gen::ShSync, "shsync", "S&H Sync", true);
-    b.choice (P_GEN + gen::ShDiv, "shdiv", "S&H Division", kDiv, 13);
+    b.choice (P_GEN + gen::ShDiv, "shdiv", "S&H Division", kDiv(), 13);
     b.pct (P_GEN + gen::ShSmooth, "shsmooth", "S&H Smooth", 0);
-    b.choice (P_GEN + gen::StepDiv, "stepdiv", "Step Division", kDiv, 13);
+    b.choice (P_GEN + gen::StepDiv, "stepdiv", "Step Division", kDiv(), 13);
     b.pct (P_GEN + gen::StepSmooth, "stepsmooth", "Step Smooth", .1f);
 
     for (int f = 0; f < kNumFx; ++f) {
-        b.prefix = "fx." + kFxIds[(size_t) f] + "."; b.group = kFxNames[(size_t) f];
+        b.prefix = "fx." + kFxIds()[(size_t) f] + "."; b.group = kFxNames()[(size_t) f];
         b.toggle (fxp (f, fx::On), "on", "On", false);
         const float mixes[] { 1, 1, 1, .25f, .25f, .5f, .5f, .5f, 1, 1, 1, 1 };
         b.pct (fxp (f, fx::Mix), "mix", "Mix", mixes[f]);
     }
-    auto at = [&b] (int id) { b.prefix = "fx." + kFxIds[(size_t) id] + "."; b.group = kFxNames[(size_t) id]; };
+    auto at = [&b] (int id) { b.prefix = "fx." + kFxIds()[(size_t) id] + "."; b.group = kFxNames()[(size_t) id]; };
     at (fx::Dist);
     b.choice (fxp (fx::Dist, fx::dist::Algo), "algo", "Algorithm", { "Soft Clip", "Hard Clip", "Wavefold", "Tube", "Asymmetric", "Multiband Sat", "Rectify", "Bark" }, 0);
     b.pct (fxp (fx::Dist, fx::dist::Drive), "drive", "Drive", .35f);
@@ -192,7 +193,7 @@ std::vector<ParamInfo> build() {
     at (fx::Delay);
     b.pow (fxp (fx::Delay, fx::dly::Time), "time", "Time", .001f, 2, .3f, 2, "s");
     b.toggle (fxp (fx::Delay, fx::dly::Sync), "sync", "BPM Sync", true);
-    b.choice (fxp (fx::Delay, fx::dly::Div), "division", "Division", kDiv, 9);
+    b.choice (fxp (fx::Delay, fx::dly::Div), "division", "Division", kDiv(), 9);
     b.lin (fxp (fx::Delay, fx::dly::Offset), "offset", "L / R Offset", -.5f, .5f, 0, "bi");
     b.lin (fxp (fx::Delay, fx::dly::Feedback), "feedback", "Feedback", 0, 1.05f, .45f, "%");
     b.log (fxp (fx::Delay, fx::dly::Tone), "tone", "Tone", 300, 20000, 5000, "Hz");
@@ -243,7 +244,7 @@ std::vector<ParamInfo> build() {
     b.lin (fxp (fx::Multi, fx::mul::HighGain), "highgain", "High Level", -18, 6, 0, "dB");
 
     b.prefix = "macro."; b.group = "MACROS";
-    for (int m = 0; m < kNumMacros; ++m) b.pct (P_MACRO + m, kMacroIds[(size_t) m], kMacroNames[(size_t) m], 0);
+    for (int m = 0; m < kNumMacros; ++m) b.pct (P_MACRO + m, kMacroIds()[(size_t) m], kMacroNames()[(size_t) m], 0);
 
     auto G = [] (int f) { return P_GLOB + f; };
     b.prefix = "voice."; b.group = "VOICE";
@@ -268,7 +269,7 @@ std::vector<ParamInfo> build() {
     b.prefix = "order."; b.group = "FX ORDER";
     // Musical default: tone shaping and drive first, space last.
     const int order[] { fx::Sat, fx::Multi, fx::Dist, fx::Crush, fx::Eq, fx::Phaser, fx::Flanger, fx::Chorus, fx::Comp, fx::Delay, fx::Reverb, fx::Width };
-    for (int i = 0; i < kNumFx; ++i) { b.choice (P_ORDER + i, std::to_string (i + 1), "Slot " + std::to_string (i + 1), kFxNames, order[i]); b.hide (P_ORDER + i); }
+    for (int i = 0; i < kNumFx; ++i) { b.choice (P_ORDER + i, std::to_string (i + 1), "Slot " + std::to_string (i + 1), kFxNames(), order[i]); b.hide (P_ORDER + i); }
     for (int m = 0; m < kNumModSlots; ++m) {
         b.prefix = "mod" + std::to_string (m + 1) + "."; b.group = "MATRIX";
         b.integer (P_MOD + m * 3, "src", "Source", 0, SrcCount - 1, 0);
@@ -319,7 +320,7 @@ const std::vector<std::string>& modSourceNames() {
     static const std::vector<std::string> n = [] {
         std::vector<std::string> v { "None", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "Env 1 Amp", "Env 2 Filter", "Env 3 Pitch", "Env 4 Free", "Random",
                                      "Sample & Hold", "Steps", "Velocity", "Key", "Note Random", "Accent", "Mod Wheel", "Pressure", "Pitch Bend" };
-        for (auto& m : kMacroNames) v.push_back (m);
+        for (auto& m : kMacroNames()) v.push_back (m);
         return v;
     }();
     return n;
@@ -328,7 +329,7 @@ const std::vector<std::string>& modSourceIds() {
     static const std::vector<std::string> n = [] {
         std::vector<std::string> v { "none", "lfo1", "lfo2", "lfo3", "lfo4", "env1", "env2", "env3", "env4", "random", "sh", "steps",
                                      "velocity", "key", "noterandom", "accent", "wheel", "pressure", "bend" };
-        for (auto& m : kMacroIds) v.push_back (m);
+        for (auto& m : kMacroIds()) v.push_back (m);
         return v;
     }();
     return n;
@@ -433,7 +434,7 @@ std::string paramTableJson() {
     s += "]";
     list ("sources", modSourceNames());
     list ("sourceIds", modSourceIds());
-    list ("fxIds", kFxIds);
+    list ("fxIds", kFxIds());
     return s + "}";
 }
 

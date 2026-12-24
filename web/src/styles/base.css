@@ -24,7 +24,7 @@ main > * { flex: none; }
 .top { position: relative; z-index: 2; background: linear-gradient(#20272c, #161c20); border-bottom: 1px solid var(--edge); padding: calc(env(safe-area-inset-top) + 6px) 10px 8px; }
 .top .bar { display: flex; align-items: center; gap: 2px; }
 .wordmark { height: 17px; width: auto; flex: none; fill: none; stroke: var(--text); stroke-width: 5.2; stroke-linecap: square; stroke-linejoin: round; margin: 0 auto 0 4px; overflow: visible; }
-.meter { width: 56px; height: 13px; flex: none; margin-right: 6px; }
+.meter { width: 44px; height: 13px; flex: none; margin: 0 4px 0 10px; }
 .preset-bar { display: flex; align-items: stretch; background: var(--well); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: inset 0 2px 6px #0008; }
 .preset-name { flex: 1; min-width: 0; padding: 5px 4px; display: grid; text-align: center; align-content: center; }
 .preset-name b { font: 600 17px/1.15 var(--cond); color: var(--mint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
@@ -74,7 +74,7 @@ main:not([data-view="osc"]) .skull.phone { height: 74px; overflow: hidden; margi
   .top { height: 142px; padding: 0 24px; display: flex; justify-content: space-between; align-items: center; overflow: hidden; }
   .top .skull { position: absolute; left: 50%; top: -2px; height: 146px; aspect-ratio: 1370 / 406; translate: -50%; -webkit-mask: linear-gradient(90deg, transparent, #000 22% 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22% 78%, transparent); }
   .top .left, .top .right { position: relative; } .left { width: min(330px, 30vw); display: grid; gap: 6px; } .left .row { justify-content: flex-start; gap: 4px; flex-wrap: nowrap; }
-  .right { display: flex; align-items: center; gap: 14px; } .brand { display: grid; gap: 7px; } .brand .wordmark { height: 25px; margin: 0; } .brand span { font: 500 13px var(--cond); color: var(--muted); letter-spacing: .04em; } .brand .meter { width: 100%; height: 13px; }
+  .right { display: flex; align-items: center; gap: 14px; } .brand { display: grid; gap: 7px; width: 224px; } .brand .wordmark { height: 25px; margin: 0; } .brand span { font: 500 13px var(--cond); color: var(--muted); letter-spacing: .04em; } .brand .meter { width: 100%; height: 13px; margin: 0; }
   .tabs { justify-content: center; border: solid var(--edge); border-width: 0 0 1px; background: #161c20; gap: 2px; } .tabs button { flex: 0 1 150px; display: flex; align-items: center; justify-content: center; height: 44px; gap: 8px; font-size: 14px; letter-spacing: .05em; border-top: 0; border-bottom: 2px solid transparent; margin: 0 0 -1px; } .tabs .ico { width: 17px; height: 17px; }
   .dock .sources { padding: 7px 18px; flex-wrap: nowrap; justify-content: center; border-bottom: 1px solid #2a3338; } .dock .sources .lead { flex: none; }
   .dock-row { display: flex; gap: 14px; padding: 8px 18px 10px; justify-content: center; } .dock-row > * { min-width: 0; } .macros { display: flex; gap: 2px; padding: 0; } .macros .knob { width: 82px; } .play-area { padding: 0; height: 112px; flex: 1; max-width: 640px; }

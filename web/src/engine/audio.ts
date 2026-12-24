@@ -19,6 +19,9 @@ class AudioHost {
 
   get running() { return this.ctx?.state === "running" && this.mode !== "off"; }
 
+  /** Loads the engine ahead of the first touch, so that the first note is immediate. Stays silent and suspended until a gesture. */
+  warm() { this.starting ??= this.create().catch(() => { this.starting = null; this.ctx = null; this.send = null; this.mode = "off"; }); }
+
   /** Must be called from a user gesture (iOS). Safe to call repeatedly. */
   start(): Promise<void> {
     if (this.ctx && this.ctx.state !== "running" && this.ctx.state !== "closed") this.ctx.resume().then(() => this.onstate(), () => {});

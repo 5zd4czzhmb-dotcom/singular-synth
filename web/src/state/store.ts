@@ -110,7 +110,10 @@ class Store {
     const tables = [0, 1].map((k) => { try { return decodeTable(p.userTables?.[k]); } catch { return null; } });
     tables.forEach((t, i) => { if (t || this.tables[i]) this.putTable(i, t); });
     this.values = presetToState(p); this.preset = p; this.dirty = false;
+    if (this.playing) this.runSequencer();
   }
+  /** Here the transport exists only to run the sequencer (in a host the preset decides). */
+  private runSequencer() { this.values[idx("seq.on")] = 1; this.values[idx("seq.mode")] = 0; }
   load(p: Preset, preview = false) {
     this.begin(); this.apply(p); audio.load(this.values); this.end(); this.bumpAll(); this.persist();
     if (preview) this.preview();
@@ -150,7 +153,9 @@ class Store {
 
   // ---- transport
   setBpm(b: number) { this.bpm = Math.min(300, Math.max(40, Math.round(b * 10) / 10)); audio.transport(this.bpm, this.playing); write("bpm", this.bpm); this.bump("transport"); }
-  setPlaying(p: boolean) { this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
+  setPlaying(p: boolean) {
+    if (p) for (const [id, v] of [["seq.on", 1], ["seq.mode", 0]] as const) { this.values[idx(id)] = v; audio.param(idx(id), v); this.bump("p" + idx(id)); }
+    this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
   say(t: string) { this.toast = t; this.bump("toast"); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast = ""; this.bump("toast"); }, 3600); }
 }
 export const store = new Store();

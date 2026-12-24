@@ -1,0 +1,64 @@
+// End-to-end check in a real browser: node tests/app.mjs [url] [phone|desk]. Needs `npm run build && npm run preview`.
+import { chromium } from "playwright";
+import fs from "node:fs";
+const url = process.argv[2] ?? "http://127.0.0.1:4173/", phone = (process.argv[3] ?? "phone") === "phone";
+const b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
+const c = await b.newContext({ acceptDownloads: true, ...(phone ? { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
+await c.addInitScript(() => { const o = BaseAudioContext.prototype.createAnalyser; BaseAudioContext.prototype.createAnalyser = function () { return (window.__an = o.call(this)); }; });
+const p = await c.newPage(); let bad = 0; const errors = [];
+p.on("crash", () => { console.log("FAIL la page a planté"); process.exit(1); }); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+const ok = (n, v, x = "") => { if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + n, x); };
+const peak = (ms = 400) => p.evaluate(async (ms) => { const d = new Float32Array(4096); let m = 0, t = performance.now(); while (performance.now() - t < ms) { await new Promise((r) => setTimeout(r, 30)); window.__an?.getFloatTimeDomainData(d); for (const v of d) m = Math.max(m, Math.abs(v)); } return m; }, ms);
+const tab = (n) => p.locator(".tabs button").nth(["osc", "filter", "mod", "fx", "bass", "preset", "master"].indexOf(n)).click();
+const val = (name, root = "main") => p.locator(`${root} .knob`, { has: p.locator(".knob-name", { hasText: new RegExp(`^${name}$`) }) }).first();
+await p.goto(url); await p.waitForSelector(".tabs");
+
+// keyboard: sound while held, silence after release
+await tab("osc"); const key = await p.locator('[data-note="43"]').boundingBox();
+await p.mouse.move(key.x + key.width / 2, key.y + key.height * 0.9); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(400);
+await p.mouse.down(); const on = await peak(700); await p.mouse.up(); await p.waitForTimeout(2500); const off = await peak();
+ok("la touche produit du son", on > 0.03, on.toFixed(3)); ok("silence après relâchement", off < 0.002, off.toFixed(5)); ok("pas d'écrêtage", on <= 1.0);
+
+// knob drag, typed value, undo, redo
+const lev = val("Level"), out = lev.locator(".value"); await lev.scrollIntoViewIfNeeded(); await p.waitForTimeout(150);
+const before = await out.textContent(), d = await lev.locator(".dial").boundingBox();
+await p.mouse.move(d.x + d.width / 2, d.y + d.height / 2); await p.mouse.down(); await p.mouse.move(d.x + d.width / 2, d.y + d.height / 2 + 60, { steps: 6 }); await p.mouse.up();
+const dragged = await out.textContent(); ok("glisser un bouton", dragged !== before, `${before} -> ${dragged}`);
+await out.click(); await p.keyboard.type("37"); await p.keyboard.press("Enter"); ok("taper une valeur", (await out.textContent()).startsWith("37"), await out.textContent());
+await p.getByLabel("Annuler", { exact: true }).click(); ok("annuler", (await out.textContent()) === dragged); await p.getByLabel("Rétablir").click(); ok("rétablir", (await out.textContent()).startsWith("37"));
+
+// wavetable: draw, then hear it
+await p.locator('.wave-pick [aria-label="Wavetable"]').first().click(); await p.getByText("Dessiner ou importer").first().click();
+const w = await p.locator("canvas.draw").boundingBox(); await p.mouse.move(w.x + 10, w.y + w.height * 0.8); await p.mouse.down(); await p.mouse.move(w.x + w.width * 0.5, w.y + 20, { steps: 8 }); await p.mouse.move(w.x + w.width - 10, w.y + w.height * 0.7, { steps: 8 }); await p.mouse.up();
+await p.locator(".sheet input[type=file]").setInputFiles({ name: "drone.wav", mimeType: "audio/wav", buffer: wav() }); await p.waitForFunction(() => /extrait/.test(document.querySelector(".sheet .hint").textContent), null, { timeout: 8000 }).then(() => ok("importer un son en wavetable", true), () => ok("importer un son en wavetable", false));
+await p.getByLabel("Fermer").click(); ok("table personnelle choisie", (await p.locator(".table-box select").first().evaluate((e) => +e.value)) >= 16);
+
+// modulation: arm a source and turn a knob
+if (phone) await p.locator(".dock-tabs button").nth(2).click(); const n0 = await p.evaluate(() => 0);
+await p.locator(".dock .source").nth(0).click(); await lev.scrollIntoViewIfNeeded(); const m = await lev.locator(".dial").boundingBox(); await p.mouse.move(m.x + 30, m.y + 30); await p.mouse.down(); await p.mouse.move(m.x + 30, m.y - 20, { steps: 5 }); await p.mouse.up();
+ok("assigner une modulation", /%/.test(await lev.locator(".mod-value").textContent()), await lev.locator(".mod-value").textContent()); await p.locator(".dock .source").nth(0).click(); void n0;
+ok("arc de modulation visible", (await lev.locator(".mod-range").count()) >= 1);
+
+// effects: every power button, chain drag
+await tab("fx"); const first = await p.locator(".node").first().textContent(); const a = await p.locator(".node").nth(0).boundingBox(), z = await p.locator(".node").nth(4).boundingBox();
+await p.mouse.move(a.x + 40, a.y + 20); await p.mouse.down(); await p.mouse.move(z.x + 40, z.y + 20, { steps: 10 }); await p.mouse.up(); const moved = await p.locator(".node").nth(4).textContent();
+ok("réordonner les effets", moved.slice(1) === first.slice(1), `${first} -> ${moved}`);
+
+// sequencer
+await tab("bass"); await p.locator(".play").click(); const seq = await peak(1500); ok("le séquenceur joue", seq > 0.03, seq.toFixed(3)); await p.locator(".play").click(); await p.waitForTimeout(3000); ok("le séquenceur s'arrête", (await peak()) < 0.004);
+await p.locator(".tools select").selectOption({ label: "Acide glissée" }); ok("motif appliqué", (await p.locator(".cells").nth(1).locator('[aria-pressed="true"]').count()) === 5);
+
+// presets: count, search, favourite, save, reload, export, import
+await tab("preset"); const total = await p.locator(".list li").count(); ok("101 presets listés", total === 101, total);
+await p.fill(".search", "acid"); const found = await p.locator(".list li").count(); ok("recherche", found > 3 && found < 60, found); await p.locator(".star").first().click();
+await p.locator(".segments.sub button").nth(1).click(); await p.fill(".search", ""); ok("favoris", (await p.locator(".list li").count()) === 1); await p.locator(".segments.sub button").first().click();
+await p.locator(".list .actions button").nth(1).click(); await p.locator(".sheet .field input").first().fill("Essai Forêt"); await p.locator(".sheet .primary").click(); ok("enregistrer", (await p.locator(".list li").count()) === 102);
+if (!phone) { const [dl] = await Promise.all([p.waitForEvent("download"), p.getByText("Exporter", { exact: true }).click()]); const f = await dl.path(), t = fs.readFileSync(f, "utf8"); ok("export", JSON.parse(t).name === "Essai Forêt" && !!JSON.parse(t).userTables, dl.suggestedFilename());
+  await p.locator(".list .actions button").nth(0).click(); await p.locator(".sheet textarea").fill(t.replace("Essai Forêt", "Essai Importé")); await p.getByText("Importer le texte").click(); ok("import", (await p.locator(".list li").count()) === 103); }
+await p.waitForTimeout(900); await p.reload(); await p.waitForSelector(".tabs"); ok("session conservée", /Essai/.test(await p.locator(".preset-name b").textContent()));
+
+// fast preset changes while playing
+await p.locator(".transport").click(); for (let i = 0; i < 25; i++) { await p.getByLabel("Preset suivant").click(); await p.waitForTimeout(60); } const fast = await peak(600); ok("changement rapide de presets en lecture", fast > 0.02 && fast < 1.001 && Number.isFinite(fast), fast.toFixed(3)); await p.locator(".transport").click();
+ok("mode audio", true, await p.evaluate(() => window.__an.context.sampleRate + " Hz")); ok("aucune erreur", errors.length === 0, errors.slice(0, 3).join(" | "));
+await b.close(); console.log(bad ? `${bad} échec(s)` : "tout passe"); process.exit(bad ? 1 : 0);
+function wav() { const n = 44100, d = Buffer.alloc(44 + n * 2); d.write("RIFF", 0); d.writeUInt32LE(36 + n * 2, 4); d.write("WAVEfmt ", 8); d.writeUInt32LE(16, 16); d.writeUInt16LE(1, 20); d.writeUInt16LE(1, 22); d.writeUInt32LE(44100, 24); d.writeUInt32LE(88200, 28); d.writeUInt16LE(2, 32); d.writeUInt16LE(16, 34); d.write("data", 36); d.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) { const t = i / 44100; d.writeInt16LE(Math.round(12000 * (Math.sin(2 * Math.PI * 110 * t) + t * Math.sin(2 * Math.PI * 330 * t))), 44 + i * 2); } return d; }
