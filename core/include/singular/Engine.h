@@ -1,0 +1,58 @@
+// SINGULAR audio engine. No dependencies, no locks, no allocation after prepare().
+// All methods below "audio thread" must be called from the thread that calls render().
+#pragma once
+#include "Params.h"
+#include <cstdint>
+#include <memory>
+
+namespace singular {
+
+struct Wavetable;
+
+class Engine {
+public:
+    Engine();
+    ~Engine();
+
+    void prepare (double sampleRate);                       // allocates; call before rendering
+    int latencySamples() const;
+
+    // ---- audio thread
+    void render (float* left, float* right, int numSamples);  // replaces the buffers
+    void setParam (int index, float realValue);
+    void loadState (const float* realValues);               // P_COUNT values: click-free preset change
+    float getParam (int index) const;
+    void noteOn (int note, float velocity);
+    void noteOff (int note);
+    void allNotesOff();
+    void panic();
+    void preview (int note, float seconds, bool forceSequencer);  // library audition; stops by itself
+    void pitchBend (float minusOneToOne);
+    void modWheel (float zeroToOne);
+    void pressure (float zeroToOne);
+    // beats < 0: free-running internal clock (web), otherwise the host's position at the next sample
+    void setTransport (double bpm, bool playing, double beats);
+    // Installs a user wavetable (slot 0/1) and hands back the previous one, to be freed off the audio thread.
+    const Wavetable* swapUserTable (int slot, const Wavetable* table);
+
+    // ---- metering (written by the audio thread, plain reads are fine for display)
+    float peakL() const, peakR() const;
+    int activeVoices() const;
+    int currentStep() const;                                // -1 when the sequencer is idle
+    double beatPosition() const;
+    const float* liveNorms() const;                         // P_COUNT modulated, normalised values for the display
+    const float* liveSources() const;                       // SrcCount
+    const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
+    static constexpr int kScopeSize = 4096;
+
+private:
+    struct Impl; std::unique_ptr<Impl> d;
+};
+
+// ---- display helpers, usable from any thread
+void oscillatorPreview (const float* realValues, int osc, const Wavetable* const userTables[2], float* out, int n);
+void tablePreview (int table, float position, const Wavetable* const userTables[2], float* out, int n);
+// magnitude in dB at n log-spaced frequencies between 20 Hz and 20 kHz, measured on the real filter code
+void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* outDb, int n);
+
+} // namespace singular

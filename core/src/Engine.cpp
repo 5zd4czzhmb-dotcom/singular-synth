@@ -1,0 +1,379 @@
+#include "singular/Engine.h"
+#include "Effects.h"
+#include "Voice.h"
+
+namespace singular {
+
+namespace {
+constexpr int kVoicePool = 24;             // 16 playable + 8 for click-free stealing
+constexpr int kLookahead = 64;
+
+struct Limiter {
+    float bufL[kLookahead] {}, bufR[kLookahead] {}, gain = 1, hold[kLookahead] {}; int w = 0;
+    void reset() { *this = Limiter(); }
+    void run (float& l, float& r, float ceiling, float release, bool on) {
+        const float pk = std::max (std::fabs (l), std::fabs (r)), need = on && pk > ceiling ? ceiling / pk : 1.f;
+        bufL[w] = l; bufR[w] = r; hold[w] = need;
+        w = (w + 1) % kLookahead;
+        float mn = 1; for (float h : hold) mn = std::min (mn, h);
+        gain += mn < gain ? (mn - gain) * .12f : (mn - gain) * release;
+        l = bufL[w] * gain; r = bufR[w] * gain;
+        if (on) { l = soft (l, ceiling); r = soft (r, ceiling); }
+    }
+    static float soft (float x, float c) { const float k = .9f * c, a = std::fabs (x); if (a <= k) return x; const float y = k + (c - k) * tanhf_ ((a - k) / (c - k)); return x < 0 ? -y : y; }
+};
+} // namespace
+
+struct Engine::Impl {
+    float fs = 48000, dt = kTick / 48000.f;
+    // parameters
+    float target[P_COUNT] {}, cur[P_COUNT] {}, base[P_COUNT] {}, norm[P_COUNT] {}, real[P_COUNT] {}, live[P_COUNT] {}, pending[P_COUNT] {};
+    float acc[P_COUNT] {};
+    bool isSmooth[P_COUNT] {};
+    int fxOn[kNumFx] {};
+    // voices
+    Voice voices[kVoicePool]; std::vector<float> combMem;
+    HalfBandCoefs<8> hbc { .045 }; HalfBand<8> hb[2];
+    std::shared_ptr<const TableBank> bank; Tables tables;
+    std::vector<ModRoute> voiceRoutes, globalRoutes; bool routesDirty = true;
+    uint32_t counter = 0; float lastPitch = 60;
+    int heldNotes[128] {}, numHeld = 0; float heldVel[128] {};
+    LfoState lfos[kNumLfos]; float lfoValues[kNumLfos] {}; Rng rng { 777 };
+    float globals[SrcCount] {}, focus[SrcCount] {}; const Voice* focusVoice = nullptr;
+    // effects
+    std::unique_ptr<Effect> effects[kNumFx]; int fxIdle[kNumFx] {};
+    // transport
+    double bpm = 145, beats = 0, freeBeats = 0; bool playing = false, hostClock = false, wasPlaying = false;
+    // sequencer
+    int seqNote = -1, seqStep = -1; double seqOff = 0, seqBase = 0, lastPos = 0; bool seqRunning = false, seqTie = false; int seqVoiceNote = -1;
+    // kick guide
+    float kickT = 1, kickPh = 0; 
+    // master
+    Limiter lim; Ramp vol; OnePole tiltLo[2], dcb[2]; float fade = 1; int fadeState = 0;  // 0 idle, 1 fading out, 2 fading in
+    float outBuf[2][kTick] {}; int outPos = kTick;
+    float pkL = 0, pkR = 0; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
+
+    void prepare (double sr) {
+        fs = (float) sr; dt = kTick / fs;
+        if (! bank) bank = TableBank::shared();
+        tables.bank = bank.get();
+        int size = 1024; while ((float) size < 2.f * fs / 24.f) size <<= 1;
+        combMem.assign ((size_t) (kVoicePool * kNumFilters * 2 * size), 0.f);
+        for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
+        for (int i = 0; i < kNumFx; ++i) { if (! effects[i]) effects[i] = makeEffect (i); effects[i]->allocate (fs); fxIdle[i] = 1; }
+        voiceRoutes.reserve (128); globalRoutes.reserve (128);
+        for (auto& h : hb) h.reset();
+        lim.reset(); outPos = kTick; fade = 1; fadeState = 0; numHeld = 0; seqStop();
+        for (auto& l : lfos) l.restart (rng);
+        for (int i = 0; i < P_COUNT; ++i) { cur[i] = toNorm (i, target[i]); base[i] = target[i]; }
+        routesDirty = true;
+    }
+
+    void rebuildRoutes() {
+        voiceRoutes.clear(); globalRoutes.clear(); routesDirty = false;
+        const auto& t = paramTable();
+        auto add = [&] (int s, int dst, float a, int macro) {
+            if (dst < 0 || dst >= P_COUNT || std::fabs (a) < 1e-5f || s < 0 || s >= SrcCount || ! t[(size_t) dst].modulatable) return;
+            const bool global = dst >= P_VOICE_END;
+            (global ? globalRoutes : voiceRoutes).push_back ({ s, dst, a, macro });
+        };
+        for (int m = 0; m < kNumModSlots; ++m) { const float* p = target + P_MOD + m * 3; if ((int) p[0] > 0) add ((int) p[0], (int) p[1], p[2], -1); }
+        for (auto& l : macroLinks()) { if (target[P_MACRO + l.macro] > 0 || cur[P_MACRO + l.macro] > 1e-4f) add (l.src == 0 ? SrcMacro1 + l.macro : l.src, l.dst, l.amt, l.src == 0 ? -1 : l.macro); }
+    }
+
+    void set (int i, float v) {
+        if (i < 0 || i >= P_COUNT || ! std::isfinite (v)) return;
+        const auto& p = paramTable()[(size_t) i];
+        v = clampf (v, p.min, p.max);
+        if (target[i] == v) return;
+        target[i] = v;
+        if (i >= P_MOD && i < P_MOD + kNumModSlots * 3) routesDirty = true;
+        if (i >= P_MACRO && i < P_MACRO + kNumMacros) routesDirty = true;
+        if (i == P_GLOB + glob::SeqOn && v < .5f) seqStop();
+    }
+
+    void applyPending() {
+        for (auto& v : voices) v.hardStop();
+        for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; fxFade[i] = 0; }
+        seqStop(); numHeld = 0; previewNote = -1; forceSeq = false;
+        std::copy (pending, pending + P_COUNT, target); sanitise (target);
+        for (int i = 0; i < P_COUNT; ++i) { cur[i] = toNorm (i, target[i]); base[i] = target[i]; }
+        for (auto& l : lfos) l.restart (rng);
+        routesDirty = true;
+    }
+
+    // ---------------------------------------------------------------- notes
+    TickContext context() {
+        TickContext c {};
+        c.norm = norm; c.real = real; c.routes = voiceRoutes.data(); c.numRoutes = (int) voiceRoutes.size(); c.globals = globals; c.lfos = lfos; c.lfoValues = lfoValues; c.tables = tables;
+        c.os = target[P_GLOB + glob::Quality] > .5f ? 2 : 1; if (fs > 100000) c.os = 1;
+        c.fs = fs; c.fsOs = fs * (float) c.os; c.dt = dt; c.bpm = (float) bpm; c.bend = globals[SrcBend] * target[P_GLOB + glob::BendRange]; c.tune = real[P_GLOB + glob::Tune] * .01f;
+        c.beats = beats; c.playing = playing;
+        return c;
+    }
+    void play (int note, float vel, bool accent, bool slide) {
+        const int mode = (int) target[P_GLOB + glob::VoiceMode];
+        Voice* cur_ = nullptr;
+        for (auto& v : voices) if (v.active() && ! v.dying() && (! cur_ || v.order > cur_->order)) cur_ = &v;
+        const float glideFrom = (mode != 0 || slide) && cur_ ? cur_->pitch() : lastPitch;
+        const bool glide = base[P_VOICE + vce::Glide] > .0008f;
+        if (cur_ && cur_->held() && (slide || mode == 2)) { cur_->legato (note, vel, accent); lastPitch = (float) note; focusVoice = cur_; return; }
+        const int limit = mode == 0 && ! slide ? (int) target[P_GLOB + glob::Voices] : 1;
+        int count = 0; for (auto& v : voices) if (v.active() && ! v.dying()) ++count;
+        while (count >= limit) {
+            Voice* victim = nullptr; float best = 1e9f;
+            for (auto& v : voices) if (v.active() && ! v.dying()) { const float score = (v.held() ? 10.f : 0.f) + v.loudness() + 1e-6f * (float) (v.order & 0xffff); if (score < best) { best = score; victim = &v; } }
+            if (! victim) break;
+            victim->kill (fs); --count;
+        }
+        Voice* slot = nullptr;
+        for (auto& v : voices) if (! v.active()) { slot = &v; break; }
+        if (! slot) { slot = &voices[0]; for (auto& v : voices) if (v.dying() && v.order < slot->order) slot = &v; }
+        const auto c = context();
+        slot->order = ++counter;
+        slot->start (note, vel, accent, glide && counter > 1 ? glideFrom : (float) note, c, counter);
+        lastPitch = (float) note; focusVoice = slot;
+    }
+    void stopNote (int note) { for (auto& v : voices) if (v.active() && v.held() && v.note() == note) v.release(); }
+
+    bool seqOn() const { return forceSeq || target[P_GLOB + glob::SeqOn] > .5f; }
+    bool forceSeq = false; int previewNote = -1, pendingPreview = -1; float previewLeft = 0, pendingLen = 0; bool pendingForce = false;
+    void endPreview() { if (previewNote < 0) return; const int n = previewNote; previewNote = -1; noteOff (n); if (forceSeq) { seqStop(); forceSeq = false; } }
+    void noteOn (int n, float vel) {
+        if (n < 0 || n > 127) return;
+        removeHeld (n); if (numHeld < 128) { heldNotes[numHeld] = n; heldVel[numHeld++] = vel; }
+        if (seqOn()) return;                                    // the sequencer reads held keys itself
+        play (n, vel, false, false);
+    }
+    void removeHeld (int n) { for (int i = 0; i < numHeld; ++i) if (heldNotes[i] == n) { for (int k = i; k + 1 < numHeld; ++k) { heldNotes[k] = heldNotes[k + 1]; heldVel[k] = heldVel[k + 1]; } --numHeld; return; } }
+    void noteOff (int n) {
+        removeHeld (n);
+        if (seqOn()) return;
+        const int mode = (int) target[P_GLOB + glob::VoiceMode];
+        if (mode != 0 && numHeld > 0) {                          // fall back to the previous held key
+            bool sounding = false; for (auto& v : voices) if (v.active() && v.held() && v.note() == n) sounding = true;
+            if (sounding) play (heldNotes[numHeld - 1], heldVel[numHeld - 1], false, mode == 2);
+            return;
+        }
+        stopNote (n);
+    }
+    void seqStop() { if (seqVoiceNote >= 0) stopNote (seqVoiceNote); seqVoiceNote = -1; seqStep = -1; seqRunning = false; seqTie = false; }
+
+    // ---------------------------------------------------------------- sequencer
+    void sequencer (double b0, double b1) {
+        const bool keyMode = forceSeq || target[P_GLOB + glob::SeqMode] > .5f;
+        const bool run = seqOn() && (keyMode ? numHeld > 0 : playing);
+        if (! run) { if (seqRunning) seqStop(); return; }
+        static const double divs[] { .5, 1.0 / 3, .25, 1.0 / 6, .125 };
+        const double len = divs[(int) target[P_GLOB + glob::SeqDiv]];
+        if (! seqRunning) { seqRunning = true; seqBase = playing ? 0 : b0; lastPos = (b0 - seqBase) / len - 1e-6; seqTie = false; }
+        const double p1 = (b1 - seqBase) / len; double p0 = lastPos;
+        if (p1 < p0 || p1 - p0 > 4) p0 = p1 - (b1 - b0) / len;      // the host jumped
+        lastPos = p1;
+        if (seqVoiceNote >= 0 && ! seqTie && p1 >= seqOff) { stopNote (seqVoiceNote); seqVoiceNote = -1; }
+        const int length = std::max (1, (int) target[P_GLOB + glob::SeqLength]);
+        for (long long k = (long long) std::floor (p0) - 1; k <= (long long) std::floor (p1) + 1; ++k) {
+            if (k < 0) continue;
+            const int s = (int) (k % length); const float* st = target + seqp (s, 0);
+            const double on = (double) k + ((k & 1) ? target[P_GLOB + glob::SeqSwing] : 0.f) + st[seq::Time];
+            const double onClamped = std::max (on, 0.0);
+            if (! (onClamped > p0 - 1e-9 && onClamped <= p1 - 1e-9) && ! (k == 0 && onClamped == 0.0 && p0 < 0 && p1 >= 0)) continue;
+            seqStep = s;
+            if (st[seq::On] < .5f) { if (seqTie && seqVoiceNote >= 0) { stopNote (seqVoiceNote); seqVoiceNote = -1; seqTie = false; } continue; }
+            int root = (int) target[P_GLOB + glob::SeqRoot];
+            if (numHeld > 0) root = heldNotes[numHeld - 1];
+            const int note = std::clamp (root + (int) st[seq::Pitch], 0, 127);
+            const bool slideIn = seqTie && seqVoiceNote >= 0;
+            const float* nx = target + seqp ((s + 1) % length, 0);
+            if (! slideIn && seqVoiceNote >= 0) stopNote (seqVoiceNote);
+            play (note, st[seq::Vel], st[seq::Accent] > .5f, slideIn);
+            if (slideIn && real[P_VOICE + vce::Glide] < .01f && focusVoice) slideTime = .05f;
+            seqVoiceNote = note;
+            seqTie = st[seq::Slide] > .5f && nx[seq::On] > .5f;         // slide: hold into the next step
+            seqOff = onClamped + st[seq::Gate];
+        }
+    }
+    float slideTime = 0;
+
+    // ---------------------------------------------------------------- one control tick
+    void tick() {
+        const float fade0 = fade;
+        if (previewNote >= 0 && (previewLeft -= dt) <= 0) endPreview();
+        if (pendingPreview >= 0 && fadeState != 1) { endPreview(); forceSeq = pendingForce; previewNote = pendingPreview; previewLeft = pendingLen; pendingPreview = -1; noteOn (previewNote, .85f); }
+        if (fadeState == 1) { fade -= dt / .006f; if (fade <= 0) { fade = 0; applyPending(); fadeState = 2; } }
+        else if (fadeState == 2) { fade += dt / .004f; if (fade >= 1) { fade = 1; fadeState = 0; } }
+
+        // smoothing: about 8 ms, in the normalised domain
+        const float k = 1 - std::exp (-dt / .006f);
+        for (int i = 0; i < P_COUNT; ++i) {
+            if (! isSmooth[i]) { base[i] = target[i]; continue; }
+            const float t = toNormFast (i);
+            if (cur[i] != t) { const float df = t - cur[i]; cur[i] = std::fabs (df) < 1e-5f ? t : cur[i] + df * k; base[i] = cur[i] == t ? target[i] : toReal (i, cur[i]); }
+        }
+        // an effect that is switched off glides to zero wetness instead of being cut
+        for (int f = 0; f < kNumFx; ++f) { fxGate[f] += ((target[fxp (f, fx::On)] > .5f ? 1.f : 0.f) - fxGate[f]) * k; if (fxGate[f] < 1e-4f && target[fxp (f, fx::On)] < .5f) fxGate[f] = 0; }
+        if (routesDirty) rebuildRoutes();
+
+        std::copy (cur, cur + P_COUNT, norm); std::copy (base, base + P_COUNT, real);
+        for (int i = 0; i < kNumFx; ++i) norm[fxp (i, fx::Mix)] *= fxGate[i];
+        for (int m = 0; m < kNumMacros; ++m) globals[SrcMacro1 + m] = cur[P_MACRO + m];
+
+        const double b0 = beats, b1 = beats + bpm / 60.0 * dt;
+        for (int i = 0; i < kNumLfos; ++i) lfoValues[i] = lfoTick (lfos[i], (focusVoice && focusVoice->active() ? focusVoice->values() : real) + lfop (i, 0), target + P_LFOPTS + i * kLfoPoints, (float) bpm, dt, playing ? b0 : -1, rng);
+
+        // global destinations follow the most recent voice, or the free-running sources in silence
+        const float* src = focusVoice && focusVoice->active() ? focusVoice->sources() : idleSources();
+        for (auto& r : globalRoutes) acc[r.dst] = 0;
+        for (auto& r : globalRoutes) acc[r.dst] += (r.src >= SrcWheel ? globals[r.src] : src[r.src]) * r.amt * (r.macro >= 0 ? globals[SrcMacro1 + r.macro] : 1.f);
+        for (auto& r : globalRoutes) { norm[r.dst] = clampf (cur[r.dst] * gateOf (r.dst) + acc[r.dst], 0, 1); real[r.dst] = toReal (r.dst, norm[r.dst]); }
+
+        if (slideTime > 0) real[P_VOICE + vce::Glide] = std::max (real[P_VOICE + vce::Glide], slideTime);
+        if (fadeState != 1) { if (playing) sequencer (b0, b1); else sequencer (freeBeats, freeBeats + b1 - b0); }
+        freeBeats += b1 - b0;
+        if (seqVoiceNote < 0) slideTime = 0;
+
+        auto c = context();
+        float L[kTick], R[kTick];
+        const int n = kTick * c.os; float vl[kTick * 2] {}, vr[kTick * 2] {};
+        voiceCount = 0;
+        for (auto& v : voices) if (v.active()) { v.process (c, vl, vr, n); ++voiceCount; }
+        if (c.os == 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
+        else { std::copy (vl, vl + kTick, L); std::copy (vr, vr + kTick, R); }
+
+        // ---- effects, in the order chosen by the user
+        const FxContext fc { fs, dt, (float) bpm };
+        for (int s = 0; s < kNumFx; ++s) {
+            const int id = std::clamp ((int) target[P_ORDER + s], 0, kNumFx - 1);
+            const float mix = norm[fxp (id, fx::Mix)];
+            const bool want = mix > 1e-4f;
+            if (! want && fxFade[id] <= 0) { if (! fxIdle[id]) { effects[id]->reset(); fxIdle[id] = 1; } continue; }
+            fxIdle[id] = 0;
+            const float f0 = fxFade[id], f1 = clampf (f0 + (want ? 1.f : -1.f) * dt / .008f, 0, 1); fxFade[id] = f1;
+            if (f0 < 1 || f1 < 1) {                                   // entering or leaving the chain: cross-fade with the untouched signal
+                float dl[kTick], dr[kTick]; std::copy (L, L + kTick, dl); std::copy (R, R + kTick, dr);
+                effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
+                for (int i = 0; i < kTick; ++i) { const float t = f0 + (f1 - f0) * (float) (i + 1) / kTick, g = t * t * (3 - 2 * t); L[i] = lerp (dl[i], L[i], g); R[i] = lerp (dr[i], R[i], g); }
+                continue;
+            }
+            effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
+        }
+
+        // ---- master
+        const float tone = real[P_GLOB + glob::Tone], gLo = dbToGain (-5.f * tone), gHi = dbToGain (9.f * tone - (tone > 0 ? 2.f * tone : 0.f));
+        vol.to (dbToGain (real[P_GLOB + glob::Volume]) * 2.2f, 1.f / kTick);
+        for (int c2 = 0; c2 < 2; ++c2) { tiltLo[c2].hz (700, fs); dcb[c2].hz (6, fs); }
+        const bool limiting = target[P_GLOB + glob::Limiter] > .5f; const float rel = 1 - std::exp (-1.f / (.09f * fs));
+        const float kickLevel = target[P_GLOB + glob::KickLevel];
+        if (playing && kickLevel > 0 && std::floor (b1 - 1e-9) != std::floor (b0 - 1e-9)) { kickT = 0; kickPh = 0; }
+        for (int i = 0; i < kTick; ++i) {
+            float l = dcb[0].hp (L[i]), r = dcb[1].hp (R[i]);
+            const float a = tiltLo[0].lp (l), b = tiltLo[1].lp (r), ft = lerp (fade0, fade, (float) (i + 1) / kTick), g = vol.next() * ft * ft * (3 - 2 * ft);
+            l = (a * gLo + (l - a) * gHi) * g; r = (b * gLo + (r - b) * gHi) * g;
+            if (kickT < .3f) {                                  // reference kick to judge the bass against
+                const float hz = 46 + 170 * std::exp (-kickT * 38) + 900 * std::exp (-kickT * 260);
+                kickPh = wrap01 (kickPh + hz / fs); const float e = std::min (1.f, kickT * 2000) * std::exp (-kickT * 11) * std::min (1.f, (.3f - kickT) * 30), s = tanhf_ (sin01 (kickPh) * 1.6f) * e * kickLevel * .8f;
+                l += s; r += s; kickT += 1.f / fs;
+            }
+            lim.run (l, r, .96f, rel, limiting);
+            if (! std::isfinite (l + r)) { l = r = 0; panicNext = true; }
+            outBuf[0][i] = l; outBuf[1][i] = r;
+            pkL = std::max (std::fabs (l), pkL * .99994f); pkR = std::max (std::fabs (r), pkR * .99994f);
+            scopeBuf[scopeW] = .5f * (l + r); scopeW = (scopeW + 1) & (Engine::kScopeSize - 1);
+        }
+        if (panicNext) { panicNext = false; hardReset(); }
+        if (playing) beats = b1; else beats = 0;
+
+        // ---- display values
+        std::copy (norm, norm + P_COUNT, live);
+        if (focusVoice && focusVoice->active()) std::copy (focusVoice->norms(), focusVoice->norms() + P_VOICE_END, live);
+        std::copy (src, src + SrcCount, focus);
+    }
+    float fxGate[kNumFx] {}; float fxFade[kNumFx] {}; bool panicNext = false; float idle[SrcCount] {};
+    float gateOf (int dst) const { for (int f = 0; f < kNumFx; ++f) if (dst == fxp (f, fx::Mix)) return fxGate[f]; return 1.f; }
+    float normCache[P_COUNT] {}, normKey[P_COUNT] {};
+    float toNormFast (int i) { if (normKey[i] != target[i]) { normKey[i] = target[i]; normCache[i] = toNorm (i, target[i]); } return normCache[i]; }
+    const float* idleSources() { for (int i = 0; i < kNumLfos; ++i) idle[SrcLfo1 + i] = lfoValues[i]; return idle; }
+    void hardReset() { for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) tiltLo[c].z = dcb[c].z = 0; }
+};
+
+Engine::Engine() : d (std::make_unique<Impl>()) {
+    const auto& t = paramTable();
+    for (int i = 0; i < P_COUNT; ++i) { d->target[i] = d->base[i] = t[(size_t) i].def; d->isSmooth[i] = t[(size_t) i].smoothed(); d->normKey[i] = NAN; d->cur[i] = toNorm (i, t[(size_t) i].def); }
+}
+Engine::~Engine() = default;
+void Engine::prepare (double sr) { d->prepare (sr); }
+int Engine::latencySamples() const { return kLookahead - 1; }
+
+void Engine::render (float* L, float* R, int n) {
+    int i = 0;
+    while (i < n) {
+        if (d->outPos >= kTick) { d->tick(); d->outPos = 0; }
+        const int m = std::min (n - i, kTick - d->outPos);
+        std::copy_n (d->outBuf[0] + d->outPos, m, L + i); std::copy_n (d->outBuf[1] + d->outPos, m, R + i);
+        d->outPos += m; i += m;
+    }
+}
+void Engine::setParam (int i, float v) { if (d->fadeState == 1) { if (i >= 0 && i < P_COUNT) d->pending[i] = v; } else d->set (i, v); }
+void Engine::loadState (const float* v) { std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
+float Engine::getParam (int i) const { return i >= 0 && i < P_COUNT ? d->target[i] : 0.f; }
+void Engine::noteOn (int n, float v) { if (v <= 0) noteOff (n); else d->noteOn (n, std::min (v, 1.f)); }
+void Engine::noteOff (int n) { d->noteOff (n); }
+void Engine::allNotesOff() { d->numHeld = 0; d->seqStop(); for (auto& v : d->voices) if (v.active()) v.release(); }
+void Engine::panic() { d->numHeld = 0; d->seqStop(); d->hardReset(); }
+void Engine::preview (int n, float s, bool q) { d->pendingPreview = std::clamp (n, 0, 127); d->pendingLen = s; d->pendingForce = q; }
+void Engine::pitchBend (float b) { d->globals[SrcBend] = clampf (b, -1, 1); }
+void Engine::modWheel (float w) { d->globals[SrcWheel] = clampf (w, 0, 1); }
+void Engine::pressure (float p) { d->globals[SrcPressure] = clampf (p, 0, 1); }
+void Engine::setTransport (double bpm, bool playing, double beats) {
+    if (bpm > 1) d->bpm = std::clamp (bpm, 20.0, 400.0);
+    if (playing && ! d->playing) d->beats = std::max (0.0, beats);
+    else if (playing && beats >= 0) {                               // follow the host; absorb the up-to-one-tick offset of the block buffer
+        const double err = beats - d->beats, tickBeats = d->bpm / 60.0 * d->dt;
+        if (std::fabs (err) > 2.5 * tickBeats) d->beats = beats;
+    }
+    if (! playing && d->playing) { if (d->target[P_GLOB + glob::SeqMode] < .5f) d->seqStop(); d->seqRunning = false; }
+    d->playing = playing;
+}
+const Wavetable* Engine::swapUserTable (int s, const Wavetable* t) { if (s < 0 || s >= kUserTables) return t; const auto* o = d->tables.user[s]; d->tables.user[s] = t; return o; }
+float Engine::peakL() const { return d->pkL; }
+float Engine::peakR() const { return d->pkR; }
+int Engine::activeVoices() const { return d->voiceCount; }
+int Engine::currentStep() const { return d->seqStep; }
+double Engine::beatPosition() const { return d->beats; }
+const float* Engine::liveNorms() const { return d->live; }
+const float* Engine::liveSources() const { return d->focus; }
+const float* Engine::scope() const { return d->scopeBuf; }
+int Engine::scopePos() const { return d->scopeW; }
+
+// -------------------------------------------------------------------- display helpers
+void tablePreview (int table, float pos, const Wavetable* const user[2], float* out, int n) {
+    const auto bank = TableBank::shared(); Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    const auto* w = t.get (table); const float x = clampf (pos, 0, 1) * (float) (w->frames - 1); const int f = std::min ((int) x, std::max (0, w->frames - 2)); const float fr = x - (float) f;
+    for (int i = 0; i < n; ++i) { const float p = (float) i / (float) n; const float a = Wavetable::sample (w->read (2, f), w->size[2], p); out[i] = fr > 0 ? lerp (a, Wavetable::sample (w->read (2, f + 1), w->size[2], p), fr) : a; }
+}
+void oscillatorPreview (const float* v, int o, const Wavetable* const user[2], float* out, int n) {
+    const auto bank = TableBank::shared(); Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p);
+    // a clean single cycle: keep the wave and its shaping, drop everything that moves
+    p[osc::On] = 1; p[osc::Octave] = p[osc::Semi] = p[osc::Fine] = p[osc::PhaseRand] = p[osc::Pan] = 0; p[osc::Unison] = 1; p[osc::Level] = 1; p[osc::Sync] = 0; p[osc::RM] = p[osc::AM] = 0;
+    Oscillator x; Rng r (42); x.start (p, r, true);
+    x.prepare (p, t, 100.f, 100.f * (float) n, n, 0, r);
+    for (int i = 0; i < n; ++i) { float l = 0, rr = 0; x.process (sin01 ((float) i / (float) n), -1, r, l, rr); out[i] = l; }
+}
+void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* out, int n) {
+    constexpr int N = 8192, comb = 8192; const float fs = 96000;
+    static thread_local std::vector<float> l, r, im, mem; l.assign (N, 0.f); r.assign (N, 0.f); im.assign (N, 0.f); mem.assign (comb * 2, 0.f);
+    VoiceFilter f; f.allocate (mem.data(), comb); f.reset();
+    f.prepare (type, cutoff, reso, 0, 0, mix, morph, fs, N);
+    constexpr float amp = 1e-3f; l[0] = r[0] = amp;               // tiny impulse: the saturating stages stay linear
+    f.process (l.data(), r.data(), N);
+    for (int i = N / 2; i < N; ++i) l[(size_t) i] *= .5f + .5f * std::cos (kPi * (float) (i - N / 2) / (N / 2));
+    fft (l.data(), im.data(), N, false);
+    for (int i = 0; i < n; ++i) {
+        const float hz = 20.f * std::pow (1000.f, (float) i / (float) (n - 1)), b = hz / fs * N; const int k = (int) b; const float t = b - (float) k;
+        auto mag = [&] (int q) { return std::sqrt (l[(size_t) q] * l[(size_t) q] + im[(size_t) q] * im[(size_t) q]); };
+        out[i] = 20.f * std::log10 (lerp (mag (k), mag (k + 1), t) / amp + 1e-6f);
+    }
+}
+
+} // namespace singular

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-single/
+build/
+build-*/
+JUCE/
+*.wav
+.DS_Store
