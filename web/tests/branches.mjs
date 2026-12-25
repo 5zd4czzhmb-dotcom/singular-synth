@@ -24,7 +24,7 @@ const diff = (a, c) => lab.evaluate(async ([a, c]) => {
 const only = { on: true, skull: false, piano: true };                                                          // the light alone, without the jaw and the eyes
 const parts = {
   async travel() {
-    const o = await open(only), { p } = o; const back = await diff(o.rest, await o.shot()); ok("silent: the picture is the original, pixel for pixel", back.total === 0 && !(await o.state()).off, back.total);
+    const o = await open(only), { p } = o; console.log("     cost of the light:", await p.locator(".flow").getAttribute("data-cost")); const back = await diff(o.rest, await o.shot()); ok("silent: the picture is the original, pixel for pixel", back.total === 0 && !(await o.state()).off, back.total);
     await p.keyboard.down("a"); const seen = []; for (let i = 0; i < 5; i++) { await p.waitForTimeout(260); seen.push(await diff(o.rest, await o.shot())); }
     const far = seen.map((s) => s.zones[3] + s.zones[4]), near = seen.map((s) => s.zones[0] + s.zones[1]); ok("the light leaves the skull and reaches the sides later", near[0] > 200 && far[0] < near[0] * 0.5 && Math.max(...far.slice(2)) > far[0] * 3, `near ${near} | sides ${far}`);
     ok("the face stays as it is, nothing turns white", seen.every((s) => s.face < s.total * 0.02 && s.white < 12), seen.map((s) => `${s.face}/${s.white}`).join());
