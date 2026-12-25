@@ -12,7 +12,9 @@ const trace = async (key, hold, after) => { const t = []; await p.keyboard.down(
 ok("at rest nothing is drawn over the picture", (await jaw()) === 0 && (await ink(".jaw")) === 0 && (await ink(".key-lights")) === 0);
 await p.locator('[data-note="40"]').click({ position: { x: 5, y: 80 } }); await p.waitForTimeout(2500);   // starts the sound engine
 const one = await trace("a", 900, 1500), top = Math.max(...one); ok("a note opens the mouth, silence closes it", top > 4 && one.at(-1) === 0, `${top} px, then ${one.at(-1)}`);
-const big = one.slice(1).reduce((m, v, i) => Math.max(m, Math.abs(v - one[i])), 0); ok("no jump between two pictures", big < top * 0.62, big.toFixed(2));
+// read inside the page, at every picture: reading from here would count its own delays as jumps
+const steps = p.evaluate(() => new Promise((done) => { const j = document.querySelector(".jaw"), t0 = performance.now(); let last = +j.dataset.open || 0, big = 0, n = 0; const f = (t) => { const v = +j.dataset.open || 0; big = Math.max(big, Math.abs(v - last)); last = v; n++; if (t - t0 < 1500) requestAnimationFrame(f); else done([big, n]); }; requestAnimationFrame(f); }));
+await trace("a", 700, 1100); const [big, pictures] = await steps; ok("no jump between two pictures", big > 0 && big <= 3.5 && pictures > 30, `${big.toFixed(2)} px at most, ${pictures} pictures`);
 
 // three notes: three separate lights, their neighbours stay darker, all go out
 for (const k of "adg") await p.keyboard.down(k); await p.waitForTimeout(500); const on = [await light(36), await light(40), await light(43)], off = await light(48);

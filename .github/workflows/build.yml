@@ -31,6 +31,7 @@ jobs:
           CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ phone
           CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ desk
           CHROME=$(which google-chrome) node tests/alive.mjs
+          CHROME=$(which google-chrome) node tests/branches.mjs
           CHROME=$(which google-chrome) node tests/layout.mjs
           CHROME=$(which google-chrome) node tests/phones.mjs
           CHROME=$(which google-chrome) node tests/plugin-ui.mjs

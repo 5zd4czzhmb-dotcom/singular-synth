@@ -62,3 +62,4 @@ textarea { padding: 10px; resize: vertical; }
 .gr { font: 500 13px var(--cond); color: var(--muted); white-space: nowrap; } .gr b { display: inline-block; min-width: 52px; text-align: right; color: var(--mint); font-variant-numeric: tabular-nums; } .gr b.hot { color: var(--warn); }
 .animation { margin: 6px 0 10px; border-top: 1px solid var(--edge); } .animation summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font: 600 15px var(--cond); } .animation summary::before { content: "+"; width: 14px; color: var(--mint); font-size: 20px; } .animation[open] summary::before { content: "–"; }
 .animation .switches { display: flex; flex-wrap: wrap; gap: 0 18px; } .animation .amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 22px; margin-bottom: 8px; } .animation :disabled { opacity: .4; }
+.animation h4 { margin: 10px 0 0; font: 600 13.5px var(--cond); color: var(--muted); }

@@ -2,8 +2,9 @@
 import { audio } from "../engine/audio";
 import { onFrame, reducedMotion } from "./frame";
 
-export type AliveSettings = { on: boolean; skull: boolean; sensitivity: number; jaw: number; eyes: number; piano: boolean; keys: number; colour: number; smooth: number };
-export const aliveDefaults = (): AliveSettings => ({ on: !reducedMotion(), skull: true, sensitivity: 0.5, jaw: 0.6, eyes: 0.5, piano: true, keys: 0.6, colour: 0.5, smooth: 0.4 });
+export type AliveSettings = { on: boolean; skull: boolean; sensitivity: number; jaw: number; eyes: number; piano: boolean; keys: number; colour: number; smooth: number; branches: boolean; colours: boolean; bColour: number; bFlow: number; bGlow: number; bGrains: number; bSense: number; bVariety: number; bSmooth: number };
+export const aliveDefaults = (): AliveSettings => ({ on: !reducedMotion(), skull: true, sensitivity: 0.5, jaw: 0.6, eyes: 0.5, piano: true, keys: 0.6, colour: 0.5, smooth: 0.4,
+  branches: true, colours: true, bColour: 0.6, bFlow: 0.4, bGlow: 0.5, bGrains: 0.35, bSense: 0.5, bVariety: 0.6, bSmooth: 0.5 });
 
 /** jaw 0 to 1; light, low and high 0 to 1; keys: one level per MIDI note. */
 export const alive = { set: aliveDefaults(), jaw: 0, light: 0, low: 0, high: 0, keys: new Float32Array(128), dark: true, /** keys under the fingers light up at once, before the engine answers */ held: new Map<number, number>() };

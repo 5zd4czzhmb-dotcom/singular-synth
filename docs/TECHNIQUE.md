@@ -36,6 +36,7 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 `engine/` (table, audio, liaison plugin), `state/` (valeurs, annulation, presets), `ui/` (boutons, clavier, affichages), `views/` (les 8 onglets), `styles/`. Si l'AudioWorklet manque, le même moteur tourne sur le thread principal.
 
 - **Animation** (`ui/alive.ts`, `ui/art.tsx`, `ui/Keyboard.tsx`) : le moteur donne le niveau entendu, les graves, les aigus et une valeur par note MIDI ; l'interface les lisse à chaque image. La mâchoire est découpée dans l'image d'origine par `art-src/jaw.py` ; bouche fermée, rien n'est dessiné par-dessus.
+- **Lumière des branches** (`ui/Flow.tsx`, WebGL) : `art-src/branches.py` décrit chaque branche visible (distance depuis le crâne le long de son tracé, numéro, relief) sans toucher aux images. Le moteur signale les huit derniers débuts de note ; chaque note lance une vague qui suit son enveloppe. Sans son, rien n'est dessiné. Une carte graphique trop lente reçoit moins de pixels, pas moins d'images par seconde. Sans WebGL, cet effet seul est absent.
 
 ## Format de preset
 ```json

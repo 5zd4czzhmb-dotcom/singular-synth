@@ -104,5 +104,7 @@ export class AudioHost {
   live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
   meta(k: number) { const s = this.snapshot; return s && this.running ? s[P.length + table.sources.length + k] : k === 3 || k === 11 ? -1 : k === 5 || k === 6 ? 1 : 0; }
   note(n: number) { return this.snapshot && this.running ? this.snapshot[P.length + table.sources.length + 24 + n] ?? 0 : 0; }
+  /** notes begun so far, then note and velocity of the last eight */
+  begun(k: number) { return this.snapshot && this.running ? this.snapshot[P.length + table.sources.length + 152 + k] ?? 0 : 0; }
   source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
 }
