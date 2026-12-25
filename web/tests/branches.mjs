@@ -1,6 +1,6 @@
 // Light in the branches of the skull, measured on the screen itself: node tests/branches.mjs [url]
 import { chromium } from "playwright";
-const url = process.argv[2] ?? "http://127.0.0.1:4173/", b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const url = process.argv[2] ?? "http://127.0.0.1:4173/", b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox", "--enable-unsafe-swiftshader"] });
 let bad = 0; const ok = (n, v, x = "") => { if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + n, x); }, errors = [];
 const lab = await (await b.newContext()).newPage(); await lab.goto("about:blank");                          // compares pictures
 /** ui: animation settings, as the settings sheet keeps them */
