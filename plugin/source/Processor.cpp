@@ -26,8 +26,9 @@ SingularProcessor::SingularProcessor() : AudioProcessor (BusesProperties().withO
     const auto& t = paramTable();
     for (int i = 0; i < P_COUNT; ++i) real[(size_t) i] = t[(size_t) i].def;
     std::unique_ptr<juce::AudioProcessorParameterGroup> group; juce::String name;
-    for (int i = 0; i < P_COUNT; ++i) {
-        if (! t[(size_t) i].automatable) continue;
+    // hosts may remember a parameter by its place in the list: what version 2 had stays first, in the same order
+    std::vector<int> list; for (bool late : { false, true }) for (int i = 0; i < P_COUNT; ++i) if (t[(size_t) i].automatable && (t[(size_t) i].since3 || i >= P_ATMOS) == late) list.push_back (i);
+    for (int i : list) {
         if (const juce::String g (t[(size_t) i].group); group == nullptr || g != name) { if (group) addParameterGroup (std::move (group)); name = g; group = std::make_unique<juce::AudioProcessorParameterGroup> (g.replaceCharacter (' ', '_') + juce::String (i), g, " "); }
         auto p = std::make_unique<HostParam> (*this, i); hostParams[(size_t) i] = p.get(); group->addChild (std::move (p));
     }

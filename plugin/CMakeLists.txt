@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Singular VERSION 2.1.0 LANGUAGES C CXX)
+project(Singular VERSION 3.0.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -40,11 +40,15 @@ juce_add_plugin(Singular
   PLUGIN_MANUFACTURER_CODE Sngl PLUGIN_CODE Sng1 FORMATS VST3 Standalone
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth
   NEEDS_WEBVIEW2 TRUE NEEDS_WEB_BROWSER TRUE ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/../web/public/icon-512.png)
-juce_add_binary_data(SingularAssets SOURCES ${SINGULAR_UI} ../presets/factory.json assets/skull.png)
-target_sources(Singular PRIVATE source/Processor.cpp source/PresetFormat.cpp source/Editor.cpp)
+juce_add_binary_data(SingularAssets SOURCES ${SINGULAR_UI} assets/skull.png)
+target_sources(Singular PRIVATE source/Processor.cpp source/PresetFormat.cpp source/Editor.cpp source/Updater.cpp source/Focus.cpp)
+if(APPLE)
+  target_sources(Singular PRIVATE source/Focus.mm)
+  set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
+endif()
 target_compile_definitions(Singular PUBLIC
   JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
-target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+target_link_libraries(Singular PRIVATE singular_core SingularAssets juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp juce::juce_recommended_config_flags)
 option(SINGULAR_LTO "Link-time optimisation of the wrapper (slow to link)" OFF)
 if(SINGULAR_LTO)
   target_link_libraries(Singular PRIVATE juce::juce_recommended_lto_flags)

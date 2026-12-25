@@ -16,6 +16,7 @@ class SingularCore {
     this.size = this.x.sg_snapshot_size();
     this.count = this.x.sg_count();
     this.load = 0;
+    this.x.sg_here(0); // wavetables come ready-made from the page
   }
   message(m) {
     const x = this.x;
@@ -30,6 +31,8 @@ class SingularCore {
       case "bend": x.sg_bend(m.v); break;
       case "wheel": x.sg_wheel(m.v); break;
       case "transport": x.sg_transport(m.bpm, m.play ? 1 : 0); break;
+      case "wt": { const p = x.sg_receive(m.frames); new Float32Array(x.memory.buffer, p, m.data.length).set(m.data); x.sg_received(m.i); break; }
+      case "wtdrop": x.sg_drop(m.i); break;
       case "table":
         if (!m.data) { x.sg_table_clear(m.slot); break; }
         { const p = x.sg_import(m.data.length); new Float32Array(x.memory.buffer, p, m.data.length).set(m.data); x.sg_table_from_frames(m.slot, m.frames, m.data.length / m.frames, m.keep ? 1 : 0); }

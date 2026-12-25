@@ -7,7 +7,8 @@ import { Choice, Icon, Pod, Row, Segments, Sheet, Toggle, useMedia } from "./ui/
 import { Dock } from "./ui/Dock";
 import { Wide, useStage } from "./ui/frame";
 import { Knob } from "./ui/Knob";
-import { BassView } from "./views/Bass";
+import { MenuLayer } from "./ui/menu";
+import { AtmosView } from "./views/Atmos";
 import { FilterView } from "./views/Filter";
 import { FxView } from "./views/Fx";
 import { MasterView } from "./views/Master";
@@ -16,12 +17,12 @@ import { OscView } from "./views/Osc";
 import { PsycheView, STAGES } from "./views/Psyche";
 import { PresetsView, SaveSheet } from "./views/Presets";
 
-const TABS = [["osc", "OSC", OscView], ["filter", "FILTER", FilterView], ["mod", "MODULATION", ModView], ["fx", "FX", FxView], ["psy", "PSYCHEDELIC", PsycheView], ["bass", "BASSLINE", BassView], ["preset", "PRESETS", PresetsView], ["master", "MASTER", MasterView]] as const;
-const SHORT: Record<string, string> = { mod: "MOD", psy: "PSYCHE", bass: "BASS", preset: "PRESET" };
+const TABS = [["osc", "OSC", OscView], ["filter", "FILTER", FilterView], ["mod", "MODULATION", ModView], ["fx", "FX", FxView], ["psy", "PSYCHEDELIC", PsycheView], ["atmos", "ATMOSPHERIC", AtmosView], ["preset", "PRESETS", PresetsView], ["master", "MASTER", MasterView]] as const;
+const SHORT: Record<string, string> = { mod: "MOD", psy: "PSYCHE", atmos: "ATMOS", preset: "PRESET" };
 
 function PresetBar({ onOpen }: { onOpen: () => void }) {
   useTopic("preset"); const p = store.preset;
-  return <div className="preset-bar"><button className="icon" aria-label="Previous preset" onClick={() => store.step(-1)}><Icon name="prev" /></button><button className="preset-name" onClick={onOpen} aria-label={`Preset ${p.name}, open the library`}><b>{p.name}{store.dirty && <i aria-label="edited"> •</i>}</b><span>{p.category}</span></button><button className="icon" aria-label="Next preset" onClick={() => store.step(1)}><Icon name="next" /></button></div>;
+  return <div className="preset-bar"><button className="icon" aria-label="Previous preset" onClick={() => store.step(-1)}><Icon name="prev" /></button><button className="preset-name" onClick={onOpen} aria-label={`Preset ${p.name}, open the library`}><b>{p.name}{store.dirty && <i aria-label="edited"> •</i>}</b><span>{p.category}</span></button><button className="icon" aria-label="Next preset" onClick={() => store.step(1)}><Icon name="next" /></button><button className="init" title="Init preset: one saw wave, everything else off" aria-label="Init preset" onClick={() => store.init_()}>Init</button></div>;
 }
 function Tempo() {
   useTopic("transport"); const [text, setText] = useState<string | null>(null), taps = useRef<number[]>([]);
@@ -37,16 +38,25 @@ function Settings({ onClose, onSave }: { onClose: () => void; onSave: () => void
     <Row><Tempo /><Knob id="master.volume" /><Knob id="voice.voices" /></Row>
     <Row><Segments id="master.quality" /><Toggle id="master.limiter" /></Row>
     <Row><Choice id="voice.mode" label="Voice mode" /></Row>
-    <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}>Start from scratch</button><button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button>{store.install && <button onClick={() => { store.install!(); store.setInstall(null); }}><Icon name="save" />Install as an app</button>}</div>
+    <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}><Icon name="init" />Init preset</button>{store.lastSession && <button onClick={() => { store.reopen(); onClose(); }}>Reopen the last sound</button>}<button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button>{store.install && <button onClick={() => { store.install!(); store.setInstall(null); }}><Icon name="save" />Install as an app</button>}</div>
     <p className="hint">Drag a knob up or down to set it, tap its value to type one, double-tap it to reset. Hold Shift for fine steps. On a computer keyboard, A to L play notes, Z and X change octave.</p>
   </Sheet>;
 }
 function Visualiser() {
   return <Pod title="Waveform & spectrum" className="visual"><div><Terrain /><div><Scope /><Spectrum /></div></div></Pod>;
 }
+/** Only in the plugin: the web version is always the latest. */
+function Update() {
+  useTopic("update"); const [later, setLater] = useState(false), u = store.update; if (u.state === "idle" || later) return null;
+  return <div className="update" role="status"><b>{u.state === "ready" ? "Installer started" : `SINGULAR ${u.version} is available`}</b>
+    <span>{u.state === "downloading" ? `Downloading, ${Math.round((u.progress ?? 0) * 100)}%` : u.state === "ready" ? "Save your project, close your music software, then follow the installer." : u.state === "failed" ? u.message : "Your presets and projects are kept."}</span>
+    {(u.state === "available" || u.state === "failed") && <button className="primary" onClick={() => plugin!.update("install")}>{u.state === "failed" ? "Try again" : "Update"}</button>}{u.state !== "downloading" && <button className="icon small" aria-label="Later" onClick={() => setLater(true)}><Icon name="close" /></button>}</div>;
+}
 function Toast() { useTopic("toast"); return <div className="toast" role="status">{store.toast && <p>{store.toast}</p>}</div>; }
 
 const StageLight = () => { for (const s of STAGES) useTopic("p" + idx(s)); return STAGES.some((s) => store.get(idx(s)) > 0.5) ? <i className="stage-light" /> : null; };
+
+const AirLight = () => (useParam("atmos.on")[0] > 0.5 ? <i className="stage-light" /> : null);
 
 export function App() {
   const psy = useParam("psy.on")[0] > 0.5;
@@ -62,7 +72,7 @@ export function App() {
   }, []);
   useTopic("armed"); useTopic("ui");
   const compact = wide && store.compact;
-  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span>{id === "psy" && <StageLight />}</button>)}</nav>;
+  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span>{id === "psy" && <StageLight />}{id === "atmos" && <AirLight />}</button>)}</nav>;
   const gear = <button className="icon" aria-label="Settings" onClick={() => setSheet("settings")}><Icon name="gear" /></button>;
   const tools = <div className="tools-row"><Transport /><Tempo /><History /><button className="icon" aria-label="Save preset" onClick={() => setSheet("save")}><Icon name="save" /></button></div>;
   return (
@@ -76,7 +86,7 @@ export function App() {
         {wide && nav}
         <main ref={main} data-view={tab}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /></main>
         <Dock />{!wide && nav}
-        <Toast />
+        <Toast /><Update /><MenuLayer />
         {sheet === "settings" && <Settings onClose={() => setSheet("")} onSave={() => setSheet("save")} />}{sheet === "save" && <SaveSheet onClose={() => setSheet("")} />}
       </div>
     </Wide.Provider>

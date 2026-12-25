@@ -1,7 +1,7 @@
 // From a recording to a wavetable: reading the file, finding the pitch, cutting cycles, and shaping each frame.
 import type { UserTable } from "./core";
 
-export const SIZE = 512, MAX_FRAMES = 64, HARMONICS = 64;
+export const SIZE = 1024, MAX_FRAMES = 64, HARMONICS = 64;
 export interface Sample { name: string; rate: number; data: Float32Array; hz: number[]; root: number; pitched: boolean; spectrum: { cols: number; rows: number; v: Uint8Array } }
 export interface Cut {
   mode: "pitch" | "slices" | "manual";
@@ -53,6 +53,23 @@ export async function readSample(file: File): Promise<Sample> {
   mono = b - a > 256 ? mono.slice(a, b) : mono; for (let i = 0; i < mono.length; i++) mono[i] /= peak;
   const { hz, root, pitched } = pitchTrack(mono, rate);
   return { name: file.name.replace(/\.[^.]+$/, "").slice(0, 40), rate, data: mono, hz, root, pitched, spectrum: spectrogram(mono) };
+}
+
+/** Cycles of another length (a power of two), harmonic by harmonic: nothing is lost or invented. */
+export function resize(d: Float32Array, from: number, to: number): Float32Array {
+  if (from === to || from & (from - 1)) return from === to ? d : stretch(d, from, to);
+  const frames = d.length / from, out = new Float32Array(frames * to), keep = Math.min(from, to) / 2;
+  for (let f = 0; f < frames; f++) {
+    const re = d.slice(f * from, (f + 1) * from), im = new Float32Array(from), R = new Float32Array(to), I = new Float32Array(to); fft(re, im);
+    R[0] = re[0]; for (let h = 1; h < keep; h++) { R[h] = re[h]; I[h] = im[h]; R[to - h] = re[h]; I[to - h] = -im[h]; } fft(R, I, true); for (let i = 0; i < to; i++) out[f * to + i] = (R[i] * to) / from;
+  }
+  return out;
+}
+/** any length, by interpolation */
+function stretch(d: Float32Array, from: number, to: number) {
+  const frames = d.length / from, out = new Float32Array(frames * to);
+  for (let f = 0; f < frames; f++) for (let i = 0; i < to; i++) { const p = (i * from) / to, k = Math.floor(p), u = p - k; out[f * to + i] = d[f * from + k] * (1 - u) + d[f * from + ((k + 1) % from)] * u; }
+  return out;
 }
 
 // ---------------------------------------------------------------- analysis
@@ -122,7 +139,7 @@ export function buildTable(s: Sample, c: Cut): UserTable {
 export function shape(cyc: Float32Array, smooth: number, align: boolean) {
   const re = Float32Array.from(cyc), im = new Float32Array(SIZE); fft(re, im); re[0] = im[0] = 0;
   const a1 = Math.hypot(re[1], im[1]); let top = 0; for (let h = 1; h < 16; h++) top = Math.max(top, Math.hypot(re[h], im[h]));
-  const turn = align && a1 > top * 0.04 ? -Math.PI / 2 - Math.atan2(im[1], re[1]) : 0, edge = 256 * Math.pow(2, -7 * smooth);
+  const turn = align && a1 > top * 0.04 ? -Math.PI / 2 - Math.atan2(im[1], re[1]) : 0, edge = SIZE / 2 * Math.pow(2, -7 * smooth);
   for (let h = 1; h <= SIZE / 2; h++) { const g = smooth > 0 ? 1 / Math.sqrt(1 + (h / edge) ** 6) : 1, cs = Math.cos(turn * h) * g, sn = Math.sin(turn * h) * g, r = re[h] * cs - im[h] * sn, i = re[h] * sn + im[h] * cs; re[h] = r; im[h] = h === SIZE / 2 ? 0 : i; if (h < SIZE / 2) { re[SIZE - h] = r; im[SIZE - h] = -i; } }
   fft(re, im, true); cyc.set(re);
 }
@@ -136,5 +153,12 @@ export function harmonics(cyc: ArrayLike<number>) { const re = Float32Array.from
 export function setHarmonics(cyc: Float32Array, edits: Map<number, number>) {
   const re = Float32Array.from(cyc), im = new Float32Array(SIZE); fft(re, im); re[0] = im[0] = 0;
   edits.forEach((v, k) => { const h = k + 1, m = Math.hypot(re[h], im[h]), t = v * (SIZE / 2); if (m > 1e-4) { re[h] *= t / m; im[h] *= t / m; } else { re[h] = 0; im[h] = -t; } re[SIZE - h] = re[h]; im[SIZE - h] = -im[h]; });
+  fft(re, im, true); let peak = 0; for (const v of re) peak = Math.max(peak, Math.abs(v)); const g = peak > 1 ? 1 / peak : 1; for (let i = 0; i < SIZE; i++) cyc[i] = re[i] * g;
+}
+/** phases of one frame, -pi..pi against a sine */
+export function phasesOf(cyc: ArrayLike<number>) { const re = Float32Array.from(cyc), im = new Float32Array(SIZE); fft(re, im); return Array.from({ length: HARMONICS }, (_, k) => { const p = Math.atan2(im[k + 1], re[k + 1]) + Math.PI / 2; return p > Math.PI ? p - 2 * Math.PI : p; }); }
+export function setPhases(cyc: Float32Array, edits: Map<number, number>) {
+  const re = Float32Array.from(cyc), im = new Float32Array(SIZE); fft(re, im); re[0] = im[0] = 0;
+  edits.forEach((v, k) => { const h = k + 1, m = Math.hypot(re[h], im[h]); re[h] = re[SIZE - h] = m * Math.cos(v - Math.PI / 2); im[h] = m * Math.sin(v - Math.PI / 2); im[SIZE - h] = -im[h]; });
   fft(re, im, true); let peak = 0; for (const v of re) peak = Math.max(peak, Math.abs(v)); const g = peak > 1 ? 1 / peak : 1; for (let i = 0; i < SIZE; i++) cyc[i] = re[i] * g;
 }

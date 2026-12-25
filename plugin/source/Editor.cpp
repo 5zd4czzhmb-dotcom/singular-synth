@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "BinaryData.h"
+#include "Focus.h"
 using namespace singular;
 using juce::String; using juce::var;
 
@@ -37,9 +38,9 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
         w = juce::roundToInt (1360 * k); h = juce::roundToInt (850 * k);
     }
     setResizable (true, true); setResizeLimits (900, 560, 2880, 1800); setSize (w, h);
-    startTimerHz (40);
+    startTimerHz (40); updater->addChangeListener (this);
 }
-SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); processor.localPlay = false; }
+SingularEditor::~SingularEditor() { stopTimer(); updater->removeChangeListener (this); processor.endGestures(); processor.localPlay = false; }
 
 void SingularEditor::resized() {
     processor.editorWidth = getWidth(); processor.editorHeight = getHeight();
@@ -64,7 +65,9 @@ void SingularEditor::receive (const var& m) {
     const auto t = m["t"].toString();
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); sendUpdate(); }
+    else if (t == "focus") { if (auto* peer = getPeer(); peer != nullptr && ! juce::JUCEApplicationBase::isStandaloneApp()) giveKeyboardToHost (peer->getNativeHandle()); }
+    else if (t == "update") { if (m["what"].toString() == "install") updater->install(); else updater->check(); }
     else if (t == "load") {
         PresetState s = processor.snapshot(); const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return;
         for (int i = 0; i < P_COUNT; ++i) s.values[(size_t) i] = (float) (double) a->getReference (i);
@@ -87,13 +90,21 @@ void SingularEditor::receive (const var& m) {
         const auto k = m["k"].toString(); if (k.isEmpty() || ! k.containsOnly ("abcdefghijklmnopqrstuvwxyz")) return;
         const auto folder = dataFolder().getChildFile ("Store"); folder.createDirectory(); folder.getChildFile (k + ".json").replaceWithText (m["v"].toString());
     }
-    else if (t == "export") saveFile (m["name"].toString(), m["text"].toString());
+    else if (t == "export") saveFile (m["name"].toString(), m["text"].toString(), m["binary"]);
     else processor.event (m);
 }
-void SingularEditor::saveFile (const String& name, const String& text) {
+void SingularEditor::sendUpdate() {
+    if (! web || ! ready) return; const auto s = updater->status(); static const char* const names[] { "idle", "available", "downloading", "ready", "failed" };
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "update" }, { "state", names[(int) s.state] }, { "version", s.version }, { "progress", s.progress }, { "message", s.message } }));
+}
+void SingularEditor::saveFile (const String& name, const String& text, bool binary) {
     const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Export", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text] (const juce::FileChooser& c) { if (const auto f = c.getResult(); f != juce::File()) f.replaceWithText (text); });
+    chooser = std::make_unique<juce::FileChooser> ("Export", folder.getChildFile (juce::File::createLegalFileName (name)), "*" + juce::File (folder.getChildFile (juce::File::createLegalFileName (name))).getFileExtension());
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text, binary] (const juce::FileChooser& c) {
+        const auto f = c.getResult(); if (f == juce::File()) return;
+        if (! binary) { f.replaceWithText (text); return; }
+        juce::MemoryOutputStream data; if (juce::Base64::convertFromBase64 (data, text)) f.replaceWithData (data.getData(), data.getDataSize());
+    });
 }
 
 void SingularEditor::timerCallback() {

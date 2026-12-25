@@ -16,6 +16,7 @@ import { boot } from "./engine/core";
 import { audio, plugin } from "./engine/audio";
 import { store } from "./state/store";
 import { App } from "./App";
+import { installMenu } from "./ui/menu";
 
 declare const __SINGLE__: boolean;
 
@@ -34,7 +35,13 @@ boot().then(async () => {
   // a file dropped beside a target must not replace the page
   for (const ev of ["dragover", "drop"]) addEventListener(ev, (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); });
   // on Android a long press would open the browser's menu over a held knob or key
-  addEventListener("contextmenu", (e) => { if (!/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) e.preventDefault(); });
+  installMenu();
+  if (plugin) {
+    // after a click, the computer keyboard belongs to the host again, unless something is being typed or chosen
+    const back = () => setTimeout(() => { const a = document.activeElement; if (document.querySelector(".sheet, .menu") || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && (a as HTMLInputElement).type !== "range")) return; plugin!.releaseFocus(); }, 30);
+    addEventListener("pointerup", back, true); addEventListener("focusout", back, true); addEventListener("change", (e) => { if ((e.target as HTMLElement).tagName === "SELECT") { (e.target as HTMLElement).blur(); back(); } }, true);
+    plugin.onUpdate = (u) => store.setUpdate(u); setTimeout(() => plugin!.update("check"), 1500);
+  }
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); store.setInstall(() => (e as any).prompt()); });
   addEventListener("appinstalled", () => store.setInstall(null));
   createRoot(root).render(<Guard><App /></Guard>);

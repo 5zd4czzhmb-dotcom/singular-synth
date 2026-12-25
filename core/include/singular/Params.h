@@ -19,6 +19,7 @@ struct ParamInfo {
     float power = 1;      // exponent for Curve::Power
     std::vector<std::string> choices;
     bool automatable = true;  // exposed to the host
+    bool since3 = false;      // not exposed before version 3: listed after the others, whose place in the host never changes
     bool modulatable = true;  // valid modulation destination
     bool smoothed() const { return curve == Curve::Linear || curve == Curve::Log || curve == Curve::Power; }
 };

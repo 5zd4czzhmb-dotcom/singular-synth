@@ -102,7 +102,7 @@ export function Knob({ id, label, size = "m", snap, idle, title }: { id: string;
   };
   const name = label ?? p.name;
   return (
-    <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}${idle ? " idle" : ""}`} title={title}>
+    <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}${idle ? " idle" : ""}`} title={title} data-p={i}>
       <div ref={root} className="dial" role="slider" tabIndex={0} aria-label={name} aria-valuemin={p.min} aria-valuemax={p.max} aria-valuenow={v} aria-valuetext={format(i, v)} data-param={p.mod ? i : undefined} onKeyDown={key} {...drag}>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <path className="track" d={arc(0, 1, 40)} />

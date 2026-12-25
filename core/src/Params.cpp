@@ -52,7 +52,7 @@ struct Builder {
         auto& p = lin (i, id, name, mn, mx, d, unit); p.curve = Curve::Integer; p.modulatable = false; return p;
     }
     void hide (int i) { v[(size_t) i].automatable = false; v[(size_t) i].modulatable = false; }     // structure, kept from the host
-    void hold (int i) { v[(size_t) i].modulatable = false; }                                          // automatable, but no destination for the matrix
+    void hold (int i) { v[(size_t) i].modulatable = false; v[(size_t) i].since3 = true; }                                          // automatable, but no destination for the matrix
 };
 
 std::vector<ParamInfo> build() {

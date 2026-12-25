@@ -4,6 +4,7 @@ import { audio } from "../engine/audio";
 import { P, format, idx, viewTriggers, type TriggerEvent } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
+import { menuAt } from "../ui/menu";
 import { Choice, Icon, Pod, Row, Segments, Toggle } from "../ui/controls";
 import { grid } from "../ui/art";
 import { COLORS, onFrame, reducedMotion, useCanvas, useWide } from "../ui/frame";
@@ -12,10 +13,10 @@ import { CELLS, LENGTHS, TIME, VOLUME, applyTime, applyVolume, capture, cell, di
 export const STAGES = ["psy.on", "warp.on", "trig.on"];
 
 /** The large switch of a stage: its halo follows what the stage is doing. */
-function Activate({ id, name, level }: { id: string; name: string; level: () => number }) {
+export function Activate({ id, name, level }: { id: string; name: string; level: () => number }) {
   const [on, set] = useParam(id), ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { let v = 0; return onFrame(() => { const l = level(); v += (l - v) * (l > v ? 0.5 : 0.08); ref.current?.style.setProperty("--act", v.toFixed(3)); }); }, []);
-  return <button ref={ref} className="activate" role="switch" aria-checked={on > 0.5} aria-label={name} onClick={() => set(on > 0.5 ? 0 : 1)}><i><Icon name="power" /></i><b>{name}</b><span>{on > 0.5 ? "Active" : "Off"}</span></button>;
+  return <button ref={ref} className="activate" data-p={idx(id)} role="switch" aria-checked={on > 0.5} aria-label={name} onClick={() => set(on > 0.5 ? 0 : 1)}><i><Icon name="power" /></i><b>{name}</b><span>{on > 0.5 ? "Active" : "Off"}</span></button>;
 }
 
 // ==================================================================== Psychedelic Engine
@@ -59,17 +60,17 @@ function Trace() {
   }, true, [on]);
   return <canvas ref={ref} className="well trace" role="img" aria-label="Filter movement, left and right" />;
 }
-function Characters() {
-  const [v, set] = useParam("psy.character");
-  return <div className="characters" role="radiogroup" aria-label="Character">{CHARACTERS.map(([n, what], k) => <button key={n} role="radio" aria-checked={v === k} onClick={() => set(k)}><b>{n}</b><span>{what}</span></button>)}</div>;
+export function Characters({ id, list }: { id: string; list: string[][] }) {
+  const [v, set, i] = useParam(id);
+  return <div className={"characters" + (list.length > 6 ? " eight-moods" : "")} data-p={i} role="radiogroup" aria-label="Character">{list.map(([n, what], k) => <button key={n} role="radio" aria-checked={v === k} onClick={() => set(k)}><b>{n}</b><span>{what}</span></button>)}</div>;
 }
 function PsyPage() {
   const wide = useWide();
   const look = <Pod className="psy-look"><Mandala /><Activate id="psy.on" name="Psychedelic Engine" level={() => audio.meta(8)} /></Pod>;
   const knobs = <><Knob id="psy.intensity" size={wide ? "xl" : "l"} label="Intensity" /><Knob id="psy.mix" size={wide ? "xl" : "l"} label="Mix" /></>;
   const more = <><Knob id="psy.motion" label="Motion" size={wide ? "l" : "m"} title="How far the filter, the stereo image and the rhythm move" /><Knob id="psy.keep" label="Keep Lows" size={wide ? "l" : "m"} title="Everything below this frequency stays untouched, so the bass remains solid" /></>;
-  if (wide) return <div className="psy-page">{look}<div className="column"><Pod title="Character"><Characters /></Pod><Pod title="Amount"><div className="even">{knobs}{more}<div className="rate"><Choice id="psy.rate" label="Rate, synced to the BPM" /></div></div></Pod><Pod title="Filter movement" className="grow" actions={<span className="legend"><i />Left<i className="r" />Right</span>}><Trace /></Pod></div></div>;
-  return <>{look}<Pod title="Character"><Characters /></Pod><Pod title="Amount"><Row>{knobs}</Row><Row>{more}<Choice id="psy.rate" label="Rate" /></Row></Pod><Pod title="Filter movement"><Trace /></Pod></>;
+  if (wide) return <div className="psy-page">{look}<div className="column"><Pod title="Character"><Characters id="psy.character" list={CHARACTERS} /></Pod><Pod title="Amount"><div className="even">{knobs}{more}<div className="rate"><Choice id="psy.rate" label="Rate, synced to the BPM" /></div></div></Pod><Pod title="Filter movement" className="grow" actions={<span className="legend"><i />Left<i className="r" />Right</span>}><Trace /></Pod></div></div>;
+  return <>{look}<Pod title="Character"><Characters id="psy.character" list={CHARACTERS} /></Pod><Pod title="Amount"><Row>{knobs}</Row><Row>{more}<Choice id="psy.rate" label="Rate" /></Row></Pod><Pod title="Filter movement"><Trace /></Pod></>;
 }
 
 // ==================================================================== Time & Volume
@@ -131,7 +132,7 @@ function Editor({ kind, tool }: { kind: Kind; tool: Tool }) {
     }
   };
   const done = () => { stroke.current = null; store.end(); };
-  return <div className="warp-edit"><canvas ref={ref} className="well" role="img" aria-label={`${time ? "Time" : "Volume"} curve, draw to edit`} onPointerDown={(e) => { store.begin(); stroke.current = null; e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={done} onPointerCancel={done} />
+  return <div className="warp-edit"><canvas ref={ref} {...menuAt((x) => cell(kind, x * CELLS - Math.floor(x * CELLS) > 0.5 ? 1 : 0, Math.min(CELLS - 1, Math.floor(x * CELLS))))} className="well" role="img" aria-label={`${time ? "Time" : "Volume"} curve, draw to edit`} onPointerDown={(e) => { store.begin(); stroke.current = null; e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={done} onPointerCancel={done} />
     {time && <button className="zoom" title="How far back the display reaches" onClick={() => setDeep(deep === 32 ? 8 : deep * 2)}>{format(idx("trig1.duration"), (deep / CELLS) * LENGTHS[store.get(idx("warp.length"))])} back<Icon name="zoom" /></button>}</div>;
 }
 function LoopBar() {

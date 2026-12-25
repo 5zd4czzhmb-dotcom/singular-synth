@@ -5,7 +5,9 @@ export interface ParamInfo {
   id: string; name: string; group: string; unit: string; min: number; max: number; def: number;
   curve: 0 | 1 | 2 | 3 | 4 | 5; power: number; auto: boolean; mod: boolean; choices?: string[];
 }
-export interface Table { params: ParamInfo[]; sources: string[]; sourceIds: string[]; fxIds: string[] }
+export interface Table { params: ParamInfo[]; sources: string[]; sourceIds: string[]; fxIds: string[]; tableCategories: string[]; categories: string[] }
+export const USER_TABLES = 6, FIRST_USER = 16;
+export const isUserTable = (t: number) => t >= FIRST_USER && t < FIRST_USER + USER_TABLES;
 
 let x: any;
 export let bytes: ArrayBuffer;
@@ -124,6 +126,11 @@ export function installTable(slot: number, t: UserTable | null) {
   const p = x.sg_import(t.data.length);
   new Float32Array(x.memory.buffer, p, t.data.length).set(t.data);
   x.sg_table_from_frames(slot, t.frames, t.data.length / t.frames, t.keepLevels ? 1 : 0);
+}
+/** A factory table with all its band-limited copies, ready for the audio thread. */
+export function buildFactoryTable(i: number): { frames: number; data: Float32Array } | null {
+  const frames = x.sg_build(i); if (!frames) return null;
+  const data = view(x.sg_built(i), x.sg_built_size(i)); x.sg_drop(i); return { frames, data };
 }
 export interface TriggerEvent { start: number; length: number; amount: number; fires: boolean }
 /** What a trigger slot will do between two positions in beats: the very function the audio thread uses. */

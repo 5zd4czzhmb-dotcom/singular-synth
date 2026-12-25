@@ -1,5 +1,6 @@
 // Portable preset format, identical to the one read and written by the VST3 plugin.
-import { P, find, idx, table, type UserTable } from "../engine/core";
+import { FIRST_USER, P, USER_TABLES, find, idx, table, type UserTable } from "../engine/core";
+import { SIZE, resize } from "../engine/sample";
 import factoryJson from "../../../presets/factory.json";
 
 /** keepLevels: one gain for the whole table instead of levelling each frame */
@@ -14,11 +15,21 @@ export interface Preset {
   preview?: { note: number; seconds: number; sequence: boolean };
 }
 export const factory = factoryJson as unknown as Preset[];
-export const CATEGORIES = ["Forest Bass", "Darkpsy Bass", "Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Sounds", "Plucks", "Atmospheres", "Drones", "Organic Textures",
-  "Insects", "Alien Sounds", "Dark FX", "Risers", "Impacts", "Experimental Sounds", "Sequences", "Percussive Synths"];
-export const ROLES: Record<string, string[]> = { Bass: ["Forest Bass", "Darkpsy Bass", "Acid Sounds"], Lead: ["Psychedelic Leads", "Organic Leads", "FM Leads", "Plucks"], Atmos: ["Atmospheres", "Drones"],
-  Texture: ["Organic Textures", "Insects", "Alien Sounds"], Rhythm: ["Sequences", "Percussive Synths"], FX: ["Dark FX", "Risers", "Impacts", "Experimental Sounds"] };
-export const roleOf = (p: { category: string }) => Object.keys(ROLES).find((r) => ROLES[r].includes(p.category)) ?? "FX";
+/** The library: six groups, thirty-seven categories. */
+export const TREE: Record<string, string[]> = {
+  Bass: ["Forest Bass", "Deep Forest Bass", "Darkpsy Bass", "FM Bass", "Organic Bass", "Distorted Bass", "Experimental Bass"],
+  Leads: ["Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Leads", "Metallic Leads", "Alien Leads", "Dark Leads"],
+  Textures: ["Insect Sounds", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
+  Synths: ["Plucks", "Stabs", "Sequences", "Percussive Synths", "Harmonic Synths", "Distorted Synths"],
+  FX: ["Risers", "Impacts", "Glitches", "Transitions", "Reverse Effects", "Psychedelic Effects"],
+  Atmospheres: ["Forest Atmospheres", "Dark Ambient", "Organic Drones", "Alien Environments", "Evolving Soundscapes"],
+};
+export const CATEGORIES = Object.values(TREE).flat();
+/** categories of version 2, still found in saved presets */
+const RENAMED: Record<string, string> = { "Acid Sounds": "Acid Leads", Atmospheres: "Forest Atmospheres", Drones: "Organic Drones", Insects: "Insect Sounds", "Alien Sounds": "Alien Environments", "Dark FX": "Psychedelic Effects", "Experimental Sounds": "Experimental Textures" };
+export const category = (c: string) => RENAMED[c] ?? (CATEGORIES.includes(c) || c === "Init" ? c : "Experimental Textures");
+export const roleOf = (p: { category: string }) => Object.keys(TREE).find((r) => TREE[r].includes(p.category)) ?? "";
+export const INIT: Preset = { format: "singular-preset", version: 1, name: "Init", category: "Init", tags: [], description: "One saw wave, filter open: a clean starting point.", params: {}, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } };
 export const TEMPOS: [string, number, number][] = [["138–145", 0, 145.99], ["146–152", 146, 152.99], ["153–165", 153, 165.99], ["166+", 166, 999]];
 export const MOD_SLOTS = 24;
 
@@ -56,7 +67,7 @@ export function stateToPreset(s: Float32Array, info: Pick<Preset, "name" | "cate
     const src = s[idx(`mod${m}.src`)], dst = s[idx(`mod${m}.dst`)];
     if (src > 0 && dst >= 0) mods.push({ src: table.sourceIds[src], dst: P[dst].id, amt: Number(s[idx(`mod${m}.amt`)].toPrecision(4)) });
   }
-  const used = (slot: number) => [1, 2, 3].some((o) => ["tableA", "tableB"].some((t) => P[idx(`osc${o}.${t}`)].choices![s[idx(`osc${o}.${t}`)]] === (slot ? "User B" : "User A")));
+  const used = (slot: number) => [1, 2, 3].some((o) => ["tableA", "tableB"].some((t) => s[idx(`osc${o}.${t}`)] === FIRST_USER + slot));
   const saved = tables.map((t, k) => (t && used(k) ? encodeTable(t) : null));
   return {
     format: "singular-preset", version: 1, ...info, params, mods, fxOrder: table.fxIds.map((_, k) => table.fxIds[s[idx(`order.${k + 1}`)]]),
@@ -76,9 +87,10 @@ export function decodeTable(t: StoredTable | null | undefined): UserTable | null
   const bin = atob(t.data), b = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
   if (b.length !== t.frames * t.size * 2) return null;
-  return { name: String(t.name).slice(0, 40), frames: t.frames, data: Float32Array.from(new Int16Array(b.buffer), (v) => v / 32767), ...(t.keepLevels ? { keepLevels: true } : {}) };
+  return { name: String(t.name).slice(0, 40), frames: t.frames, data: resize(Float32Array.from(new Int16Array(b.buffer), (v) => v / 32767), t.size, SIZE), ...(t.keepLevels ? { keepLevels: true } : {}) };
 }
 
+export const slots = Array.from({ length: USER_TABLES }, (_, k) => k);
 /** Reads one preset or a bank; throws a readable message when the file is something else. */
 export function parsePresetFile(text: string): Preset[] {
   let j: any;
@@ -87,7 +99,7 @@ export function parsePresetFile(text: string): Preset[] {
   const ok = list.filter((p) => p && p.format === "singular-preset" && typeof p.name === "string" && p.params && typeof p.params === "object");
   if (!ok.length) throw new Error("No SINGULAR preset found in this file.");
   return ok.map((p) => ({
-    ...p, name: p.name.slice(0, 60), category: CATEGORIES.includes(p.category) ? p.category : "Experimental Sounds",
+    ...p, name: p.name.slice(0, 60), category: category(p.category),
     tags: Array.isArray(p.tags) ? p.tags.filter((t: unknown) => typeof t === "string").slice(0, 12) : [], mods: Array.isArray(p.mods) ? p.mods : [],
   }));
 }
