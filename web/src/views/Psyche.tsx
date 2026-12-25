@@ -191,7 +191,8 @@ function Timeline() {
         c.beginPath(); c.roundRect(x, y + 3, ww, lh - 6, 4);
         if (!e.fires) { c.strokeStyle = "rgba(140,190,180,.35)"; c.setLineDash([3, 3]); c.lineWidth = 1; c.stroke(); c.setLineDash([]); continue; }
         c.globalAlpha = gone ? 0.28 : hit ? 1 : 0.4 + 0.4 * e.amount; c.fillStyle = TINT[s]; if (hit) { c.shadowColor = TINT[s]; c.shadowBlur = 18; } c.fill(); c.shadowBlur = 0; c.globalAlpha = 1;
-        const inside = ww > c.measureText(name).width + 10; c.fillStyle = inside ? "#07110e" : gone ? "#61706e" : "#c9d8d4"; c.fillText(name, x + (inside ? 6 : ww + 5), y + lh / 2 + 4);
+        const tw = c.measureText(name).width, inside = ww > tw + 10, next = cache.current.list[s].find((q) => q.start > e.start); if (!inside && next && (next.start - now + past) * px < x + ww + tw + 8) continue; // no room for a name
+         c.fillStyle = inside ? "#07110e" : gone ? "#61706e" : "#c9d8d4"; c.fillText(name, x + (inside ? 6 : ww + 5), y + lh / 2 + 4);
       }
     }
     c.fillStyle = "#e2fff2"; c.shadowColor = COLORS.osc; c.shadowBlur = 10; c.fillRect(past * px - 1, 0, 2, h); c.shadowBlur = 0;
