@@ -32,11 +32,12 @@ function Tempo() {
 function Transport() { useTopic("transport"); return <button className={"icon transport" + (store.playing ? " on" : "")} aria-label={store.playing ? "Stop" : "Play"} onClick={() => store.setPlaying(!store.playing)}><Icon name={store.playing ? "stop" : "play"} /></button>; }
 function History() { useTopic("history"); return <><button className="icon" aria-label="Undo" disabled={!store.canUndo} onClick={() => store.undo()}><Icon name="undo" /></button><button className="icon" aria-label="Redo" disabled={!store.canRedo} onClick={() => store.redo()}><Icon name="redo" /></button></>; }
 function Settings({ onClose, onSave }: { onClose: () => void; onSave: () => void }) {
+  useTopic("install");
   return <Sheet title="Settings" onClose={onClose}>
     <Row><Tempo /><Knob id="master.volume" /><Knob id="voice.voices" /></Row>
     <Row><Segments id="master.quality" /><Toggle id="master.limiter" /></Row>
     <Row><Choice id="voice.mode" label="Voice mode" /></Row>
-    <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}>Start from scratch</button><button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button></div>
+    <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}>Start from scratch</button><button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button>{store.install && <button onClick={() => { store.install!(); store.setInstall(null); }}><Icon name="save" />Install as an app</button>}</div>
     <p className="hint">Drag a knob up or down to set it, tap its value to type one, double-tap it to reset. Hold Shift for fine steps. On a computer keyboard, A to L play notes, Z and X change octave.</p>
   </Sheet>;
 }

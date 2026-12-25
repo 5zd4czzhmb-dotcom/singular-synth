@@ -9,6 +9,7 @@ import "./styles/views.css";
 import "./styles/desktop.css";
 import "./styles/psyche.css";
 import "./styles/wavetable.css";
+import "./styles/landscape.css";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { boot } from "./engine/core";
@@ -32,6 +33,10 @@ boot().then(async () => {
   for (const ev of ["pointerup", "touchend", "click", "keydown"]) addEventListener(ev, () => { if (!audio.running) audio.start().catch(() => store.say("Sound could not start in this browser.")); }, { capture: true, passive: true });
   // a file dropped beside a target must not replace the page
   for (const ev of ["dragover", "drop"]) addEventListener(ev, (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); });
+  // on Android a long press would open the browser's menu over a held knob or key
+  addEventListener("contextmenu", (e) => { if (!/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) e.preventDefault(); });
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); store.setInstall(() => (e as any).prompt()); });
+  addEventListener("appinstalled", () => store.setInstall(null));
   createRoot(root).render(<Guard><App /></Guard>);
   requestAnimationFrame(() => setTimeout(() => audio.warm(), 60));
   if (!__SINGLE__ && !plugin && import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

@@ -72,3 +72,4 @@ main:not([data-view="osc"]) .skull { height: 74px; overflow: hidden; margin-bott
   main[data-view="osc"] .skull { height: 84px; overflow: hidden; margin-bottom: -14px; } main[data-view="osc"] .skull > div { translate: 0 -10px; }
   .visual > header { display: none !important; } .visual { padding: 8px !important; } .visual > div > .well { height: 104px !important; } .visual > div > div .well { height: 48px !important; }
 }
+@media (max-width: 405px) { .top .bar .meter { width: 26px; margin: 0 2px 0 8px; } .top .bar .wordmark { height: 15px; } .top .bar .icon { width: 42px; } }

@@ -21,3 +21,9 @@ jobs:
         with: { path: web/dist }
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: The public address, in a real browser
+        working-directory: web
+        env: { URL: "${{ steps.deploy.outputs.page_url }}" }
+        run: |
+          export CHROME=$(which google-chrome); echo "$URL"; sleep 15; curl -sSI "$URL" | head -3
+          node tests/phones.mjs "$URL" && node tests/app.mjs "$URL" phone

@@ -178,6 +178,9 @@ class Store {
     this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
   setCompact(c: boolean) { this.compact = c; write("ui", { compact: c }); this.bump("ui"); }
   setPatterns(l: SavedPattern[]) { this.patterns = l; write("patterns", l); this.bump("patterns"); }
+  /** Chrome offers to install the app: kept until the button in the settings is pressed */
+  install: (() => void) | null = null;
+  setInstall(f: (() => void) | null) { this.install = f; this.bump("install"); }
   say(t: string) { this.toast = t; this.bump("toast"); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast = ""; this.bump("toast"); }, 3600); }
 }
 export const store = new Store();
