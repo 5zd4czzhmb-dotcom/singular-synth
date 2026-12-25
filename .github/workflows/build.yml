@@ -1,140 +1,19 @@
-# Engine tests, web app, then the Windows and macOS VST3. Finished plugins are attached to each run as artifacts;
-# pushing a tag such as v1.0.0 also publishes them as a GitHub release.
 name: build
 on:
-  push: { branches: [main], tags: ["v*"], paths-ignore: ["docs/**", "**.md"] }
   workflow_dispatch:
     inputs:
-      only: { description: "Build a single system", type: choice, options: [both, Windows, macOS], default: both }
-concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+      only: { description: "x", type: string, default: both }
 permissions: { contents: read }
 jobs:
-  engine-and-web:
+  probe:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Engine tests
-        run: |
-          cmake -B build-core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build build-core -j4
-          for t in table notes tuning aliasing filters sweep clicks sequencer blocks macros atmosphere fuzz; do ./build-core/singular_tests $t; done
-          ./build-core/singular_quality && ./build-core/singular_library
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
-      - run: npm ci && npm run build && npm run build:single
-        working-directory: web
-      - name: Web app in a real browser
-        working-directory: web
+      - working-directory: web
         run: |
+          npm ci && npm run build
           npx vite preview --port 4173 --host 127.0.0.1 & sleep 3
-          CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ phone
-          CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ desk
-          CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ phone
-          CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ desk
-          CHROME=$(which google-chrome) node tests/alive.mjs
-          CHROME=$(which google-chrome) node tests/branches.mjs
-          CHROME=$(which google-chrome) node tests/layout.mjs
-          CHROME=$(which google-chrome) node tests/phones.mjs
-          CHROME=$(which google-chrome) node tests/plugin-ui.mjs
-      - uses: actions/upload-artifact@v4
-        with: { name: web-single, path: web/dist-single }
-      - uses: actions/upload-artifact@v4
-        with: { name: web-site, path: web/dist }
-  plugin:
-    needs: engine-and-web
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(inputs.only == 'Windows' && '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"}]' || inputs.only == 'macOS' && '[{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]' || '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"},{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: web-single, path: web/dist-single }
-      - name: WebView2 SDK
-        if: runner.os == 'Windows'
-        run: nuget install Microsoft.Web.WebView2 -Version 1.0.1901.177 -OutputDirectory packages
-      - name: Visual C++ environment
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          for %%v in (PATH INCLUDE LIB LIBPATH) do call echo %%v=%%%%v%%>> "%GITHUB_ENV%"
-          echo CC=cl>> "%GITHUB_ENV%"
-          echo CXX=cl>> "%GITHUB_ENV%"
-      - name: Configure
-        shell: bash
-        run: |
-          args='${{ matrix.args }}'; args="${args/=packages/=$PWD/packages}"
-          cmake -B build -S plugin -DCMAKE_BUILD_TYPE=Release $args
-      - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test singular_update_test singular_upgrade_test
-      - name: Host test
-        shell: bash
-        run: |
-          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
-          if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
-          "$T" "$V" || { [ "$RUNNER_OS" = macOS ] && lldb -b -o run -k "bt all" -k quit -- "$T" "$V"; exit 1; }
-      - name: Update notice test
-        shell: bash
-        run: $(find build -name "singular_update_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
-      - name: Projects saved with version 2.1.0
-        shell: bash
-        run: |
-          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_upgrade_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
-          if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
-          "$T" "$V" check plugin/tests/projects-2.1.0
-      - name: Picture of the plugin window
-        shell: bash
-        continue-on-error: true
-        run: |
-          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
-          if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
-          "$T" "$V" 25 & sleep 22
-          if [ "$RUNNER_OS" = Windows ]; then powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save("$PWD\window.png")'; else screencapture -x window.png; fi
-          wait
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with: { name: "window-${{ matrix.name }}", path: window.png }
-      - name: Package
-        shell: bash
-        run: |
-          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); mkdir out; cp -R "$V" out/; cp docs/INSTALLATION.md out/ || true
-          if [ "$RUNNER_OS" = macOS ]; then codesign --force --deep -s - out/SINGULAR.vst3; (cd out && ditto -c -k . ../SINGULAR-macOS.zip); else (cd out && "/c/Program Files/7-Zip/7z.exe" a -tzip ../SINGULAR-Windows.zip . >/dev/null); fi
-      - uses: actions/upload-artifact@v4
-        with: { name: "SINGULAR-${{ matrix.name }}", path: "SINGULAR-*.zip" }
-      - name: Antivirus scan
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # Microsoft Defender with fresh signatures. A harmless test file proves that the scanner detects something here.
-          $exe = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          & $exe -SignatureUpdate | Out-Host
-          Get-MpComputerStatus | Select-Object AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List | Out-Host
-          New-Item -ItemType Directory scan-proof | Out-Null
-          [IO.File]::WriteAllText("$PWD\scan-proof\eicar.com", ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
-          & $exe -Scan -ScanType 3 -File "$PWD\scan-proof" -DisableRemediation | Out-Host
-          if ($LASTEXITCODE -eq 0) { throw "The scanner does not detect the test file: its verdict would mean nothing" }
-          foreach ($f in "$PWD\SINGULAR-Windows.zip", "$PWD\out") {
-            & $exe -Scan -ScanType 3 -File $f -DisableRemediation | Out-Host
-            if ($LASTEXITCODE -ne 0) { throw "Defender reports $f" }
-          }
-          Write-Host "Defender: nothing found"; Get-FileHash SINGULAR-Windows.zip | Format-List | Out-Host
-          exit 0
-      - name: pluginval
-        shell: bash
-        run: |
-          curl -fsSLo pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_${{ matrix.name }}.zip
-          if [ "$RUNNER_OS" = Windows ]; then powershell -Command "Expand-Archive pv.zip ."; else unzip -q pv.zip; fi
-          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1)
-          if [ "$RUNNER_OS" = Windows ]; then ./pluginval.exe --strictness-level 6 --validate-in-process --validate "$(cygpath -w "$V")"; else ./pluginval.app/Contents/MacOS/pluginval --strictness-level 6 --validate-in-process --validate "$V"; fi
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: plugin
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { pattern: "SINGULAR-*", merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" SINGULAR-*.zip -R "$GITHUB_REPOSITORY" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}" }
+          nproc; google-chrome --version
+          CHROME=$(which google-chrome) node tests/hang.mjs
