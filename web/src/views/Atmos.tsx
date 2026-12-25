@@ -8,7 +8,7 @@ import { Pod, Row } from "../ui/controls";
 import { COLORS, reducedMotion, useCanvas, useWide } from "../ui/frame";
 import { Activate, Characters } from "./Psyche";
 
-const MOODS: [string, string][] = [["Forest", "Night woods, insects, damp air"], ["Deep", "Low drones under the roots"], ["Organic", "Breathing, living matter"], ["Alien", "Glassy, inharmonic skies"], ["Dark", "Heavy fog, little light"], ["Mystical", "Tuned bells and long halos"], ["Chaotic", "Restless swarms and wind"], ["Experimental", "Stretched and broken space"]];
+const MOODS: [string, string][] = [["Forest", "Night woods and insects"], ["Deep", "Drones under the roots"], ["Organic", "Breathing, living matter"], ["Alien", "Glassy, inharmonic sky"], ["Dark", "Heavy fog, little light"], ["Mystical", "Tuned bells, long halos"], ["Chaotic", "Restless swarms, wind"], ["Experimental", "Stretched, broken space"]];
 // how the ridges of the landscape are drawn: roughness, spikes, tilt of the light
 const SHAPE = [[0.5, 0.75], [0.2, 0.15], [0.35, 0.35], [0.3, 1], [0.6, 0.5], [0.12, 0.3], [1, 0.8], [0.8, 0.1]];
 const wave = (x: number, s: number, rough: number) => Math.sin(x * 2.1 + s) * 0.5 + Math.sin(x * 4.7 + s * 2.3) * 0.28 + Math.sin(x * 11.3 + s * 5.1) * 0.22 * rough;
@@ -47,6 +47,6 @@ export function AtmosView() {
   const place = <><K id="space" label="Space" title="Size of the place and distance" /><K id="reverb" label="Reverb" title="How much of the sound comes back from it" /><K id="darkness" label="Darkness" title="Closes the light: lower, duller, heavier" /><K id="width" label="Width" title="Stereo width. The lows stay in the centre" /><K id="keep" label="Keep Lows" title="Everything below this frequency stays untouched, so a kick or a bass remains solid" /></>;
   const motion = <><K id="movement" label="Movement" title="How far filters, layers and grains wander" /><K id="speed" label="Evolution" title="Evolution speed: from minutes to moments" /><K id="depth" label="Mod Depth" title="Depth of all the internal modulations" /></>;
   const moods = <Characters id="atmos.character" list={MOODS} />;
-  if (wide) return <div className="rack atmos-page">{look}<div className="column"><Pod title="Character">{moods}</Pod><Pod title="Atmosphere"><div className="even">{main("xl")}{motion}</div></Pod><Pod title="Matter"><div className="even">{matter}</div></Pod><Pod title="Place"><div className="even">{place}</div></Pod></div></div>;
+  if (wide) return <div className="rack atmos-page">{look}<div className="column"><Pod title="Character">{moods}</Pod><Pod title="Atmosphere"><div className="even">{main("l")}{motion}</div><div className="even">{matter}</div><div className="even">{place}</div></Pod></div></div>;
   return <>{look}<Pod title="Character">{moods}</Pod><Pod title="Atmosphere"><Row>{main("l")}</Row><Row>{motion}</Row></Pod><Pod title="Matter"><Row>{matter}</Row></Pod><Pod title="Place"><Row>{place}</Row></Pod></>;
 }

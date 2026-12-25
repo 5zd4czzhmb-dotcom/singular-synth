@@ -44,6 +44,9 @@ export function Pod({ title, children, className, on, actions, drop }: { drop?: 
 }
 export const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={"row " + (className ?? "")}>{children}</div>;
 
+/** steps back that close a sheet by its button: they must not close the sheet that replaces it */
+let ownBack = 0;
+addEventListener("popstate", (e) => { if (ownBack > 0) { ownBack--; e.stopImmediatePropagation(); } });
 export function Sheet({ title, onClose, children, className }: { className?: string; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; addEventListener("keydown", k); ref.current?.querySelector<HTMLElement>("input,button")?.focus(); return () => removeEventListener("keydown", k); }, []);
@@ -53,7 +56,7 @@ export function Sheet({ title, onClose, children, className }: { className?: str
     if (!matchMedia("(pointer: coarse)").matches) return;
     let gone = false; const back = () => { gone = true; close.current(); };
     history.pushState({ sheet: true }, ""); addEventListener("popstate", back);
-    return () => { removeEventListener("popstate", back); if (!gone) history.back(); };
+    return () => { removeEventListener("popstate", back); if (!gone) { ownBack++; history.back(); } };
   }, []);
   // on the application frame, so that neither a panel's clipping nor its rules reach the sheet
   return createPortal(<div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><div className={"sheet " + (className ?? "")} role="dialog" aria-modal="true" aria-label={title} ref={ref}><header><h2>{title}</h2><button className="icon" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>{children}</div></div>, document.querySelector(".app")!);

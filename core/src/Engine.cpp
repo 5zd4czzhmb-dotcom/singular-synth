@@ -439,7 +439,10 @@ void oscillatorPreview (const float* v, int o, const Wavetable* const user[], fl
     p[osc::On] = 1; p[osc::Octave] = p[osc::Semi] = p[osc::Fine] = p[osc::PhaseRand] = p[osc::Pan] = 0; p[osc::Unison] = 1; p[osc::Level] = 1; p[osc::Sync] = 0; p[osc::RM] = p[osc::AM] = 0;
     Oscillator x; Rng r (42); x.start (p, r, true);
     x.prepare (p, t, 100.f, 100.f * (float) n, n, 0, r);
-    for (int i = 0; i < n; ++i) { float l = 0, rr = 0; x.process (sin01 ((float) i / (float) n), -1, r, l, rr); out[i] = l; }
+    for (int pass = 0; pass < 2; ++pass) {                     // the first cycle only lets the level and the band limit settle
+        if (pass) x.prepare (p, t, 100.f, 100.f * (float) n, n, 0, r);
+        for (int i = 0; i < n; ++i) { float l = 0, rr = 0; x.process (sin01 ((float) i / (float) n), -1, r, l, rr); out[i] = l; }
+    }
 }
 void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* out, int n) {
     constexpr int N = 8192, comb = 8192; const float fs = 96000;

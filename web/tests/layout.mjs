@@ -1,7 +1,7 @@
 // Nothing may be cut in the desktop rack, whatever the window size: node tests/layout.mjs [url] [folder for pictures]. Needs `npm run build && npm run preview`.
 import { chromium } from "playwright";
 const url = process.argv[2] ?? "http://127.0.0.1:4173/", out = process.argv[3];
-const sizes = [[1440, 900], [1000, 640], [1360, 850], [1920, 1080], [2560, 1080], [1100, 1000]], tabs = ["osc", "filter", "mod", "mod2", "fx", "fx2", "psy", "psy2", "psy3", "bass", "preset", "master"];
+const sizes = [[1440, 900], [1000, 640], [1360, 850], [1920, 1080], [2560, 1080], [1100, 1000]], tabs = ["osc", "filter", "mod", "mod2", "mod3", "fx", "fx2", "psy", "psy2", "psy3", "atmos", "preset", "master"];
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] }); let bad = 0;
 await Promise.all((out ? sizes.slice(0, 1) : sizes).map(async ([width, height]) => {
   const p = await b.newPage({ viewport: { width, height } }); p.on("pageerror", (e) => { bad++; console.log("FAIL", e.message); });
@@ -9,7 +9,7 @@ await Promise.all((out ? sizes.slice(0, 1) : sizes).map(async ([width, height]) 
   for (const compact of [false, true]) {
     if (compact) await p.getByLabel("Compact header").click();
     for (const t of tabs) {
-      await p.locator(".tabs button").nth(["osc", "filter", "mod", "fx", "psy", "bass", "preset", "master"].indexOf(t.replace(/\d/, ""))).click();
+      await p.locator(".tabs button").nth(["osc", "filter", "mod", "fx", "psy", "atmos", "preset", "master"].indexOf(t.replace(/\d/, ""))).click();
       if (/mod|fx|psy/.test(t)) await p.locator("main .segments.page button").nth((+t.slice(-1) || 1) - 1).click();
       await p.waitForTimeout(120);
       const cut = await p.evaluate(() => {
