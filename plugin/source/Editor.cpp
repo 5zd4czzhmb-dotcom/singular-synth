@@ -29,7 +29,7 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
             return Web::Resource { { d, d + BinaryData::index_htmlSize }, "text/html; charset=utf-8" };
         });
     if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
-    else { help.setButtonText (juce::CharPointer_UTF8 ("Installer Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }
+    else { help.setButtonText (juce::CharPointer_UTF8 ("Install Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }
     const int w = processor.editorWidth, h = processor.editorHeight; // read first: setting the limits already calls resized()
     setResizable (true, true); setResizeLimits (900, 600, 2400, 1500); setSize (w, h);
     startTimerHz (40);
@@ -45,7 +45,7 @@ void SingularEditor::paint (juce::Graphics& g) {
     if (web) return;
     auto b = getLocalBounds().toFloat(); g.drawImage (skull, b.removeFromTop (b.getHeight() * .55f).reduced (40), juce::RectanglePlacement::centred);
     g.setColour (juce::Colour (0xffe6eeec)); g.setFont (juce::FontOptions (18.f));
-    g.drawFittedText (juce::CharPointer_UTF8 ("SINGULAR joue, mais son interface a besoin du composant gratuit Microsoft Edge WebView2.\nInstalle-le puis rouvre cette fen\xc3\xaatre."), b.removeFromTop (70).toNearestInt(), juce::Justification::centred, 3);
+    g.drawFittedText ("SINGULAR is playing, but its interface needs the free Microsoft Edge WebView2 component.\nInstall it, then reopen this window.", b.removeFromTop (70).toNearestInt(), juce::Justification::centred, 3);
 }
 
 void SingularEditor::sendInit() {
@@ -81,7 +81,7 @@ void SingularEditor::receive (const var& m) {
 }
 void SingularEditor::saveFile (const String& name, const String& text) {
     const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Exporter", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
+    chooser = std::make_unique<juce::FileChooser> ("Export", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text] (const juce::FileChooser& c) { if (const auto f = c.getResult(); f != juce::File()) f.replaceWithText (text); });
 }
 
@@ -94,7 +94,7 @@ void SingularEditor::timerCallback() {
     // display data, packed: modulated values, sources, meters, then the recent output for the scopes
     const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + 8;
     std::array<float, head> f {}; std::copy_n (e.liveNorms(), P_COUNT, f.begin()); std::copy_n (e.liveSources(), (int) SrcCount, f.begin() + P_COUNT);
-    auto* m = f.data() + P_COUNT + SrcCount; m[0] = e.peakL(); m[1] = e.peakR(); m[2] = (float) e.activeVoices(); m[3] = (float) e.currentStep(); m[4] = (float) e.beatPosition();
+    auto* m = f.data() + P_COUNT + SrcCount; m[0] = e.peakL(); m[1] = e.peakR(); m[2] = (float) e.activeVoices(); m[3] = (float) e.currentStep(); m[4] = (float) e.beatPosition(); m[5] = e.correlation(); m[6] = e.lowCorrelation(); m[7] = e.gainReduction();
     std::array<juce::int16, Engine::kScopeSize> s; const int start = e.scopePos(); for (int i = 0; i < Engine::kScopeSize; ++i) s[(size_t) i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.f, 1.f, e.scope()[(start + i) % Engine::kScopeSize]) * 32767.f);
     web->emitEventIfBrowserIsVisible ("snap", object ({ { "f", juce::Base64::toBase64 (f.data(), sizeof f) }, { "s", juce::Base64::toBase64 (s.data(), sizeof s) }, { "sr", processor.getSampleRate() }, { "bpm", processor.hostBpm.load() }, { "play", processor.hostPlaying.load() }, { "local", processor.localPlay.load() } }));
 }

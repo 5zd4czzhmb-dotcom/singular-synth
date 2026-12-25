@@ -42,7 +42,7 @@ public:
             if (resetPhases) phase[u] = wrap01 (p[osc::Phase] + p[osc::PhaseRand] * r + (u ? .137f * (float) u * std::min (1.f, p[osc::PhaseRand] * 4) : 0));
             nHeld[u] = rng.bi(); nPrev[u] = rng.bi();
         }
-        if (resetPhases) { dl = dr = 0; fresh = true; }
+        if (resetPhases) { dl = dr = 0; fresh = true; opPhase = 0; }
         driftPh = rng.uni(); driftVal = rng.bi() * .6f; driftTo = rng.bi();
     }
 
@@ -59,6 +59,7 @@ public:
         hz *= std::exp2 (p[osc::Octave] + (p[osc::Semi] + p[osc::Fine] * .01f + drift * driftVal * .45f) * (1.f / 12.f));
         const float base = std::min (hz / fsOs, .45f), det = p[osc::Detune] * .01f * (1.f / 12.f);
         const float norm = 1.f / std::sqrt ((float) uni), width = p[osc::Spread];
+        opInc = std::min (base * p[osc::Ratio], .45f);
         for (int u = 0; u < uni; ++u) {
             const float x = uni > 1 ? 2.f * (float) u / (float) (uni - 1) - 1.f : 0.f;
             const float bend = x * (.82f + .18f * std::fabs (x));        // slightly uneven spacing sounds denser
@@ -76,6 +77,7 @@ public:
 
         // Highest harmonic that keeps aliases above the audible band at the oversampled rate.
         float top = base * std::exp2 (det) * (1.f + .35f * p[osc::FM] * p[osc::FM] * 12.f + 1.2f * p[osc::PM] * p[osc::PM]);
+        if (source == 5 && p[osc::Ratio] > 1.f) top += base * p[osc::Ratio] * std::min (1.f, 2.f * (p[osc::FM] + p[osc::PM]));   // sidebands sit a multiple of the ratio away
         if (shape.mode == 2) top *= 1 + 3 * shape.amt; else if (shape.mode == 1) top *= 1 + 2 * shape.amt;
         const float limit = fsOs > 80000.f ? 1.f - 20000.f / fsOs : .5f;
         level = 0;
@@ -119,6 +121,13 @@ public:
         l *= modGain; rr *= modGain;
         sig = clampf (.5f * (l + rr), -1.6f, 1.6f);                       // bounded: mutual ring modulation must not run away
         outL += l * cl; outR += rr * cr;
+    }
+
+    // The oscillator's own modulator: a sine at `ratio` times its pitch, used as source and as sync master.
+    float operatorTick (float& wrap) {
+        const float s = sin01 (opPhase); wrap = -1;
+        opPhase += opInc; if (opPhase >= 1) { opPhase -= 1; wrap = opPhase / opInc; }
+        return s;
     }
 
     float sig = 0, wrapped = -1, syncPhase = 0;
@@ -179,7 +188,7 @@ public:
     void setSyncPhase (float p) { syncPhase = p; }
 private:
     bool sync = false, fresh = true;
-    float phase[7] {}, inc[7] {}, ul[7] {}, ur[7] {}, nHeld[7] {}, nPrev[7] {}, dl = 0, dr = 0;
+    float phase[7] {}, inc[7] {}, ul[7] {}, ur[7] {}, nHeld[7] {}, nPrev[7] {}, dl = 0, dr = 0, opPhase = 0, opInc = 0;
     float driftPh = 0, driftVal = 0, driftTo = 0, mixB = 0, fa = 0, fb = 0;
     const Wavetable* tabA = nullptr, *tabB = nullptr;
     const float* one = nullptr, *a0 = nullptr, *a1 = nullptr, *b0 = nullptr, *b1 = nullptr;

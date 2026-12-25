@@ -27,7 +27,7 @@ constexpr int kNumOsc = 3, kNumFilters = 2, kNumEnvs = 4, kNumLfos = 4, kNumFx =
 constexpr int kNumMacros = 8, kNumModSlots = 24, kNumSteps = 16, kLfoPoints = 16;
 
 namespace osc { enum { On, Wave, Octave, Semi, Fine, Phase, PhaseRand, Level, Pan, PulseWidth, Unison, Detune, Spread,
-                       Shape, ShapeAmt, Fold, TableA, TableB, TableMix, Position, Source, FM, PM, AM, RM, Sync, Count }; }
+                       Shape, ShapeAmt, Fold, TableA, TableB, TableMix, Position, Source, FM, PM, AM, RM, Sync, Ratio, Count }; }
 namespace sub { enum { Wave, Octave, Level, Phase, Direct, Count }; }
 namespace noise { enum { Type, Level, Tone, Width, Count }; }
 namespace filt { enum { On, Type, Cutoff, Reso, Drive, Sat, Key, Env, Mix, Morph, Count }; }

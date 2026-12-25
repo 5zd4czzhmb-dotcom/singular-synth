@@ -6,8 +6,8 @@ export async function saveFile(name: string, text: string) {
   const claude = (window as any).claude;
   if (claude?.use) {
     const d = await claude.use("downloads").catch(() => null);
-    if (d) { try { await d.save({ filename: name, data: text }); } catch { store.say("Enregistrement annulé."); } return; }
-    try { await navigator.clipboard.writeText(text); store.say("Preset copié. Colle-le dans un fichier ou dans l'import."); } catch { store.say("L'export n'est pas disponible dans cette vue."); }
+    if (d) { try { await d.save({ filename: name, data: text }); } catch { store.say("Export cancelled."); } return; }
+    try { await navigator.clipboard.writeText(text); store.say("Preset copied. Paste it into a file or into Import."); } catch { store.say("Export is not available in this view."); }
     return;
   }
   const file = new File([text], name, { type: "application/json" });

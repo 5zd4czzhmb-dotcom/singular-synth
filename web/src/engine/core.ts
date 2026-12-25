@@ -21,7 +21,7 @@ async function loadBytes(): Promise<ArrayBuffer> {
     return out.buffer;
   }
   const r = await fetch(wasmUrl);
-  if (!r.ok) throw new Error("moteur introuvable (" + r.status + ")");
+  if (!r.ok) throw new Error("engine not found (" + r.status + ")");
   return r.arrayBuffer();
 }
 
@@ -43,7 +43,7 @@ export async function boot() {
 
 export const idx = (id: string) => {
   const i = index.get(id);
-  if (i === undefined) throw new Error("paramètre inconnu : " + id);
+  if (i === undefined) throw new Error("unknown parameter: " + id);
   return i;
 };
 export const find = (id: string) => index.get(id) ?? -1;
@@ -75,12 +75,13 @@ export function format(i: number, v: number): string {
   switch (p.unit) {
     case "Hz": return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + " kHz" : v >= 100 ? v.toFixed(0) + " Hz" : v >= 10 ? v.toFixed(1) + " Hz" : v.toFixed(2) + " Hz";
     case "s": return v >= 1 ? v.toFixed(2) + " s" : v >= 0.01 ? (v * 1000).toFixed(0) + " ms" : (v * 1000).toFixed(1) + " ms";
-    case "%": return Math.round(v * 100) + " %";
-    case "bi": return (v > 0.004 ? "+" : "") + Math.round(v * 100) + " %";
+    case "%": return Math.round(v * 100) + "%";
+    case "bi": return (v > 0.004 ? "+" : "") + Math.round(v * 100) + "%";
     case "pan": return Math.abs(v) < 0.01 ? "C" : (v < 0 ? "L" : "R") + Math.round(Math.abs(v) * 100);
     case "dB": return (v > 0 ? "+" : "") + v.toFixed(1) + " dB";
     case "st": return (v > 0 ? "+" : "") + (p.curve === 5 ? v.toFixed(0) : v.toFixed(1)) + " st";
     case "ct": return (v > 0 && p.min < 0 ? "+" : "") + v.toFixed(1) + " ct";
+    case "x": return v.toFixed(2) + " : 1";
     case ":1": return v.toFixed(1) + " : 1";
     case "bit": return v.toFixed(1) + " bit";
     case "note": return noteName(v);

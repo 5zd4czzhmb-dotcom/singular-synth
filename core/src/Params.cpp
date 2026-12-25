@@ -57,7 +57,7 @@ std::vector<ParamInfo> build() {
     Builder b;
     const Choices waves { "Sine", "Saw", "Square", "Triangle", "Pulse", "Noise", "Wavetable" };
     const Choices shapes { "Off", "Bend", "Squeeze", "Mirror", "Stairs", "Drive", "Asym", "Crush" };
-    const Choices sources { "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise" };
+    const Choices sources { "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Operator" };   // Operator: a sine of its own, tuned by the FM ratio
     const auto& tables = tableNames();
 
     for (int o = 0; o < kNumOsc; ++o) {
@@ -90,6 +90,7 @@ std::vector<ParamInfo> build() {
         b.pct (P (osc::AM), "am", "AM", 0);
         b.pct (P (osc::RM), "ring", "Ring", 0);
         b.toggle (P (osc::Sync), "sync", "Hard Sync", false);
+        b.log (P (osc::Ratio), "ratio", "FM Ratio", .25f, 16, 1, "x");
     }
     b.prefix = "sub."; b.group = "SUB";
     b.choice (P_SUB + sub::Wave, "wave", "Sub Wave", { "Sine", "Triangle", "Square", "Rounded" }, 0);

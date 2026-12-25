@@ -1,6 +1,7 @@
 // Engine test-suite: numerical safety, note handling, clicks, tuning, aliasing, filters, sequencer timing, performance.
 #include "singular/Engine.h"
 #include "../src/Dsp.h"
+#include <array>
 #include <chrono>
 #include <complex>
 #include <cstdio>
@@ -116,12 +117,34 @@ static void testSequencer() {
     set (e, "seq.mode", 1); e.noteOn (36, 1); run (e, a, 48000); CHECK (a.rms (a.l.size() - 48000) > .003, "key-held mode silent"); e.noteOff (36); run (e, a, 48000); CHECK (e.activeVoices() == 0, "key-held mode hangs");
     // slides must keep a single voice; host loops and jumps must not hang notes
     for (int i = 0; i < 16; ++i) { e.setParam (seqp (i, seq::On), 1); e.setParam (seqp (i, seq::Slide), (float) (i & 1)); e.setParam (seqp (i, seq::Pitch), (float) (i % 5)); e.setParam (seqp (i, seq::Time), .3f * (float) ((i % 3) - 1)); }
+    // one key, one note: during an audition and while the transport runs, unless the pattern mode is chosen
+    {
+        Engine k; k.prepare (48000); Audio b; set (k, "seq.on", 1); set (k, "voice.mode", 1);
+        auto steps = [&] { int n = 0; for (int i = 0; i < 100; ++i) { run (k, b, 480); n += k.currentStep() >= 0; } return n; };
+        k.preview (29, 3, true); run (k, b, 24000); CHECK (k.currentStep() >= 0, "audition plays the pattern"); k.noteOn (36, 1); CHECK (steps() == 0 && k.activeVoices() == 1, "a key pressed during an audition plays the pattern"); k.noteOff (36);
+        k.setTransport (148, true, -1); CHECK (steps() > 90, "transport does not run the pattern"); k.noteOn (40, 1); CHECK (steps() == 0 && k.activeVoices() >= 1, "a key pressed during playback plays the pattern"); k.noteOff (40); CHECK (steps() > 90, "the pattern does not resume after the key");
+    }
     set (e, "seq.mode", 0); double beat = 0; for (int i = 0; i < 400; ++i) { e.setTransport (170, true, beat); run (e, a, 512); beat += 512.0 / 48000 * 170 / 60; if (i % 90 == 89) beat = rng.uni() * 32; }
     e.setTransport (170, false, 0); run (e, a, 48000); CHECK (e.activeVoices() == 0, "hang after host jumps"); CHECK (a.finite(), "finite");
 }
 static void testBlockSizes() {
     auto take = [] (int block) { Engine e; e.prepare (44100); set (e, "fx.delay.on", 1); set (e, "fx.dist.on", 1); e.noteOn (50, .8f); Audio a; run (e, a, 30000, block); return a; };
     const auto a = take (512); for (int b : { 1, 7, 16, 33, 1024, 4096 }) { const auto x = take (b); float d = 0; for (size_t i = 0; i < a.l.size(); ++i) d = std::max (d, std::fabs (a.l[i] - x.l[i])); CHECK (d == 0, "block %d differs by %g", b, (double) d); }
+}
+static void testOperator() {
+    // The built-in FM operator puts its sidebands where the ratio says, and at depth 0 changes nothing.
+    auto take = [] (float ratio, float pm) { Engine e; e.prepare (48000); set (e, "osc1.wave", WSine); set (e, "osc1.source", 5); set (e, "osc1.ratio", ratio); set (e, "osc1.pm", pm); set (e, "voice.drift", 0); set (e, "env1.sustain", 1); set (e, "master.volume", -12); set (e, "master.limiter", 0);
+        e.noteOn (57, 1); Audio a; run (e, a, 60000); return spectrum (a, 20000, 32768); };
+    auto at = [] (const std::vector<double>& m, double hz) { const size_t k = (size_t) std::lround (hz * 32768 / 48000); double v = 0; for (size_t i = k - 3; i <= k + 3; ++i) v = std::max (v, m[i]); return v; };
+    const auto dry = take (3, 0), three = take (3, .4f), half = take (2.5f, .4f);
+    CHECK (at (dry, 880) < at (dry, 220) * 1e-3, "no sideband without depth");
+    CHECK (at (three, 880) > at (three, 220) * .05, "3:1 sideband at 880 Hz (%g of %g)", at (three, 880), at (three, 220));
+    CHECK (at (half, 770) > at (half, 220) * .05 && at (half, 440) < at (half, 770) * .05, "2.5:1 sideband at 770 Hz");
+}
+static void testMeters() {
+    auto take = [] (float pan, float spread, float volume) { Engine e; e.prepare (48000); set (e, "osc1.pan", pan); set (e, "osc1.unison", spread > 0 ? 7 : 1); set (e, "osc1.spread", spread); set (e, "osc1.detune", 60); set (e, "env1.sustain", 1); set (e, "master.volume", volume); e.noteOn (45, 1); Audio a; run (e, a, 60000); return std::array<float, 3> { e.correlation(), e.lowCorrelation(), e.gainReduction() }; };
+    const auto mono = take (0, 0, -12), wide = take (0, 1, -12), loud = take (0, 0, 12);
+    CHECK (mono[0] > .999f && mono[1] > .999f && mono[2] < .05f, "mono sound: %g %g %g", mono[0], mono[1], mono[2]); CHECK (wide[0] < .9f, "wide sound: %g", wide[0]); CHECK (loud[2] > 1.f, "limiter works: %g dB", loud[2]);
 }
 static void testMacros() {
     for (int m = 0; m < kNumMacros; ++m) {
@@ -155,7 +178,7 @@ static void testPerformance() {
 int main (int argc, char** argv) {
     const std::string only = argc > 1 ? argv[1] : "";
     const std::pair<const char*, std::function<void()>> all[] { { "table", testTable }, { "notes", testNotes }, { "tuning", testTuning }, { "aliasing", testAliasing }, { "filters", testFilters }, { "sweep", testCutoffSweep }, { "clicks", testClicks },
-        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "macros", testMacros }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
+        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
     for (auto& [n, f] : all) if (only.empty() || only == n) { std::printf ("[%s]\n", n); f(); }
     std::printf ("%d checks, %d failures\n", checks, failures); return failures ? 1 : 0;
 }

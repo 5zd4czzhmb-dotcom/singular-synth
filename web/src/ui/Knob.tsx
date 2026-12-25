@@ -19,16 +19,16 @@ export function Value({ i, className }: { i: number; className?: string }) {
   const v = store.get(i);
   if (editing)
     return (
-      <input className="value-edit" autoFocus defaultValue={format(i, v)} aria-label={`Valeur de ${P[i].name}`} inputMode={P[i].unit === "note" ? "text" : "decimal"}
+      <input className="value-edit" autoFocus defaultValue={format(i, v)} aria-label={`${P[i].name} value`} inputMode={P[i].unit === "note" ? "text" : "decimal"}
         onFocus={(e) => e.target.select()}
         onBlur={(e) => { const n = parse(i, e.target.value); if (n !== null) store.edit(() => store.set(i, n)); setEditing(false); }}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setEditing(false); }} />
     );
-  return <button className={"value " + (className ?? "")} onClick={() => setEditing(true)} aria-label={`${P[i].name} : ${format(i, v)}, toucher pour saisir`}>{format(i, v)}</button>;
+  return <button className={"value " + (className ?? "")} onClick={() => setEditing(true)} aria-label={`${P[i].name} : ${format(i, v)}, tap to type`}>{format(i, v)}</button>;
 }
 
 /** Shared drag behaviour for every rotary or draggable control. */
-export function useDrag(i: number, opts: { pixels?: number } = {}) {
+export function useDrag(i: number, opts: { pixels?: number; snap?: number[] } = {}) {
   const last = useRef({ y: 0, x: 0, n: 0, tap: 0, moved: false });
   return {
     onPointerDown(e: React.PointerEvent) {
@@ -57,18 +57,19 @@ export function useDrag(i: number, opts: { pixels?: number } = {}) {
       const range = (opts.pixels ?? (steps ? Math.min(260, Math.max(90, steps * 13)) : 210)) * (e.shiftKey ? 8 : 1);
       if (store.armed) { if (!P[i].mod) return; l.n = Math.min(1, Math.max(-1, l.n + d / (range * 0.9))); store.route(store.armed, i, Math.abs(l.n) < 0.004 ? 0 : l.n); return; }
       l.n = Math.min(1, Math.max(0, l.n + d / range));
-      store.set(i, toReal(i, l.n));
+      const v = toReal(i, l.n); // snapping: the nearest listed value, free with Shift
+      store.set(i, opts.snap && !e.shiftKey ? opts.snap.reduce((a, b) => (Math.abs(toNorm(i, b) - l.n) < Math.abs(toNorm(i, a) - l.n) ? b : a)) : v);
     },
     onPointerUp() { store.end(); },
     onPointerCancel() { store.end(); },
   };
 }
 
-export function Knob({ id, label, size = "m" }: { id: string; label?: string; size?: "s" | "m" | "l" | "xl" }) {
+export function Knob({ id, label, size = "m", snap, idle, title }: { id: string; label?: string; size?: "s" | "m" | "l" | "xl"; snap?: number[]; idle?: boolean; title?: string }) {
   const i = idx(id), p = P[i];
   useTopic("p" + i); useTopic("armed"); useTopic("mods");
   const root = useRef<HTMLDivElement>(null), dot = useRef<SVGCircleElement>(null);
-  const drag = useDrag(i);
+  const drag = useDrag(i, { snap });
   const v = store.get(i), n = toNorm(i, v), zero = p.min === -p.max ? toNorm(i, 0) : 0;
   const routes = p.mod ? store.routes().filter((r) => r.dst === i) : [];
   const armedRoute = store.armed ? routes.find((r) => r.src === store.armed) : undefined;
@@ -101,7 +102,7 @@ export function Knob({ id, label, size = "m" }: { id: string; label?: string; si
   };
   const name = label ?? p.name;
   return (
-    <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}`}>
+    <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}${idle ? " idle" : ""}`} title={title}>
       <div ref={root} className="dial" role="slider" tabIndex={0} aria-label={name} aria-valuemin={p.min} aria-valuemax={p.max} aria-valuenow={v} aria-valuetext={format(i, v)} data-param={p.mod ? i : undefined} onKeyDown={key} {...drag}>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <path className="track" d={arc(0, 1, 40)} />
@@ -113,7 +114,7 @@ export function Knob({ id, label, size = "m" }: { id: string; label?: string; si
         </svg>
       </div>
       <span className="knob-name">{name}</span>
-      {store.armed && p.mod ? <span className="value mod-value">{armedRoute ? (armedRoute.amt > 0 ? "+" : "") + Math.round(armedRoute.amt * 100) + " %" : "—"}</span> : <Value i={i} />}
+      {store.armed && p.mod ? <span className="value mod-value">{armedRoute ? (armedRoute.amt > 0 ? "+" : "") + Math.round(armedRoute.amt * 100) + "%" : "–"}</span> : <Value i={i} />}
     </div>
   );
 }

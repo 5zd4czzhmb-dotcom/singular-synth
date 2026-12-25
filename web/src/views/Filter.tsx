@@ -4,7 +4,7 @@ import { P, format, idx, toNorm, toReal, viewFilter } from "../engine/core";
 import { store, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Pod, Row, Segments } from "../ui/controls";
-import { COLORS, useCanvas } from "../ui/frame";
+import { COLORS, useCanvas, useWide } from "../ui/frame";
 import { EnvPod } from "./Modulation";
 
 const N = 160, TINT = [COLORS.filter, COLORS.alt];
@@ -41,7 +41,7 @@ function Response() {
     store.set(idx(`filter${f}.cutoff`), 20 * Math.pow(1000, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))));
     store.set(idx(`filter${f}.resonance`), Math.min(1, Math.max(0, (0.72 - (e.clientY - r.top) / r.height) / 0.55)));
   };
-  return <canvas ref={ref} className="response" role="img" aria-label="Réponse en fréquence des filtres. Glisser pour régler cutoff et résonance." onPointerDown={(e) => {
+  return <canvas ref={ref} className="response" role="img" aria-label="Frequency response of the filters. Drag to set cutoff and resonance." onPointerDown={(e) => {
     const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, dist = (f: number) => (store.get(idx(`filter${f}.on`)) > 0.5 ? Math.abs(xOf(store.get(idx(`filter${f}.cutoff`))) - x) : 9);
     if (dist(1) === 9 && dist(2) === 9) return;
     drag.current = dist(1) <= dist(2) ? 1 : 2; store.begin(); e.currentTarget.setPointerCapture(e.pointerId); move(e);
@@ -50,19 +50,27 @@ function Response() {
 function Cutoff({ f }: { f: number }) {
   const i = idx(`filter${f}.cutoff`); useTopic("p" + i);
   const v = store.get(i);
-  return <input className="fader" type="range" min={0} max={1} step={0.0005} value={toNorm(i, v)} aria-label={`Cutoff du filtre ${f}`} aria-valuetext={format(i, v)} onPointerDown={() => store.begin()} onPointerUp={() => store.end()} onChange={(e) => store.set(i, toReal(i, +e.target.value))} style={{ "--n": toNorm(i, v) } as React.CSSProperties} />;
+  return <input className="fader" type="range" min={0} max={1} step={0.0005} value={toNorm(i, v)} aria-label={`Cutoff of filter ${f}`} aria-valuetext={format(i, v)} onPointerDown={() => store.begin()} onPointerUp={() => store.end()} onChange={(e) => store.set(i, toReal(i, +e.target.value))} style={{ "--n": toNorm(i, v) } as React.CSSProperties} />;
 }
 function FilterPod({ f }: { f: number }) {
   const id = (n: string) => `filter${f}.${n}`; useTopic("p" + idx(id("type")));
-  const type = P[idx(id("type"))].choices![store.get(idx(id("type")))], morph = type === "Formant" ? "Voyelle" : type.startsWith("Comb") ? "Damping" : null;
+  const type = P[idx(id("type"))].choices![store.get(idx(id("type")))], morph = type === "Formant" ? "Vowel" : type.startsWith("Comb") ? "Damping" : null;
+  if (useWide()) return (
+    <Pod title={`Filter ${f}`} on={id("on")} className={"filter f" + f} actions={<Choice id={id("type")} label="Type" />}>
+      <div className="main4"><Knob id={id("cutoff")} size="xl" /><Knob id={id("resonance")} size="l" /><Knob id={id("drive")} size="l" /><Knob id={id("keytrack")} size="l" label="Keytrack" /></div>
+      <div className="even"><Knob id={id("env")} label="Env Amt" /><Knob id={id("saturation")} label="Saturation" /><Knob id={id("morph")} label={morph ?? "Morph"} idle={!morph} title="For the Formant and Comb types" /><Knob id={id("mix")} label="Mix" /></div>
+    </Pod>
+  );
   return (
-    <Pod title={`Filtre ${f}`} on={id("on")} className={"filter f" + f}>
-      <Row><Knob id={id("cutoff")} size="xl" /><div className="side"><Choice id={id("type")} /><Row><Knob id={id("resonance")} size="l" /><Knob id={id("env")} size="l" label="Env Amt" /></Row></div></Row>
+    <Pod title={`Filter ${f}`} on={id("on")} className={"filter f" + f}>
+      <Row><Knob id={id("cutoff")} size="xl" /><div className="side"><Choice id={id("type")} /><Row><Knob id={id("resonance")} size="l" /><Knob id={id("drive")} size="l" /></Row></div></Row>
       <Cutoff f={f} />
-      <Row><Knob id={id("drive")} /><Knob id={id("saturation")} /><Knob id={id("keytrack")} /><Knob id={id("mix")} label="Mix" />{morph && <Knob id={id("morph")} label={morph} />}</Row>
+      <Row><Knob id={id("env")} label="Env Amt" /><Knob id={id("keytrack")} label="Keytrack" /><Knob id={id("saturation")} /><Knob id={id("mix")} label="Mix" />{morph && <Knob id={id("morph")} label={morph} />}</Row>
     </Pod>
   );
 }
 export function FilterView() {
-  return <><Pod className="hero" title="Réponse en temps réel" actions={<Segments id="filter.routing" names={["Série", "Parallèle"]} />}><Response /></Pod><div className="grid two"><FilterPod f={1} /><FilterPod f={2} /></div><EnvPod e={2} title="Enveloppe de filtre" /></>;
+  const response = <Pod className="hero" title="Live response" actions={<Segments id="filter.routing" names={["Serial", "Parallel"]} />}><Response /></Pod>, env = <EnvPod e={2} title="Filter envelope" />;
+  if (useWide()) return <div className="rack filter-rack">{response}<FilterPod f={1} /><FilterPod f={2} />{env}</div>;
+  return <>{response}<FilterPod f={1} /><FilterPod f={2} />{env}</>;
 }

@@ -37,6 +37,9 @@ public:
 
     // ---- metering (written by the audio thread, plain reads are fine for display)
     float peakL() const, peakR() const;
+    float correlation() const;                              // -1 .. 1, about 300 ms; 1 = mono
+    float lowCorrelation() const;                           // the same below 120 Hz
+    float gainReduction() const;                            // of the limiter, in dB (0 or more)
     int activeVoices() const;
     int currentStep() const;                                // -1 when the sequencer is idle
     double beatPosition() const;

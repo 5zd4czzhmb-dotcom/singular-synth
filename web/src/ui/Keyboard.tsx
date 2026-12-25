@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { audio, plugin } from "../engine/audio";
-import { noteName } from "../engine/core";
+import { idx, noteName } from "../engine/core";
+import { store, useParam } from "../state/store";
+
+export const Octave = ({ oct, setOct }: { oct: number; setOct: (f: (o: number) => number) => void }) => <div className="oct"><button aria-label="Octave up" onClick={() => setOct((o) => o + 1)}>+</button><span>{noteName(oct * 12)}</span><button aria-label="Octave down" onClick={() => setOct((o) => o - 1)}>−</button></div>;
+
+/** What a key does: one note, or the 16-step pattern transposed to that key. */
+export function KeyMode() {
+  const [on] = useParam("seq.on"), [mode] = useParam("seq.mode"), pattern = on > 0.5 && mode > 0.5;
+  const pick = (p: boolean) => store.edit(() => { if (p) store.set(idx("seq.on"), 1); store.set(idx("seq.mode"), p ? 1 : 0); });
+  return <div className="key-mode" role="radiogroup" aria-label="What a key plays"><button role="radio" aria-checked={!pattern} title="One key plays one note" onClick={() => pick(false)}>Notes</button><button role="radio" aria-checked={pattern} title="Hold a key to run the 16-step pattern from that note" onClick={() => pick(true)}>Pattern</button></div>;
+}
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
-export function Keyboard({ octaves }: { octaves: number }) {
-  const [oct, setOct] = useState(3);
+/** `lead`: octaves between the first key shown and the one under the letter A. */
+export function Keyboard({ octaves, oct, setOct, lead = 0 }: { octaves: number; oct: number; setOct: (f: (o: number) => number) => void; lead?: number }) {
   const held = useRef(new Map<number, number>()), [down, setDown] = useState<Set<number>>(new Set());
   const first = oct * 12, notes = Array.from({ length: octaves * 12 + 1 }, (_, k) => first + k), whites = notes.filter((n) => !BLACK.has(n % 12));
   const press = (id: number, n: number | null, v: number) => {
@@ -25,9 +35,9 @@ export function Keyboard({ octaves }: { octaves: number }) {
     const typing = (e: KeyboardEvent) => /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName);
     const d = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
-      if (e.code === "KeyZ") return setOct((o) => Math.max(0, o - 1));
-      if (e.code === "KeyX") return setOct((o) => Math.min(7, o + 1));
-      const k = map[e.code]; if (k !== undefined) press(1000 + k, first + k, 0.85);
+      if (e.code === "KeyZ") return setOct((o) => o - 1);
+      if (e.code === "KeyX") return setOct((o) => o + 1);
+      const k = map[e.code]; if (k !== undefined) press(1000 + k, first + lead * 12 + k, 0.85);
     };
     const u = (e: KeyboardEvent) => { const k = map[e.code]; if (k !== undefined && held.current.has(1000 + k)) press(1000 + k, null, 0); };
     const blur = () => { for (const id of [...held.current.keys()]) press(id, null, 0); };
@@ -44,7 +54,6 @@ export function Keyboard({ octaves }: { octaves: number }) {
   }, []);
   return (
     <div className="keyboard">
-      <div className="oct"><button aria-label="Octave plus" onClick={() => setOct(Math.min(8 - octaves, oct + 1))}>+</button><span>{noteName(first)}</span><button aria-label="Octave moins" onClick={() => setOct(Math.max(0, oct - 1))}>−</button></div>
       <div className="keys" onPointerDown={(e) => { const k = at(e); if (k) { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); press(e.pointerId, k.n, k.v); } }}
         onPointerMove={(e) => { if (held.current.has(e.pointerId)) { const k = at(e); if (k) press(e.pointerId, k.n, k.v); } }}
         onPointerUp={(e) => held.current.has(e.pointerId) && press(e.pointerId, null, 0)} onPointerCancel={(e) => held.current.has(e.pointerId) && press(e.pointerId, null, 0)} onPointerLeave={(e) => held.current.has(e.pointerId) && press(e.pointerId, null, 0)}>

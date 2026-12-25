@@ -3,11 +3,12 @@ import { audio } from "../engine/audio";
 import { P, idx, table } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
-import { Choice, Icon, Row, Toggle, useMedia } from "../ui/controls";
+import { Choice, Icon, Row, Toggle } from "../ui/controls";
 import { grid } from "../ui/art";
-import { COLORS, useCanvas } from "../ui/frame";
+import { COLORS, stage, useCanvas, useWide } from "../ui/frame";
 
-const LABEL = ["Distortion", "Saturation", "Bitcrusher", "Réverbe", "Delay", "Chorus", "Phaser", "Flanger", "Largeur stéréo", "Égaliseur", "Compresseur", "Multibande"];
+const LABEL = ["Distortion", "Saturation", "Bitcrusher", "Reverb", "Delay", "Chorus", "Phaser", "Flanger", "Stereo Width", "EQ", "Compressor", "Multiband"];
+// "time" joins the delay on the desktop, where both the free time and the division stay visible
 const KNOBS: string[][] = [["drive", "bias", "tone", "output", "mix"], ["drive", "warmth", "mix"], ["bits", "rate", "jitter", "mix"], ["size", "decay", "damp", "predelay", "mod", "lowcut", "width", "mix"], ["feedback", "tone", "lowcut", "offset", "mod", "mix"], ["rate", "depth", "voices", "mix"],
   ["rate", "depth", "center", "feedback", "stages", "mix"], ["rate", "depth", "manual", "feedback", "mix"], ["width", "monobass", "mix"], ["lowcut", "lowfreq", "lowgain", "midfreq", "midgain", "midq", "highfreq", "highgain", "highcut", "mix"], ["threshold", "ratio", "attack", "release", "makeup", "mix"], ["lowdrive", "middrive", "highdrive", "split1", "split2", "lowgain", "highgain", "mix"]];
 const tanh = Math.tanh, clip = (x: number) => Math.max(-1, Math.min(1, x));
@@ -38,22 +39,23 @@ function Display({ f }: { f: number }) {
 }
 
 function Extra({ f }: { f: number }) {
-  const [sync] = useParam("fx.delay.sync");
-  if (f === 0) return <Row><Choice id="fx.dist.algo" label="Algorithme" /></Row>;
+  const [sync] = useParam("fx.delay.sync"), wide = useWide();
+  if (f === 0) return <Row><Choice id="fx.dist.algo" label="Algorithm" /></Row>;
+  if (f === 4 && wide) return <><Choice id="fx.delay.division" label="Division" /><div className="duo"><Toggle id="fx.delay.sync" label="Sync" /><Toggle id="fx.delay.pingpong" label="Ping" /></div></>;
   if (f === 4) return <><Row>{sync > 0.5 ? <Choice id="fx.delay.division" /> : <Knob id="fx.delay.time" size="s" />}<Toggle id="fx.delay.sync" label="BPM" /><Toggle id="fx.delay.pingpong" /></Row></>;
   return null;
 }
 const chain = () => table.fxIds.map((_, k) => store.get(idx("order." + (k + 1))));
 function reorder(from: number, to: number) { if (from === to || to < 0 || to > 11) return; const c = chain(), [m] = c.splice(from, 1); c.splice(to, 0, m); store.edit(() => c.forEach((f, k) => store.setId("order." + (k + 1), f))); }
 
-function Card({ f, pos }: { f: number; pos: number }) {
-  const [on, setOn] = useParam(`fx.${table.fxIds[f]}.on`);
+function Card({ f, pos, sel }: { f: number; pos: number; sel?: boolean }) {
+  const [on, setOn] = useParam(`fx.${table.fxIds[f]}.on`), wide = useWide();
+  const knobs = (wide && f === 4 ? ["time", ...KNOBS[4]] : KNOBS[f]).map((k) => <Knob key={k} id={`fx.${table.fxIds[f]}.${k}`} size="s" />);
   return (
-    <section className={"pod fx" + (on > 0.5 ? "" : " off")} data-fx={pos}>
-      <header><span className="num">{pos + 1}</span><h2>{LABEL[f]}</h2><div className="actions"><button className="icon small" aria-label={`Avancer ${LABEL[f]} dans la chaîne`} disabled={pos === 0} onClick={() => reorder(pos, pos - 1)}><Icon name="prev" /></button><button className="icon small" aria-label={`Reculer ${LABEL[f]} dans la chaîne`} disabled={pos === 11} onClick={() => reorder(pos, pos + 1)}><Icon name="next" /></button><button className="led" role="switch" aria-checked={on > 0.5} aria-label={`${LABEL[f]} actif`} onClick={() => setOn(on > 0.5 ? 0 : 1)}><i /></button></div></header>
-      <Display f={f} />
-      <Extra f={f} />
-      <Row className="knobs">{KNOBS[f].map((k) => <Knob key={k} id={`fx.${table.fxIds[f]}.${k}`} size="s" />)}</Row>
+    <section className={"pod fx" + (on > 0.5 ? "" : " off") + (sel ? " sel" : "")} data-fx={pos}>
+      <header><span className="num">{pos + 1}</span><h2>{LABEL[f]}</h2><div className="actions"><button className="icon small" aria-label={`Move ${LABEL[f]} earlier`} disabled={pos === 0} onClick={() => reorder(pos, pos - 1)}><Icon name="prev" /></button><button className="icon small" aria-label={`Move ${LABEL[f]} later`} disabled={pos === 11} onClick={() => reorder(pos, pos + 1)}><Icon name="next" /></button><button className="led" role="switch" aria-checked={on > 0.5} aria-label={`${LABEL[f]} on`} onClick={() => setOn(on > 0.5 ? 0 : 1)}><i /></button></div></header>
+      {wide ? <div className="fx-body"><div><Display f={f} /><Extra f={f} /></div><div className={"fx-knobs n" + (knobs.length > 4 ? 5 : knobs.length)}>{knobs}</div></div>
+        : <><Display f={f} /><Extra f={f} /><Row className="knobs">{knobs}</Row></>}
     </section>
   );
 }
@@ -63,10 +65,10 @@ function Chain({ sel, onSelect }: { sel: number; onSelect: (f: number) => void }
   for (const f of table.fxIds) useTopic("p" + idx(`fx.${f}.on`));
   const at = (e: React.PointerEvent) => { const n = document.elementsFromPoint(e.clientX, e.clientY).find((x) => (x as HTMLElement).dataset?.node) as HTMLElement | undefined; return n ? +n.dataset.node! : -1; };
   return (
-    <div className="chain" role="list" aria-label="Chaîne d'effets, glisser pour réordonner">{order.map((f, k) => (
+    <div className="chain" role="list" aria-label="Effect chain, drag to reorder">{order.map((f, k) => (
       <button key={f} role="listitem" data-node={k} className={"node" + (store.get(idx(`fx.${table.fxIds[f]}.on`)) > 0.5 ? " on" : "") + (sel === f ? " sel" : "") + (over === k && held !== k ? " over" : "") + (held === k ? " held" : "")}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { from: k, x: e.clientX, y: e.clientY, moved: false }; }}
-        onPointerMove={(e) => { const d = drag.current; if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { d.moved = true; setHeld(k); } if (d.moved) { e.currentTarget.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`; setOver(at(e) === k ? -1 : at(e)); } }}
+        onPointerMove={(e) => { const d = drag.current; if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { d.moved = true; setHeld(k); } if (d.moved) { e.currentTarget.style.translate = `${(e.clientX - d.x) / stage.scale}px ${(e.clientY - d.y) / stage.scale}px`; setOver(at(e) === k ? -1 : at(e)); } }}
         onPointerUp={(e) => { const d = drag.current; drag.current = null; e.currentTarget.style.translate = ""; const t = document.elementsFromPoint(e.clientX, e.clientY).map((x) => (x as HTMLElement).dataset?.node).filter((n) => n !== undefined && +n !== k)[0]; setOver(-1); setHeld(-1); if (d?.moved) { if (t !== undefined) reorder(k, +t); } else onSelect(f); }}
         onPointerCancel={(e) => { drag.current = null; e.currentTarget.style.translate = ""; setOver(-1); setHeld(-1); }}
         onKeyDown={(e) => { if (e.key === "Enter") onSelect(f); if (e.altKey && e.key === "ArrowLeft") reorder(k, k - 1); if (e.altKey && e.key === "ArrowRight") reorder(k, k + 1); }}>
@@ -75,10 +77,9 @@ function Chain({ sel, onSelect }: { sel: number; onSelect: (f: number) => void }
 }
 export function FxView() {
   useTopic("order");
-  const wide = useMedia("(min-width: 900px)"), order = chain(), [sel, setSel] = useState(() => order.find((f) => store.get(idx(`fx.${table.fxIds[f]}.on`)) > 0.5) ?? order[0]);
-  const select = (f: number) => { setSel(f); if (wide) document.querySelector(`[data-fx="${order.indexOf(f)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); };
-  return <>
-    <section className="pod"><header><h2>Chaîne d'effets</h2><span className="count">Glisse un bloc pour changer l'ordre</span></header><Chain sel={sel} onSelect={select} /></section>
-    {wide ? <div className="grid four fx-grid">{order.map((f, k) => <Card key={f} f={f} pos={k} />)}</div> : <Card key={sel} f={sel} pos={order.indexOf(sel)} />}
-  </>;
+  const wide = useWide(), order = chain(), [sel, setSel] = useState(() => order.find((f) => store.get(idx(`fx.${table.fxIds[f]}.on`)) > 0.5) ?? order[0]), [page, setPage] = useState(0);
+  if (wide) return <div className="rack fx-rack">
+    <section className="pod chain-pod"><header><h2>Effect chain</h2><span className="count">Drag a block to reorder</span><div className="segments page">{["1 – 6", "7 – 12"].map((n, k) => <button key={n} aria-checked={page === k} role="radio" onClick={() => setPage(k)}>{n}</button>)}</div></header><Chain sel={sel} onSelect={(f) => { setSel(f); setPage(order.indexOf(f) > 5 ? 1 : 0); }} /></section>
+    <div className="six">{order.slice(page * 6, page * 6 + 6).map((f, k) => <Card key={f} f={f} pos={page * 6 + k} sel={f === sel} />)}</div></div>;
+  return <><section className="pod"><header><h2>Effect chain</h2><span className="count">Drag a block to reorder</span></header><Chain sel={sel} onSelect={setSel} /></section><Card key={sel} f={sel} pos={order.indexOf(sel)} /></>;
 }

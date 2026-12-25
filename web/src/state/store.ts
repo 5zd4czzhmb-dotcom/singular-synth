@@ -8,7 +8,7 @@ import { CATEGORIES, MOD_SLOTS, decodeTable, defaults, encodeTable, factory, pre
 const KEY = "singular.v1.";
 let hostStore: Record<string, string> = {};
 const read = <T,>(k: string, d: T): T => { try { const s = plugin ? hostStore[k] : localStorage.getItem(KEY + k); return s ? JSON.parse(s) : d; } catch { return d; } };
-const write = (k: string, v: unknown) => { if (plugin) { if (k === "user" || k === "favourites") plugin.remember(k, JSON.stringify(v)); return; } try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
+const write = (k: string, v: unknown) => { if (plugin) { if (k === "user" || k === "favourites" || k === "ui") plugin.remember(k, JSON.stringify(v)); return; } try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
 
 interface Entry { state: Float32Array; preset: Preset; tables: (UserTable | null)[]; dirty: boolean }
 
@@ -21,6 +21,7 @@ class Store {
   favourites = new Set<string>();
   bpm = 148;
   playing = false;
+  compact = false; // header height
   armed = 0; // modulation source being assigned (0: none)
   toast = "";
   private subs = new Map<string, Set<() => void>>();
@@ -34,7 +35,7 @@ class Store {
   init() {
     this.user = read<Preset[]>("user", []);
     this.favourites = new Set(read<string[]>("favourites", []));
-    this.bpm = read("bpm", 148);
+    this.bpm = read("bpm", 148); this.compact = read("ui", { compact: false }).compact;
     const last = read<{ preset: Preset; dirty: boolean } | null>("session", null);
     try {
       this.apply(last?.preset ?? factory.find((p) => p.name === "Root System")!);
@@ -49,7 +50,7 @@ class Store {
 
   /** Inside the plugin, the plugin owns the state: it survives closing the window and is saved with the project. */
   initFromHost(h: HostInit) {
-    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", []));
+    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", [])); this.compact = read("ui", { compact: false }).compact;
     const first = !this.values;
     const known = this.all().find((p) => p.name === h.preset.name && p.category === h.preset.category), preset: Preset = known ?? h.preset;
     this.tables = [0, 1].map((k) => { let t: UserTable | null = null; try { t = decodeTable(h.preset.userTables?.[k]); } catch { /* unreadable */ } installTable(k, t); return t; });
@@ -111,7 +112,7 @@ class Store {
   /** creates or updates a route; amount 0 with `remove` deletes it */
   route(src: number, dst: number, amt: number) {
     const all = this.slots(), hit = all.find((r) => r.src === src && r.dst === dst) ?? all.find((r) => r.src === 0 || r.dst < 0);
-    if (!hit) { this.say("Les 24 emplacements de modulation sont utilisés."); return; }
+    if (!hit) { this.say("All 24 modulation slots are in use."); return; }
     this.set(hit.base, src); this.set(hit.base + 1, dst); this.set(hit.base + 2, amt);
   }
   clearSlot(k: number) { const b = idx(`mod${k + 1}.src`); this.edit(() => { this.set(b, 0); this.set(b + 1, -1); this.set(b + 2, 0); }); }
@@ -131,7 +132,7 @@ class Store {
   /** Here the transport exists only to run the sequencer (in a host the preset decides). */
   private runSequencer() { this.values[idx("seq.on")] = 1; this.values[idx("seq.mode")] = 0; }
   load(p: Preset, preview = false) {
-    this.begin(); this.apply(p); audio.load(this.values); this.end(); this.bumpAll(); this.persist();
+    this.begin(); this.apply(p); audio.load(this.values); this.end(); if (p.bpm && !plugin && !this.playing) this.setBpm(p.bpm); this.bumpAll(); this.persist();
     if (preview) this.preview();
   }
   preview() { const v = this.preset.preview ?? { note: 48, seconds: 1.6, sequence: false }; audio.preview(v.note, v.seconds, v.sequence && !this.playing); }
@@ -153,18 +154,18 @@ class Store {
   toggleFavourite(p: Preset) { const k = p.category + "/" + p.name; if (!this.favourites.delete(k)) this.favourites.add(k); write("favourites", [...this.favourites]); this.bump("library"); }
   current(info?: Partial<Preset>): Preset {
     const p = this.preset;
-    return stateToPreset(this.values, { name: info?.name ?? p.name, category: info?.category ?? p.category, tags: info?.tags ?? p.tags, description: info?.description ?? p.description, preview: p.preview }, this.tables);
+    return stateToPreset(this.values, { name: info?.name ?? p.name, category: info?.category ?? p.category, tags: info?.tags ?? p.tags, description: info?.description ?? p.description, preview: p.preview, bpm: p.bpm }, this.tables);
   }
   save(name: string, category: string, tags: string[]) {
-    const p: Preset = { ...this.current({ name, category: CATEGORIES.includes(category) ? category : CATEGORIES[0], tags, description: "" }), author: "Moi" };
+    const p: Preset = { ...this.current({ name, category: CATEGORIES.includes(category) ? category : CATEGORIES[0], tags, description: "", bpm: Math.round(this.bpm) }), author: "Me" };
     const i = this.user.findIndex((u) => u.name === name);
     this.user = i >= 0 ? this.user.map((u, k) => (k === i ? p : u)) : [...this.user, p];
-    write("user", this.user); this.preset = p; this.dirty = false; this.bump("library"); this.bump("preset"); this.persist(); this.say(`« ${name} » enregistré.`);
+    write("user", this.user); this.preset = p; this.dirty = false; this.bump("library"); this.bump("preset"); this.persist(); this.say(`${name} saved.`);
   }
   addAll(list: Preset[]) { for (const p of list) this.user = [...this.user.filter((u) => u.name !== p.name), p]; write("user", this.user); this.bump("library"); }
   remove(p: Preset) { this.user = this.user.filter((u) => u !== p); write("user", this.user); this.bump("library"); }
   isUser(p: Preset) { return this.user.includes(p); }
-  init_() { this.load({ format: "singular-preset", version: 1, name: "Init", category: "Experimental Sounds", tags: [], params: {}, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } }); }
+  init_() { this.load({ format: "singular-preset", version: 1, name: "Init", category: "Experimental Sounds", tags: [], description: "One saw wave, filter open: a clean starting point.", params: {}, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } }); }
   private persist() { clearTimeout(this.saveTimer); this.saveTimer = window.setTimeout(() => write("session", { preset: this.current(), dirty: this.dirty }), 600); }
 
   // ---- transport
@@ -172,6 +173,7 @@ class Store {
   setPlaying(p: boolean) {
     if (p) for (const [id, v] of [["seq.on", 1], ["seq.mode", 0]] as const) { this.values[idx(id)] = v; audio.param(idx(id), v); this.bump("p" + idx(id)); }
     this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
+  setCompact(c: boolean) { this.compact = c; write("ui", { compact: c }); this.bump("ui"); }
   say(t: string) { this.toast = t; this.bump("toast"); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast = ""; this.bump("toast"); }, 3600); }
 }
 export const store = new Store();

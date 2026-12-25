@@ -1,6 +1,6 @@
 // Brand elements: monoline wordmark, the biomechanical skull (eyes and third eye react to the sound), 3D wave ridges, meters.
 import { useEffect, useRef } from "react";
-import wide from "../art/skull-wide.webp";
+import banner from "../art/banner.webp";
 import phone from "../art/skull-phone.webp";
 import { audio } from "../engine/audio";
 import { COLORS, onFrame, reducedMotion, useCanvas } from "./frame";
@@ -8,11 +8,16 @@ import { COLORS, onFrame, reducedMotion, useCanvas } from "./frame";
 const LETTERS = ["M34 4H9a5 5 0 00-5 5v4a5 5 0 005 5h20a5 5 0 015 5v4a5 5 0 01-5 5H4", "M46 4v28", "M58 32V8l26 20V4", "M126 4H101a5 5 0 00-5 5v18a5 5 0 005 5h20a5 5 0 005-5v-8h-13", "M138 4v23a5 5 0 005 5h20a5 5 0 005-5V4", "M180 4v23a5 5 0 005 5h22", "M214 32L229 5l15 27M237 32h-12", "M256 32V4h24a5 5 0 015 5v5a5 5 0 01-5 5h-24M271 19l14 13"];
 export const Wordmark = () => <svg className="wordmark" viewBox="0 0 290 36" role="img" aria-label="SINGULAR">{LETTERS.map((d) => <path key={d} d={d} />)}</svg>;
 
-export function Skull({ variant }: { variant: "wide" | "phone" }) {
+/** Eyes and third eye follow the output level. */
+function useGlow() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { let v = 0; const still = reducedMotion(); return onFrame((t) => { const l = Math.min(1, Math.max(audio.meta(0), audio.meta(1)) * 1.3); v += (l - v) * (l > v ? 0.5 : 0.12); ref.current?.style.setProperty("--glow", (0.16 + v * 0.84 + (still ? 0 : 0.07 * Math.sin(t / 900))).toFixed(3)); }); }, []);
-  return <div ref={ref} className={"skull " + variant} aria-hidden="true"><div><img src={variant === "wide" ? wide : phone} alt="" draggable={false} /><i className="eye l" /><i className="eye r" /><i className="eye third" /></div></div>;
+  return ref;
 }
+const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
+export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><Eyes /></div></div>;
+/** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
+export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><div><Eyes /></div></div>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {
@@ -58,5 +63,22 @@ export function Terrain({ className }: { className?: string }) {
 }
 export function Meter() {
   const ref = useCanvas((c, w, h) => { for (let s = 0; s < 2; s++) { const db = 20 * Math.log10(audio.meta(s as 0 | 1) + 1e-5), n = 18, on = Math.round(((db + 48) / 48) * n), bh = (h - 3) / 2; for (let k = 0; k < n; k++) { c.fillStyle = k < on ? (k > 15 ? "#ffc06a" : "#5ff0b6") : "rgba(140,190,180,.14)"; c.fillRect((k / n) * w, s * (bh + 3), w / n - 1.5, bh); } } }, true);
-  return <canvas ref={ref} className="meter" role="img" aria-label="Niveau de sortie" />;
+  return <canvas ref={ref} className="meter" role="img" aria-label="Output level" />;
+}
+/** Stereo correlation: -1 out of phase, 0 wide, +1 mono. `low` measures below 120 Hz, where a club system sums to mono. */
+export function Correlation({ low }: { low?: boolean }) {
+  let v = 1;
+  const text = useRef<HTMLOutputElement>(null);
+  const ref = useCanvas((c, w, h) => {
+    v += (audio.meta(low ? 6 : 5) - v) * 0.15; const m = w / 2, x = m + v * (m - 4), playing = Math.max(audio.meta(0), audio.meta(1)) > 0.002, col = v < 0 ? "#ff8f7a" : v < (low ? 0.8 : 0.25) ? "#ffc06a" : COLORS.osc;
+    grid(c, w, h, 8, 1); c.fillStyle = "rgba(200,230,220,.35)"; c.fillRect(m - 0.5, 0, 1, h);
+    if (playing) { c.fillStyle = col + "55"; c.fillRect(Math.min(m, x), h * 0.3, Math.abs(x - m), h * 0.4); c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 8; c.fillRect(x - 2, 2, 4, h - 4); c.shadowBlur = 0; }
+    if (text.current) { const t = playing ? (v > 0 ? "+" : "") + v.toFixed(2) + (low ? (v > 0.8 ? "  Mono safe" : v > 0 ? "  Wide lows" : "  Phase issue") : v > 0.95 ? "  Mono" : v > 0.25 ? "  Stereo" : v >= 0 ? "  Very wide" : "  Phase issue") : "–"; if (text.current.textContent !== t) { text.current.textContent = t; text.current.style.color = playing ? col : ""; } }
+  }, true);
+  return <div className="corr"><span>{low ? "Low end < 120 Hz" : "Correlation"}</span><output ref={text}>–</output><canvas ref={ref} className="well" role="img" aria-label={low ? "Low end correlation" : "Stereo correlation"} /><div className="scale"><i>-1</i><i>0</i><i>+1</i></div></div>;
+}
+export function Reduction() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => onFrame(() => { const d = audio.meta(7), t = d > 0.05 ? "-" + d.toFixed(1) + " dB" : "0.0 dB"; if (ref.current && ref.current.textContent !== t) { ref.current.textContent = t; ref.current.classList.toggle("hot", d > 0.5); } }), []);
+  return <span className="gr">Limiter <b ref={ref}>0.0 dB</b></span>;
 }

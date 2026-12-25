@@ -51,7 +51,7 @@ struct Engine::Impl {
     // master
     Limiter lim; Ramp vol; OnePole tiltLo[2], dcb[2]; float fade = 1; int fadeState = 0;  // 0 idle, 1 fading out, 2 fading in
     float outBuf[2][kTick] {}; int outPos = kTick;
-    float pkL = 0, pkR = 0; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
+    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
 
     void prepare (double sr) {
         fs = (float) sr; dt = kTick / fs;
@@ -138,8 +138,8 @@ struct Engine::Impl {
 
     bool seqOn() const { return forceSeq || target[P_GLOB + glob::SeqOn] > .5f; }
     bool seqKeyMode() const { return forceSeq || target[P_GLOB + glob::SeqMode] > .5f; }
-    /** true while the sequencer owns the keys; with the transport stopped, keys play normally */
-    bool seqActive() const { return seqOn() && (seqKeyMode() || playing); }
+    /** true while the sequencer owns the keys. In Transport mode a key always plays one note, and the pattern waits until it is released. */
+    bool seqActive() const { return seqOn() && seqKeyMode(); }
     bool forceSeq = false; int previewNote = -1, pendingPreview = -1; float previewLeft = 0, pendingLen = 0; bool pendingForce = false;
     void endPreview() { if (previewNote < 0) return; const int n = previewNote; previewNote = -1; noteOff (n); if (forceSeq) { seqStop(); forceSeq = false; } }
     // Notes arriving during the 6 ms fade-out of a preset change belong to the new preset: they are replayed once it is in place.
@@ -152,6 +152,7 @@ struct Engine::Impl {
         if (n < 0 || n > 127) return;
         removeHeld (n); if (numHeld < 128) { heldNotes[numHeld] = n; heldVel[numHeld++] = vel; }
         if (seqActive()) return;                                // the sequencer reads held keys itself
+        if (seqRunning) seqStop();
         play (n, vel, false, false);
     }
     void removeHeld (int n) { for (int i = 0; i < numHeld; ++i) if (heldNotes[i] == n) { for (int k = i; k + 1 < numHeld; ++k) { heldNotes[k] = heldNotes[k + 1]; heldVel[k] = heldVel[k + 1]; } --numHeld; return; } }
@@ -171,7 +172,7 @@ struct Engine::Impl {
     // ---------------------------------------------------------------- sequencer
     void sequencer (double b0, double b1) {
         const bool keyMode = seqKeyMode();
-        const bool run = seqOn() && (keyMode ? numHeld > 0 : playing);
+        const bool run = seqOn() && (keyMode ? numHeld > 0 : playing && numHeld == 0);
         if (! run) { if (seqRunning) seqStop(); return; }
         static const double divs[] { .5, 1.0 / 3, .25, 1.0 / 6, .125 };
         const double len = divs[(int) target[P_GLOB + glob::SeqDiv]];
@@ -273,6 +274,7 @@ struct Engine::Impl {
         vol.to (dbToGain (real[P_GLOB + glob::Volume]) * 2.2f, 1.f / kTick);
         for (int c2 = 0; c2 < 2; ++c2) { tiltLo[c2].hz (700, fs); dcb[c2].hz (6, fs); }
         const bool limiting = target[P_GLOB + glob::Limiter] > .5f; const float rel = 1 - std::exp (-1.f / (.09f * fs));
+        const float follow = 1 - std::exp (-1.f / (.12f * fs)); for (int s = 0; s < 2; ++s) { lowL[s].hz (120, fs); lowR[s].hz (120, fs); }
         const float kickLevel = target[P_GLOB + glob::KickLevel];
         if (playing && kickLevel > 0 && std::floor (b1 - 1e-9) != std::floor (b0 - 1e-9)) { kickT = 0; kickPh = 0; }
         for (int i = 0; i < kTick; ++i) {
@@ -288,6 +290,9 @@ struct Engine::Impl {
             if (! std::isfinite (l + r)) { l = r = 0; panicNext = true; }
             outBuf[0][i] = l; outBuf[1][i] = r;
             pkL = std::max (std::fabs (l), pkL * .99994f); pkR = std::max (std::fabs (r), pkR * .99994f);
+            const float a0 = lowL[1].lp (lowL[0].lp (l)), b0_ = lowR[1].lp (lowR[0].lp (r)), pairs[2][2] { { l, r }, { a0, b0_ } };
+            for (int s = 0; s < 2; ++s) { const float x = pairs[s][0], y = pairs[s][1]; corr[s][0] += follow * (x * y - corr[s][0]); corr[s][1] += follow * (x * x - corr[s][1]); corr[s][2] += follow * (y * y - corr[s][2]); }
+            reduction = std::max (1.f - lim.gain, reduction * .9998f);
             scopeBuf[scopeW] = .5f * (l + r); scopeW = (scopeW + 1) & (Engine::kScopeSize - 1);
         }
         if (panicNext) { panicNext = false; hardReset(); }
@@ -298,12 +303,13 @@ struct Engine::Impl {
         if (focusVoice && focusVoice->active()) std::copy (focusVoice->norms(), focusVoice->norms() + P_VOICE_END, live);
         std::copy (src, src + SrcCount, focus);
     }
+    float correlation (int s) const { const float p = corr[s][1] * corr[s][2]; return p > 1e-14f ? clampf (corr[s][0] / std::sqrt (p), -1, 1) : 1.f; }
     float fxGate[kNumFx] {}; float fxFade[kNumFx] {}; bool panicNext = false; float idle[SrcCount] {};
     float gateOf (int dst) const { for (int f = 0; f < kNumFx; ++f) if (dst == fxp (f, fx::Mix)) return fxGate[f]; return 1.f; }
     float normCache[P_COUNT] {}, normKey[P_COUNT] {};
     float toNormFast (int i) { if (normKey[i] != target[i]) { normKey[i] = target[i]; normCache[i] = toNorm (i, target[i]); } return normCache[i]; }
     const float* idleSources() { for (int i = 0; i < kNumLfos; ++i) idle[SrcLfo1 + i] = lfoValues[i]; return idle; }
-    void hardReset() { for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) tiltLo[c].z = dcb[c].z = 0; }
+    void hardReset() { for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) { tiltLo[c].z = dcb[c].z = lowL[c].z = lowR[c].z = 0; for (auto& x : corr[c]) x = 0; } }
 };
 
 Engine::Engine() : d (std::make_unique<Impl>()) {
@@ -326,7 +332,7 @@ void Engine::render (float* L, float* R, int n) {
 void Engine::setParam (int i, float v) { if (d->fadeState == 1) { if (i >= 0 && i < P_COUNT) d->pending[i] = v; } else d->set (i, v); }
 void Engine::loadState (const float* v) { std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
 float Engine::getParam (int i) const { return i >= 0 && i < P_COUNT ? d->target[i] : 0.f; }
-void Engine::noteOn (int n, float v) { if (v <= 0) noteOff (n); else d->event (n, std::min (v, 1.f)); }
+void Engine::noteOn (int n, float v) { if (v <= 0) { noteOff (n); return; } d->pendingPreview = -1; d->endPreview(); d->event (n, std::min (v, 1.f));   /* a played key takes over from an audition */ }
 void Engine::noteOff (int n) { d->event (n, 0); }
 void Engine::allNotesOff() { d->numHeld = d->numDeferred = 0; d->seqStop(); for (auto& v : d->voices) if (v.active()) v.release(); }
 void Engine::panic() { d->numHeld = d->numDeferred = 0; d->seqStop(); d->hardReset(); }
@@ -347,6 +353,9 @@ void Engine::setTransport (double bpm, bool playing, double beats) {
 const Wavetable* Engine::swapUserTable (int s, const Wavetable* t) { if (s < 0 || s >= kUserTables) return t; const auto* o = d->tables.user[s]; d->tables.user[s] = t; return o; }
 float Engine::peakL() const { return d->pkL; }
 float Engine::peakR() const { return d->pkR; }
+float Engine::correlation() const { return d->correlation (0); }
+float Engine::lowCorrelation() const { return d->correlation (1); }
+float Engine::gainReduction() const { return -20.f * std::log10 (std::max (.01f, 1.f - d->reduction)); }
 int Engine::activeVoices() const { return d->voiceCount; }
 int Engine::currentStep() const { return d->seqStep; }
 double Engine::beatPosition() const { return d->beats; }

@@ -9,7 +9,7 @@ export class AudioHost {
   ctx: AudioContext | null = null;
   analyser: AnalyserNode | null = null;
   mode: "off" | "worklet" | "compat" = "off";
-  /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat */
+  /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat, stereo and low-end correlation, limiter reduction */
   snapshot: Float32Array | null = null;
   protected send: ((m: Msg) => void) | null = null;
   private queue: Msg[] = [];
@@ -86,6 +86,6 @@ export class AudioHost {
   end() {}
 
   live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
-  meta(k: 0 | 1 | 2 | 3 | 4) { const s = this.snapshot; return s && this.running ? s[s.length - 8 + k] : k === 3 ? -1 : 0; }
+  meta(k: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7) { const s = this.snapshot; return s && this.running ? s[s.length - 8 + k] : k === 3 ? -1 : k === 5 || k === 6 ? 1 : 0; }
   source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
 }

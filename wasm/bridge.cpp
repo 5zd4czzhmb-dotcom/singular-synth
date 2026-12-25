@@ -32,7 +32,7 @@ API int sg_count() { return P_COUNT; }
 API int sg_snapshot_size() { return P_COUNT + SrcCount + 8; }
 API float* sg_snapshot() {
     std::memcpy (snapshot, engine.liveNorms(), sizeof (float) * P_COUNT); std::memcpy (snapshot + P_COUNT, engine.liveSources(), sizeof (float) * SrcCount);
-    float* x = snapshot + P_COUNT + SrcCount; x[0] = engine.peakL(); x[1] = engine.peakR(); x[2] = (float) engine.activeVoices(); x[3] = (float) engine.currentStep(); x[4] = (float) engine.beatPosition(); return snapshot;
+    float* x = snapshot + P_COUNT + SrcCount; x[0] = engine.peakL(); x[1] = engine.peakR(); x[2] = (float) engine.activeVoices(); x[3] = (float) engine.currentStep(); x[4] = (float) engine.beatPosition(); x[5] = engine.correlation(); x[6] = engine.lowCorrelation(); x[7] = engine.gainReduction(); return snapshot;
 }
 API const char* sg_table() { json = paramTableJson(); return json.c_str(); }
 

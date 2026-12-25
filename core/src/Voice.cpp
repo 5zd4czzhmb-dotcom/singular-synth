@@ -116,6 +116,7 @@ void Voice::process (const TickContext& c, float* outL, float* outR, int n) {
                 case 1: m = oscs[1].sig; w = oscs[1].wrapped; break;
                 case 2: m = oscs[2].sig; w = oscs[2].wrapped; break;
                 case 3: m = subOn ? subSig : sin01 (subPhase); w = subWrap; break;
+                case 5: m = oscs[o].operatorTick (w); break;
                 default: m = noiseGen.sig; break;
             }
             if (oscs[o].sourceIndex() == o) w = -1;

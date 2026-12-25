@@ -8,11 +8,16 @@ export interface Preset {
   mods: { src: string; dst: string; amt: number }[];
   fxOrder?: string[];
   userTables?: ({ name: string; frames: number; size: number; data: string } | null)[];
+  bpm?: number; // tempo the sound was written for
   preview?: { note: number; seconds: number; sequence: boolean };
 }
 export const factory = factoryJson as unknown as Preset[];
 export const CATEGORIES = ["Forest Bass", "Darkpsy Bass", "Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Sounds", "Plucks", "Atmospheres", "Drones", "Organic Textures",
   "Insects", "Alien Sounds", "Dark FX", "Risers", "Impacts", "Experimental Sounds", "Sequences", "Percussive Synths"];
+export const ROLES: Record<string, string[]> = { Bass: ["Forest Bass", "Darkpsy Bass", "Acid Sounds"], Lead: ["Psychedelic Leads", "Organic Leads", "FM Leads", "Plucks"], Atmos: ["Atmospheres", "Drones"],
+  Texture: ["Organic Textures", "Insects", "Alien Sounds"], Rhythm: ["Sequences", "Percussive Synths"], FX: ["Dark FX", "Risers", "Impacts", "Experimental Sounds"] };
+export const roleOf = (p: { category: string }) => Object.keys(ROLES).find((r) => ROLES[r].includes(p.category)) ?? "FX";
+export const TEMPOS: [string, number, number][] = [["138–145", 0, 145.99], ["146–152", 146, 152.99], ["153–165", 153, 165.99], ["166+", 166, 999]];
 export const MOD_SLOTS = 24;
 
 export function defaults(): Float32Array { return Float32Array.from(P, (p) => p.def); }
@@ -37,7 +42,7 @@ export function presetToState(p: Preset): Float32Array {
   return s;
 }
 
-export function stateToPreset(s: Float32Array, info: Pick<Preset, "name" | "category" | "tags" | "description" | "preview">, tables: (UserTable | null)[]): Preset {
+export function stateToPreset(s: Float32Array, info: Pick<Preset, "name" | "category" | "tags" | "description" | "preview" | "bpm">, tables: (UserTable | null)[]): Preset {
   const params: Preset["params"] = {};
   P.forEach((p, i) => {
     if (p.id.startsWith("mod") || p.id.startsWith("order.")) return;
@@ -75,10 +80,10 @@ export function decodeTable(t: { name: string; frames: number; size: number; dat
 /** Reads one preset or a bank; throws a readable message when the file is something else. */
 export function parsePresetFile(text: string): Preset[] {
   let j: any;
-  try { j = JSON.parse(text); } catch { throw new Error("Ce fichier n'est pas un preset SINGULAR (JSON illisible)."); }
+  try { j = JSON.parse(text); } catch { throw new Error("This file is not a SINGULAR preset (unreadable JSON)."); }
   const list = Array.isArray(j) ? j : [j];
   const ok = list.filter((p) => p && p.format === "singular-preset" && typeof p.name === "string" && p.params && typeof p.params === "object");
-  if (!ok.length) throw new Error("Aucun preset SINGULAR trouvé dans ce fichier.");
+  if (!ok.length) throw new Error("No SINGULAR preset found in this file.");
   return ok.map((p) => ({
     ...p, name: p.name.slice(0, 60), category: CATEGORIES.includes(p.category) ? p.category : "Experimental Sounds",
     tags: Array.isArray(p.tags) ? p.tags.filter((t: unknown) => typeof t === "string").slice(0, 12) : [], mods: Array.isArray(p.mods) ? p.mods : [],
