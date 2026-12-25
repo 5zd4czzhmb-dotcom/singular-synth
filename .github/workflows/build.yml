@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.only == 'Windows' && '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"}]' || inputs.only == 'macOS' && '[{"os":"macos-latest","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]' || '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"},{"os":"macos-latest","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]') }}
+        include: ${{ fromJSON(inputs.only == 'Windows' && '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"}]' || inputs.only == 'macOS' && '[{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]' || '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"},{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
