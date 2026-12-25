@@ -10,18 +10,20 @@ constexpr int kVoicePool = 24;             // 16 playable + 8 for click-free ste
 constexpr int kLookahead = 64;
 
 struct Limiter {
-    float bufL[kLookahead] {}, bufR[kLookahead] {}, gain = 1, hold[kLookahead] {}; int w = 0;
+    // The gain falls in a straight line that ends exactly when the peak leaves the look-ahead buffer: nothing passes the ceiling, so nothing has to be clipped.
+    float bufL[kLookahead] {}, bufR[kLookahead] {}, gain = 1, held = 1, hold[kLookahead] {}, line[kLookahead] {}; double sum = 0; int w = 0; bool fresh = true;
     void reset() { *this = Limiter(); }
     void run (float& l, float& r, float ceiling, float release, bool on) {
         const float pk = std::max (std::fabs (l), std::fabs (r)), need = on && pk > ceiling ? ceiling / pk : 1.f;
+        if (fresh) { fresh = false; for (int i = 0; i < kLookahead; ++i) hold[i] = line[i] = 1; sum = kLookahead; }
         bufL[w] = l; bufR[w] = r; hold[w] = need;
-        w = (w + 1) % kLookahead;
         float mn = 1; for (float h : hold) mn = std::min (mn, h);
-        gain += mn < gain ? (mn - gain) * .12f : (mn - gain) * release;
+        held = std::min (mn, held + (1 - held) * release);
+        sum += (double) held - line[w]; line[w] = held;
+        w = (w + 1) % kLookahead; if (w == 0) { sum = 0; for (float x : line) sum += x; }
+        gain = std::min (1.f, (float) (sum / kLookahead));
         l = bufL[w] * gain; r = bufR[w] * gain;
-        if (on) { l = soft (l, ceiling); r = soft (r, ceiling); }
     }
-    static float soft (float x, float c) { const float k = .9f * c, a = std::fabs (x); if (a <= k) return x; const float y = k + (c - k) * tanhf_ ((a - k) / (c - k)); return x < 0 ? -y : y; }
 };
 } // namespace
 

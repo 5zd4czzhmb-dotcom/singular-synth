@@ -37,9 +37,20 @@ inline float hardClip (float x) { return clampf (x, -1, 1); }
 inline float tube (float x) { return x >= 0 ? 1 - std::exp (-x) : -(1 - std::exp (x * .7f)) * (1.f / .7f) * .8f; }
 
 struct Distortion final : Effect {
-    Over4 os; OnePole tone[2], tone2[2], dc[2]; LR4 x1, x2, ap; Ramp drv, wet, out;
+    float past[2] {}; Over4 os; OnePole tone[2], tone2[2], dc[2]; LR4 x1, x2, ap; Ramp drv, wet, out;
     void allocate (float) override { reset(); }
-    void reset() override { os.reset(); x1.reset(); x2.reset(); ap.reset(); for (int c = 0; c < 2; ++c) tone[c].z = tone2[c].z = dc[c].z = 0; }
+    void reset() override { past[0] = past[1] = 0; os.reset(); x1.reset(); x2.reset(); ap.reset(); for (int c = 0; c < 2; ++c) tone[c].z = tone2[c].z = dc[c].z = 0; }
+    static float curve (int algo, float in, float d, float extra) {
+        switch (algo) {
+            case 0: return tanhf_ (in);
+            case 1: return hardClip (in);
+            case 2: return sin01 (.25f * (in + extra));
+            case 3: return tube (in * 1.1f + .15f) - .14f;
+            case 4: return in > 0 ? tanhf_ (in * 1.6f) : .55f * hardClip (in * .8f) + .1f * sin01 (in * .5f);
+            case 6: return tanhf_ (lerp (in, std::fabs (in) * 1.4f - .4f, .35f + .4f * d) * 1.2f);
+            default: { const float s = tanhf_ (in); return .75f * s + .45f * sin01 (s * (1 + 2.5f * d)) * (.4f + .6f * std::fabs (s)); }  // Bark: rough woody growl
+        }
+    }
     void process (const float* p, float mix, const FxContext& c, float* L, float* R, int n) override {
         using namespace fx::dist;
         const int algo = (int) p[Algo]; const float d = p[Drive], gain = std::pow (10.f, d * 2.1f), inv = 1.f / (float) n, bias = p[Bias] * .6f, fs4 = c.fs * 4;
@@ -50,17 +61,14 @@ struct Distortion final : Effect {
         for (int i = 0; i < n; ++i) {
             const float g = drv.next(), w = wet.next(), o = out.next();
             for (int k = 0; k < 2; ++k) ch[k][i] = os.run (k, ch[k][i], [&] (float x) {
-                const float in = x * g + bias; float y;
-                switch (algo) {
-                    case 0: y = tanhf_ (in); break;
-                    case 1: y = hardClip (in); break;
-                    case 2: y = sin01 (.25f * (in + .2f * x)); break;
-                    case 3: y = tube (in * 1.1f + .15f) - .14f; break;
-                    case 4: y = in > 0 ? tanhf_ (in * 1.6f) : .55f * hardClip (in * .8f) + .1f * sin01 (in * .5f); break;
-                    case 5: { float lo, hi, mid, top; x1.split (k, x, lo, hi); x2.split (k, hi, mid, top); lo = ap.allpass (k, lo);
-                              y = .9f * tanhf_ (lo * (1 + (g - 1) * .25f)) + .8f * tanhf_ (mid * g + bias) + .7f * hardClip (top * g * .6f); break; }
-                    case 6: { const float a = std::fabs (in); y = tanhf_ (lerp (in, a * 1.4f - .4f, .35f + .4f * d) * 1.2f); break; }
-                    default: { const float s = tanhf_ (in); y = .75f * s + .45f * sin01 (s * (1 + 2.5f * d)) * (.4f + .6f * std::fabs (s)); break; }  // Bark: rough woody growl
+                const float now = x * g + bias; float y;
+                if (algo == 5) {
+                    float lo, hi, mid, top; x1.split (k, x, lo, hi); x2.split (k, hi, mid, top); lo = ap.allpass (k, lo);
+                    y = .9f * tanhf_ (lo * (1 + (g - 1) * .25f)) + .8f * tanhf_ (mid * g + bias) + .7f * hardClip (top * g * .6f);
+                } else {                                         // the curve is averaged over the path since the last sample: far less folds back
+                    const float step = (now - past[k]) * .25f; float in = now; y = 0; past[k] = now;
+                    for (int j = 0; j < 4; ++j, in -= step) y += curve (algo, in, d, .2f * x);
+                    y *= .25f;
                 }
                 y = tone2[k].lp (tone[k].lp (dc[k].hp (y))) * o;
                 return x + w * (y - x);
@@ -106,7 +114,7 @@ struct Crusher final : Effect {
 
 struct Reverb final : Effect {
     static constexpr int N = 8;
-    DelayLine line[N], diff[4], pre[2]; OnePole damp[N], low[N], cutL, cutR; float ph[N] {}, size = -1; Ramp wet, len[N], preD;
+    static constexpr int D = 8; DelayLine line[N], diff[D], pre[2]; OnePole damp[N], low[N], cutL, cutR; float ph[N] {}, size = -1; Ramp wet, len[N], preD;
     void allocate (float fs) override {
         for (int i = 0; i < N; ++i) line[i].alloc ((int) (fs * .24f));
         for (auto& d : diff) d.alloc ((int) (fs * .03f));
@@ -117,7 +125,7 @@ struct Reverb final : Effect {
     void process (const float* p, float mix, const FxContext& c, float* L, float* R, int n) override {
         using namespace fx::rev;
         static const float ms[N] { 29.7f, 37.1f, 41.9f, 47.3f, 53.9f, 61.7f, 71.3f, 83.9f };
-        static const float df[4] { 4.77f, 3.59f, 12.73f, 9.31f };
+        static const float df[D] { 4.77f, 3.59f, 12.73f, 9.31f, 7.13f, 8.23f, 1.61f, 2.03f }, dg[D] { .62f, .62f, .62f, .62f, .55f, .55f, .5f, .5f };
         const float inv = 1.f / (float) n, sz = lerp (.35f, 2.2f, p[Size]);
         float g[N], depth = p[Mod] * p[Mod] * .0016f * c.fs;
         const float cut = 18000.f * std::exp2 (-p[Damp] * 4.6f);
@@ -129,13 +137,14 @@ struct Reverb final : Effect {
         }
         const float pd = std::max (1.f, p[PreDelay] * c.fs); if (size < 0) preD.snap (pd); else preD.to (lerp (preD.v, pd, .05f), inv);
         size = sz; wet.to (mix, inv); cutL.hz (p[LowCut], c.fs); cutR.hz (p[LowCut], c.fs);
+        int dn[D]; for (int k = 0; k < D; ++k) dn[k] = (int) (df[k] * .001f * c.fs);
         float md[N]; for (int i = 0; i < N; ++i) md[i] = depth * (1 + sin01 (ph[i]));
         for (int s = 0; s < n; ++s) {
             pre[0].push (cutL.hp (L[s])); pre[1].push (cutR.hp (R[s]));
             const float pv = preD.next(); float in[2] { pre[0].lin (pv), pre[1].lin (pv) };
-            for (int k = 0; k < 4; ++k) { auto& x = in[k & 1]; const float del = diff[k].lin (df[k] * .001f * c.fs), v = x - .62f * del; diff[k].push (v); x = del + .62f * v; }
+            for (int k = 0; k < D; ++k) { auto& x = in[k & 1]; const float del = diff[k].at (dn[k]), v = x - dg[k] * del; diff[k].push (v); x = del + dg[k] * v; }
             float v[N], sum = 0;
-            for (int i = 0; i < N; ++i) { const float o = line[i].lin (len[i].next() + md[i]); v[i] = low[i].hp (damp[i].lp (o)) * g[i]; sum += v[i]; }
+            for (int i = 0; i < N; ++i) { const float o = line[i].cubic (len[i].next() + md[i]); v[i] = low[i].hp (damp[i].lp (o)) * g[i]; sum += v[i]; }
             sum *= 2.f / N;                                                              // Householder feedback matrix
             for (int i = 0; i < N; ++i) line[i].push (v[i] - sum + in[i & 1] * ((i & 2) ? -.5f : .5f));
             const float a = .55f * (v[0] - v[2] + v[4] - v[6] + .4f * (v[1] - v[5])), b = .55f * (v[1] - v[3] + v[5] - v[7] + .4f * (v[2] - v[6]));

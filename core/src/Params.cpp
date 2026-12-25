@@ -74,7 +74,7 @@ std::vector<ParamInfo> build() {
         b.pct (P (osc::Level), "level", "Level", .8f);
         b.lin (P (osc::Pan), "pan", "Pan", -1, 1, 0, "pan");
         b.lin (P (osc::PulseWidth), "pw", "Pulse Width", .02f, .98f, .5f, "%");
-        b.integer (P (osc::Unison), "unison", "Unison", 1, 7, 1);
+        b.integer (P (osc::Unison), "unison", "Unison", 1, 16, 1);
         b.pow (P (osc::Detune), "detune", "Detune", 0, 100, 12, 2, "ct");
         b.pct (P (osc::Spread), "spread", "Spread", .5f);
         b.choice (P (osc::Shape), "shape", "Shape", shapes, 0);
