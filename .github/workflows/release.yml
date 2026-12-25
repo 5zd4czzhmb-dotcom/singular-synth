@@ -20,4 +20,6 @@ jobs:
           mkdir out; find in -name "SINGULAR-*.zip" -exec cp {} out/ \;
           for w in in/window-*; do [ -f "$w/window.png" ] && cp "$w/window.png" "out/$(basename "$w").png"; done
           SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          # a build made later, for the other system, joins the release that is already there
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then gh release upload "$TAG" out/* -R "$GITHUB_REPOSITORY" --clobber; exit; fi
           gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --target "$SHA" --title "SINGULAR $TAG" --notes "Build run $RUN" ${{ inputs.prerelease && '--prerelease' || '' }}

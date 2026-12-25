@@ -7,8 +7,8 @@ using namespace singular;
 #define API extern "C" EMSCRIPTEN_KEEPALIVE
 
 static Engine engine;
-static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + Engine::kMeters];
-static std::unique_ptr<Wavetable> user[2];
+static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + Engine::kMeters + 128];
+static std::unique_ptr<Wavetable> user[kUserTables], incoming;
 static std::vector<float> import_, frames_;
 static std::string json;
 
@@ -29,10 +29,10 @@ API void sg_wheel (float w) { engine.modWheel (w); }
 API void sg_pressure (float w) { engine.pressure (w); }
 API void sg_transport (double bpm, int playing) { engine.setTransport (bpm, playing != 0, playing ? engine.beatPosition() : 0); }
 API int sg_count() { return P_COUNT; }
-API int sg_snapshot_size() { return P_COUNT + SrcCount + Engine::kMeters; }
+API int sg_snapshot_size() { return P_COUNT + SrcCount + Engine::kMeters + 128; }
 API float* sg_snapshot() {
     std::memcpy (snapshot, engine.liveNorms(), sizeof (float) * P_COUNT); std::memcpy (snapshot + P_COUNT, engine.liveSources(), sizeof (float) * SrcCount);
-    engine.meters (snapshot + P_COUNT + SrcCount); return snapshot;
+    engine.meters (snapshot + P_COUNT + SrcCount); std::memcpy (snapshot + P_COUNT + SrcCount + Engine::kMeters, engine.noteLights(), sizeof (float) * 128); return snapshot;
 }
 API const char* sg_table() { json = paramTableJson(); return json.c_str(); }
 
@@ -44,7 +44,17 @@ API int sg_table_from_frames (int slot, int frames, int size, int keep) { auto t
 API float* sg_frames() { return frames_.data(); }
 API void sg_table_clear (int slot) { install (slot, nullptr); }
 
-static const Wavetable* const* users() { static const Wavetable* u[2]; u[0] = user[0].get(); u[1] = user[1].get(); return u; }
+// Factory tables are built on demand, by the page: the audio thread only receives the finished data.
+static const TableBank& bank() { static const auto b = TableBank::shared(); return *b; }
+API void sg_here (int yes) { engine.buildTablesHere (yes != 0); }
+API int sg_build (int table) { bank().need (table); const auto* t = bank().get (table); return t ? t->frames : 0; }
+API const float* sg_built (int table) { return bank().get (table)->data.data(); }
+API int sg_built_size (int table) { return (int) bank().get (table)->data.size(); }
+API float* sg_receive (int frames) { incoming = std::make_unique<Wavetable>(); incoming->allocate (frames); return incoming->data.data(); }
+API void sg_received (int table) { if (! bank().get (table)) bank().put (table, std::move (incoming)); incoming.reset(); }
+API void sg_drop (int table) { bank().drop (table); }
+
+static const Wavetable* const* users() { static const Wavetable* u[kUserTables]; for (int i = 0; i < kUserTables; ++i) u[i] = user[i].get(); return u; }
 API float* sg_view_osc (int osc, int n) { oscillatorPreview (state, osc, users(), scratch, n); return scratch; }
 API float* sg_view_table (int table, float pos, int n) { tablePreview (table, pos, users(), scratch, n); return scratch; }
 API float* sg_view_filter (int type, float cut, float res, float mix, float morph, int n) { filterResponse (type, cut, res, mix, morph, scratch, n); return scratch; }

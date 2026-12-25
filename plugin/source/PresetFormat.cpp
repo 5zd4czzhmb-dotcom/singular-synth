@@ -52,11 +52,13 @@ var toVar (const PresetState& s) {
     for (int m = 0; m < kNumModSlots; ++m) {
         const int src = (int) s.values[(size_t) (P_MOD + m * 3)], dst = (int) s.values[(size_t) (P_MOD + m * 3 + 1)];
         if (src <= 0 || src >= SrcCount || dst < 0 || dst >= P_COUNT) continue;
-        auto* r = new juce::DynamicObject(); r->setProperty ("src", String (modSourceIds()[(size_t) src])); r->setProperty ("dst", String (table[(size_t) dst].id)); r->setProperty ("amt", (double) s.values[(size_t) (P_MOD + m * 3 + 2)]); mods.add (var (r));
+        auto* r = new juce::DynamicObject(); r->setProperty ("src", String (modSourceIds()[(size_t) src])); r->setProperty ("dst", String (table[(size_t) dst].id)); r->setProperty ("amt", (double) s.values[(size_t) (P_MOD + m * 3 + 2)]);
+        if (m != mods.size()) r->setProperty ("slot", m + 1);        // an empty line before it: keep the number, automation of "Amount 5" depends on it
+        mods.add (var (r));
     }
     o->setProperty ("mods", mods);
     juce::Array<var> order; for (int k = 0; k < kNumFx; ++k) order.add (fxIds()[(int) s.values[(size_t) (P_ORDER + k)]]); o->setProperty ("fxOrder", order);
-    if (! s.tables[0].isEmpty() || ! s.tables[1].isEmpty()) { juce::Array<var> t; for (auto& x : s.tables) t.add (tableToVar (x)); o->setProperty ("userTables", t); }
+    if (std::any_of (s.tables.begin(), s.tables.end(), [] (auto& x) { return ! x.isEmpty(); })) { juce::Array<var> t; for (auto& x : s.tables) t.add (tableToVar (x)); o->setProperty ("userTables", t); }
     return root;
 }
 
@@ -71,14 +73,14 @@ bool fromVar (const var& j, PresetState& out) {
         else if (const double v = kv.value; std::isfinite (v)) s.values[(size_t) i] = juce::jlimit (p.min, p.max, (float) v);
     }
     for (int m = 0; m < kNumModSlots; ++m) { s.values[(size_t) (P_MOD + m * 3)] = 0; s.values[(size_t) (P_MOD + m * 3 + 1)] = -1; s.values[(size_t) (P_MOD + m * 3 + 2)] = 0; }
-    if (const auto* mods = j["mods"].getArray()) for (int m = 0; m < juce::jmin (kNumModSlots, mods->size()); ++m) {
-        const auto& r = mods->getReference (m); const auto id = r["src"].toString().toStdString(); int src = 0;
+    if (const auto* mods = j["mods"].getArray()) for (int at = 0; at < juce::jmin (kNumModSlots, mods->size()); ++at) {
+        const auto& r = mods->getReference (at); const int slot = (int) r["slot"], m = slot >= 1 && slot <= kNumModSlots ? slot - 1 : at; const auto id = r["src"].toString().toStdString(); int src = 0;
         for (int k = 1; k < SrcCount; ++k) if (modSourceIds()[(size_t) k] == id) src = k;
         const int dst = paramIndex (r["dst"].toString().toStdString()); if (src == 0 || dst < 0) continue;
         s.values[(size_t) (P_MOD + m * 3)] = (float) src; s.values[(size_t) (P_MOD + m * 3 + 1)] = (float) dst; s.values[(size_t) (P_MOD + m * 3 + 2)] = juce::jlimit (-1.f, 1.f, (float) (double) r["amt"]);
     }
     if (const auto* order = j["fxOrder"].getArray(); order != nullptr && order->size() == kNumFx) for (int k = 0; k < kNumFx; ++k) s.values[(size_t) (P_ORDER + k)] = (float) juce::jmax (0, fxIds().indexOf (order->getReference (k).toString()));
-    if (const auto* t = j["userTables"].getArray()) for (int k = 0; k < juce::jmin (2, t->size()); ++k) s.tables[(size_t) k] = tableFromVar (t->getReference (k));
+    if (const auto* t = j["userTables"].getArray()) for (int k = 0; k < juce::jmin (kUserTables, t->size()); ++k) s.tables[(size_t) k] = tableFromVar (t->getReference (k));
     sanitise (s.values.data());
     s.info.name = j["name"].toString().substring (0, 60); s.info.category = j["category"].toString(); s.info.description = j["description"].toString(); s.info.preview = j["preview"]; s.info.bpm = juce::jlimit (0.0, 400.0, (double) j["bpm"]);
     if (const auto* t = j["tags"].getArray()) for (auto& x : *t) s.info.tags.add (x.toString());

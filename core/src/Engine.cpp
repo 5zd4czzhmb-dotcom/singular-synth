@@ -1,5 +1,6 @@
 #include "singular/Engine.h"
 #include "Effects.h"
+#include "Atmosphere.h"
 #include "Mutation.h"
 #include "Voice.h"
 
@@ -10,18 +11,20 @@ constexpr int kVoicePool = 24;             // 16 playable + 8 for click-free ste
 constexpr int kLookahead = 64;
 
 struct Limiter {
-    float bufL[kLookahead] {}, bufR[kLookahead] {}, gain = 1, hold[kLookahead] {}; int w = 0;
+    // The gain falls in a straight line that ends exactly when the peak leaves the look-ahead buffer: nothing passes the ceiling, so nothing has to be clipped.
+    float bufL[kLookahead] {}, bufR[kLookahead] {}, gain = 1, held = 1, hold[kLookahead] {}, line[kLookahead] {}; double sum = 0; int w = 0; bool fresh = true;
     void reset() { *this = Limiter(); }
     void run (float& l, float& r, float ceiling, float release, bool on) {
         const float pk = std::max (std::fabs (l), std::fabs (r)), need = on && pk > ceiling ? ceiling / pk : 1.f;
+        if (fresh) { fresh = false; for (int i = 0; i < kLookahead; ++i) hold[i] = line[i] = 1; sum = kLookahead; }
         bufL[w] = l; bufR[w] = r; hold[w] = need;
-        w = (w + 1) % kLookahead;
         float mn = 1; for (float h : hold) mn = std::min (mn, h);
-        gain += mn < gain ? (mn - gain) * .12f : (mn - gain) * release;
+        held = std::min (mn, held + (1 - held) * release);
+        sum += (double) held - line[w]; line[w] = held;
+        w = (w + 1) % kLookahead; if (w == 0) { sum = 0; for (float x : line) sum += x; }
+        gain = std::min (1.f, (float) (sum / kLookahead));
         l = bufL[w] * gain; r = bufR[w] * gain;
-        if (on) { l = soft (l, ceiling); r = soft (r, ceiling); }
     }
-    static float soft (float x, float c) { const float k = .9f * c, a = std::fabs (x); if (a <= k) return x; const float y = k + (c - k) * tanhf_ ((a - k) / (c - k)); return x < 0 ? -y : y; }
 };
 } // namespace
 
@@ -43,7 +46,7 @@ struct Engine::Impl {
     float globals[SrcCount] {}, focus[SrcCount] {}; const Voice* focusVoice = nullptr;
     // effects
     std::unique_ptr<Effect> effects[kNumFx]; int fxIdle[kNumFx] {};
-    PsyEngine psyStage; WarpEngine warpStage; TriggerEngine trigStage; float stageGate[3] {}; double freeSecs = 0; float clockNow[2] {};
+    AtmosphereEngine airStage; PsyEngine psyStage; WarpEngine warpStage; TriggerEngine trigStage; float stageGate[4] {}; double freeSecs = 0; float clockNow[2] {};
     // transport
     double bpm = 145, beats = 0, freeBeats = 0; bool playing = false, hostClock = false, wasPlaying = false;
     // sequencer
@@ -53,18 +56,18 @@ struct Engine::Impl {
     // master
     Limiter lim; Ramp vol; OnePole tiltLo[2], dcb[2]; float fade = 1; int fadeState = 0;  // 0 idle, 1 fading out, 2 fading in
     float outBuf[2][kTick] {}; int outPos = kTick;
-    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
+    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float lights[128] {}, level = 0, lowLevel = 0, highLevel = 0; OnePole highSplit; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
 
     void prepare (double sr) {
         fs = (float) sr; dt = kTick / fs;
         if (! bank) bank = TableBank::shared();
-        tables.bank = bank.get();
+        tables.bank = bank.get(); if (buildHere) needTables (target);
         int size = 1024; while ((float) size < 2.f * fs / 24.f) size <<= 1;
         combMem.assign ((size_t) (kVoicePool * kNumFilters * 2 * size), 0.f);
         for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
         for (int i = 0; i < kNumFx; ++i) { if (! effects[i]) effects[i] = makeEffect (i); effects[i]->allocate (fs); fxIdle[i] = 1; }
         voiceRoutes.reserve (128); globalRoutes.reserve (128);
-        psyStage.allocate (fs); warpStage.allocate (fs); trigStage.allocate (fs);
+        airStage.allocate (fs); psyStage.allocate (fs); warpStage.allocate (fs); trigStage.allocate (fs);
         for (auto& h : hb) h.reset();
         lim.reset(); outPos = kTick; fade = 1; fadeState = 0; numHeld = 0; seqStop();
         for (auto& l : lfos) l.restart (rng);
@@ -89,11 +92,15 @@ struct Engine::Impl {
         const auto& p = paramTable()[(size_t) i];
         v = clampf (v, p.min, p.max);
         if (target[i] == v) return;
-        target[i] = v;
+        target[i] = v; if (buildHere && (isTable (i) || isWave (i))) needTables (target);
         if (i >= P_MOD && i < P_MOD + kNumModSlots * 3) routesDirty = true;
         if (i >= P_MACRO && i < P_MACRO + kNumMacros) routesDirty = true;
         if (i == P_GLOB + glob::SeqOn && v < .5f) seqStop();
     }
+
+    static bool isTable (int i) { return i < P_SUB && (i % osc::Count == osc::TableA || i % osc::Count == osc::TableB); }
+    static bool isWave (int i) { return i < P_SUB && (i % osc::Count == osc::Wave || i % osc::Count == osc::On); }
+    bool buildHere = true;
 
     void applyPending() {
         for (auto& v : voices) v.hardStop();
@@ -211,6 +218,13 @@ struct Engine::Impl {
     }
     float slideTime = 0;
 
+    /** A noise floor near -200 dB. Without it, filters and echoes that die away end up on denormal numbers, ten to twenty times slower to compute;
+        a browser has no switch against them, unlike a plugin host. */
+    void breathe (float* l, float* r, int n) {
+        for (int i = 0; i < n; ++i) { floorSeed = floorSeed * 1664525u + 1013904223u; l[i] += (float) (int32_t) floorSeed * 4e-20f; r[i] += (float) (int32_t) (floorSeed * 69069u + 12345u) * 4e-20f; }
+    }
+    uint32_t floorSeed = 1;
+
     // ---------------------------------------------------------------- one control tick
     void tick() {
         const float fade0 = fade;
@@ -251,8 +265,14 @@ struct Engine::Impl {
         auto c = context();
         float L[kTick], R[kTick];
         const int n = kTick * c.os; float vl[kTick * 2] {}, vr[kTick * 2] {};
+        breathe (vl, vr, n);
         voiceCount = 0;
         for (auto& v : voices) if (v.active()) { v.process (c, vl, vr, n); ++voiceCount; }
+        {   // the piano on screen: up at once, down in about 90 ms, so that even the shortest note is seen between two pictures
+            const float fall = std::exp (-dt / .09f);
+            for (auto& x : lights) x = x > .002f ? x * fall : 0.f;
+            for (auto& v : voices) if (v.active()) { auto& x = lights[std::clamp (v.note(), 0, 127)]; x = std::max (x, v.light()); }
+        }
         if (c.os == 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
         else { std::copy (vl, vl + kTick, L); std::copy (vr, vr + kTick, R); }
 
@@ -261,7 +281,7 @@ struct Engine::Impl {
         for (int s = 0; s < kNumFx; ++s) {
             const int id = std::clamp ((int) target[P_ORDER + s], 0, kNumFx - 1);
             const float mix = norm[fxp (id, fx::Mix)];
-            const bool want = mix > 1e-4f;
+            const bool want = mix > 1e-4f; breathe (L, R, kTick);
             if (! want && fxFade[id] <= 0) { if (! fxIdle[id]) { effects[id]->reset(); fxIdle[id] = 1; } continue; }
             fxIdle[id] = 0;
             const float f0 = fxFade[id], f1 = clampf (f0 + (want ? 1.f : -1.f) * dt / .008f, 0, 1); fxFade[id] = f1;
@@ -274,12 +294,16 @@ struct Engine::Impl {
             effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
         }
 
-        // ---- Psychedelic Engine, Time & Volume, Random Triggers
+        // ---- Atmospheric Engine, Psychedelic Engine, Time & Volume, Random Triggers
         {
-            MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
+            breathe (L, R, kTick); MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
             if (focusVoice) mc.noteHz = 440 * std::exp2 ((focusVoice->pitch() - 69) / 12);
             freeSecs += dt; clockNow[0] = (float) mc.beats; clockNow[1] = (float) (mc.secs * 2);
             const int on[] { P_PSY + psy::On, P_WARP + warp::On, P_TRIG + trig::Active };
+            {   // the Atmospheric Engine comes first, so that the other stages act on the whole scene
+                const float want = target[P_ATMOS + atmos::On] > .5f ? 1.f : 0.f, before = stageGate[3];
+                if (want > 0 || before > 0) { if (before == 0) airStage.reset(); stageGate[3] = clampf (before + (want > 0 ? dt : -dt) / .03f, 0, 1); airStage.process (real + P_ATMOS, stageGate[3], mc, L, R, kTick); }
+            }
             for (int s = 0; s < 3; ++s) {
                 const float want = target[on[s]] > .5f ? 1.f : 0.f; if (want == 0 && stageGate[s] == 0) continue;
                 const float before = stageGate[s]; stageGate[s] = clampf (before + (want > 0 ? dt : -dt) / .012f, 0, 1);
@@ -295,8 +319,10 @@ struct Engine::Impl {
         for (int c2 = 0; c2 < 2; ++c2) { tiltLo[c2].hz (700, fs); dcb[c2].hz (6, fs); }
         const bool limiting = target[P_GLOB + glob::Limiter] > .5f; const float rel = 1 - std::exp (-1.f / (.09f * fs));
         const float follow = 1 - std::exp (-1.f / (.12f * fs)); for (int s = 0; s < 2; ++s) { lowL[s].hz (120, fs); lowR[s].hz (120, fs); }
+        const float rise = 1 - std::exp (-1.f / (.004f * fs)), drop = 1 - std::exp (-1.f / (.07f * fs)); highSplit.hz (3000, fs);   // what is really heard, for the display
         const float kickLevel = target[P_GLOB + glob::KickLevel];
         if (playing && kickLevel > 0 && std::floor (b1 - 1e-9) != std::floor (b0 - 1e-9)) { kickT = 0; kickPh = 0; }
+        breathe (L, R, kTick);
         for (int i = 0; i < kTick; ++i) {
             float l = dcb[0].hp (L[i]), r = dcb[1].hp (R[i]);
             const float a = tiltLo[0].lp (l), b = tiltLo[1].lp (r), ft = lerp (fade0, fade, (float) (i + 1) / kTick), g = vol.next() * ft * ft * (3 - 2 * ft);
@@ -311,6 +337,8 @@ struct Engine::Impl {
             outBuf[0][i] = l; outBuf[1][i] = r;
             pkL = std::max (std::fabs (l), pkL * .99994f); pkR = std::max (std::fabs (r), pkR * .99994f);
             const float a0 = lowL[1].lp (lowL[0].lp (l)), b0_ = lowR[1].lp (lowR[0].lp (r)), pairs[2][2] { { l, r }, { a0, b0_ } };
+            const float mid = .5f * (l + r), now[3] { std::max (std::fabs (l), std::fabs (r)), std::fabs (.5f * (a0 + b0_)), std::fabs (highSplit.hp (mid)) };
+            level += (now[0] > level ? rise : drop) * (now[0] - level); lowLevel += (now[1] > lowLevel ? rise : drop) * (now[1] - lowLevel); highLevel += (now[2] > highLevel ? rise : drop) * (now[2] - highLevel);
             for (int s = 0; s < 2; ++s) { const float x = pairs[s][0], y = pairs[s][1]; corr[s][0] += follow * (x * y - corr[s][0]); corr[s][1] += follow * (x * x - corr[s][1]); corr[s][2] += follow * (y * y - corr[s][2]); }
             reduction = std::max (1.f - lim.gain, reduction * .9998f);
             scopeBuf[scopeW] = .5f * (l + r); scopeW = (scopeW + 1) & (Engine::kScopeSize - 1);
@@ -329,7 +357,7 @@ struct Engine::Impl {
     float normCache[P_COUNT] {}, normKey[P_COUNT] {};
     float toNormFast (int i) { if (normKey[i] != target[i]) { normKey[i] = target[i]; normCache[i] = toNorm (i, target[i]); } return normCache[i]; }
     const float* idleSources() { for (int i = 0; i < kNumLfos; ++i) idle[SrcLfo1 + i] = lfoValues[i]; return idle; }
-    void resetStages() { psyStage.reset(); warpStage.reset(); trigStage.reset(); for (auto& g : stageGate) g = 0; }
+    void resetStages() { airStage.reset(); psyStage.reset(); warpStage.reset(); trigStage.reset(); for (auto& g : stageGate) g = 0; }
     void hardReset() { resetStages(); for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) { tiltLo[c].z = dcb[c].z = lowL[c].z = lowR[c].z = 0; for (auto& x : corr[c]) x = 0; } }
 };
 
@@ -351,7 +379,17 @@ void Engine::render (float* L, float* R, int n) {
     }
 }
 void Engine::setParam (int i, float v) { if (d->fadeState == 1) { if (i >= 0 && i < P_COUNT) d->pending[i] = v; } else d->set (i, v); }
-void Engine::loadState (const float* v) { std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
+void needTables (const float* v) {
+    const auto bank = TableBank::shared();
+    for (int o = 0; o < kNumOsc; ++o) if (v[oscp (o, osc::On)] > .5f && (int) v[oscp (o, osc::Wave)] == WTable) for (int f : { osc::TableA, osc::TableB }) bank->need ((int) v[oscp (o, f)]);
+}
+void Engine::buildTablesHere (bool b) { d->buildHere = b; }
+int Engine::missingTable() const {
+    const auto* v = d->target; if (! d->bank) return -1;
+    for (int o = 0; o < kNumOsc; ++o) if (v[oscp (o, osc::On)] > .5f && (int) v[oscp (o, osc::Wave)] == WTable) for (int f : { osc::TableA, osc::TableB }) { const int t = (int) v[oscp (o, f)]; if ((t < kFirstUser || t >= kFirstLibrary) && ! d->bank->get (t)) return t; }
+    return -1;
+}
+void Engine::loadState (const float* v) { if (d->buildHere && d->bank) needTables (v); std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
 float Engine::getParam (int i) const { return i >= 0 && i < P_COUNT ? d->target[i] : 0.f; }
 void Engine::noteOn (int n, float v) { if (v <= 0) { noteOff (n); return; } d->pendingPreview = -1; d->endPreview(); d->event (n, std::min (v, 1.f));   /* a played key takes over from an audition */ }
 void Engine::noteOff (int n) { d->event (n, 0); }
@@ -380,9 +418,11 @@ float Engine::gainReduction() const { return -20.f * std::log10 (std::max (.01f,
 void Engine::meters (float* o) const {
     const auto& w = d->warpStage; const auto& p = d->psyStage; const auto* g = d->stageGate;
     const float v[] { peakL(), peakR(), (float) activeVoices(), (float) currentStep(), (float) beatPosition(), correlation(), lowCorrelation(), gainReduction(),
-                      g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f };
+                      g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f,
+                      g[3] > 0 ? d->airStage.activity : 0.f, d->airStage.drift[0], d->airStage.drift[1], g[3] > 0 ? (float) d->airStage.grainsAlive : 0.f, d->level, d->lowLevel, d->highLevel };
     static_assert (std::size (v) == kMeters); std::copy (v, v + kMeters, o);
 }
+const float* Engine::noteLights() const { return d->lights; }
 int Engine::activeVoices() const { return d->voiceCount; }
 int Engine::currentStep() const { return d->seqStep; }
 double Engine::beatPosition() const { return d->beats; }
@@ -400,21 +440,27 @@ int triggerPreview (const float* v, int slot, double from, double to, float* out
     }
     return n;
 }
-void tablePreview (int table, float pos, const Wavetable* const user[2], float* out, int n) {
+void tablePreview (int table, float pos, const Wavetable* const user[], float* out, int n) {
     static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
-    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < kUserTables; ++i) t.user[i] = user[i];
+    if (! (table >= kFirstUser && table < kFirstLibrary)) {
+        constexpr int N = 1024; static float c[N]; if (tableCycle (table, clampf (pos, 0, 1), c, N)) { double m = 0, e = 0; float pk = 0; for (float x : c) m += x; m /= N; for (float& x : c) { x -= (float) m; e += x * x; pk = std::max (pk, std::fabs (x)); }
+            const float g = (float) std::min (.55 / std::sqrt (e / N + 1e-12), 1.25 / std::max (pk, 1e-6f)); for (int i = 0; i < n; ++i) { const float p = (float) i * (float) N / (float) n; const int k = (int) p; out[i] = g * lerp (c[k], c[(k + 1) & (N - 1)], p - (float) k); } return; } }
     const auto* w = t.get (table); const float x = clampf (pos, 0, 1) * (float) (w->frames - 1); const int f = std::min ((int) x, std::max (0, w->frames - 2)); const float fr = x - (float) f;
     for (int i = 0; i < n; ++i) { const float p = (float) i / (float) n; const float a = Wavetable::sample (w->read (2, f), w->size[2], p); out[i] = fr > 0 ? lerp (a, Wavetable::sample (w->read (2, f + 1), w->size[2], p), fr) : a; }
 }
-void oscillatorPreview (const float* v, int o, const Wavetable* const user[2], float* out, int n) {
+void oscillatorPreview (const float* v, int o, const Wavetable* const user[], float* out, int n) {
     static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
-    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
-    float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p);
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < kUserTables; ++i) t.user[i] = user[i];
+    float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p); if ((int) p[osc::Wave] == WTable) { bank->need ((int) p[osc::TableA]); bank->need ((int) p[osc::TableB]); }
     // a clean single cycle: keep the wave and its shaping, drop everything that moves
     p[osc::On] = 1; p[osc::Octave] = p[osc::Semi] = p[osc::Fine] = p[osc::PhaseRand] = p[osc::Pan] = 0; p[osc::Unison] = 1; p[osc::Level] = 1; p[osc::Sync] = 0; p[osc::RM] = p[osc::AM] = 0;
     Oscillator x; Rng r (42); x.start (p, r, true);
     x.prepare (p, t, 100.f, 100.f * (float) n, n, 0, r);
-    for (int i = 0; i < n; ++i) { float l = 0, rr = 0; x.process (sin01 ((float) i / (float) n), -1, r, l, rr); out[i] = l; }
+    for (int pass = 0; pass < 2; ++pass) {                     // the first cycle only lets the level and the band limit settle
+        if (pass) x.prepare (p, t, 100.f, 100.f * (float) n, n, 0, r);
+        for (int i = 0; i < n; ++i) { float l = 0, rr = 0; x.process (sin01 ((float) i / (float) n), -1, r, l, rr); out[i] = l; }
+    }
 }
 void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* out, int n) {
     constexpr int N = 8192, comb = 8192; const float fs = 96000;

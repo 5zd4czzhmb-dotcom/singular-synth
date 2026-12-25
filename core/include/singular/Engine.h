@@ -32,8 +32,12 @@ public:
     void pressure (float zeroToOne);
     // beats < 0: free-running internal clock (web), otherwise the host's position at the next sample
     void setTransport (double bpm, bool playing, double beats);
-    // Installs a user wavetable (slot 0/1) and hands back the previous one, to be freed off the audio thread.
+    // Installs a user wavetable (slot 0 to 5: A to F) and hands back the previous one, to be freed off the audio thread.
     const Wavetable* swapUserTable (int slot, const Wavetable* table);
+    // Factory tables are built when first needed. By default the engine does it on the spot, which suits offline rendering; a real-time host
+    // switches that off and has another thread build what missingTable() names (-1: nothing). Until then the oscillator plays a sine.
+    void buildTablesHere (bool);
+    int missingTable() const;
 
     // ---- metering (written by the audio thread, plain reads are fine for display)
     float peakL() const, peakR() const;
@@ -45,8 +49,9 @@ public:
     double beatPosition() const;
     const float* liveNorms() const;                         // P_COUNT modulated, normalised values for the display
     const float* liveSources() const;                       // SrcCount
-    static constexpr int kMeters = 17;
+    static constexpr int kMeters = 24;
     void meters (float* out) const;                         // everything above plus the state of the last three stages, in the order of web/src/engine/host.ts
+    const float* noteLights() const;                        // 128 values, 0 .. 1: velocity and amplitude envelope of the notes sounding on each key
     const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
     static constexpr int kScopeSize = 4096;
 
@@ -54,11 +59,13 @@ private:
     struct Impl; std::unique_ptr<Impl> d;
 };
 
-// ---- display helpers, usable from any thread
-void oscillatorPreview (const float* realValues, int osc, const Wavetable* const userTables[2], float* out, int n);
+void needTables (const float* realValues);                  // builds the factory tables a state uses; not on the audio thread
+
+// ---- display helpers, not for the audio thread
+void oscillatorPreview (const float* realValues, int osc, const Wavetable* const userTables[], float* out, int n);
 // The next events of a trigger slot from a position in beats: { start, length, amount, fires } per event; returns how many were written
 int triggerPreview (const float* realValues, int slot, double from, double to, float* out, int maxEvents);
-void tablePreview (int table, float position, const Wavetable* const userTables[2], float* out, int n);
+void tablePreview (int table, float position, const Wavetable* const userTables[], float* out, int n);
 // magnitude in dB at n log-spaced frequencies between 20 Hz and 20 kHz, measured on the real filter code
 void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* outDb, int n);
 

@@ -5,6 +5,8 @@ import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Icon, Pod, Row, Toggle } from "../ui/controls";
 import { COLORS, useCanvas, useWide } from "../ui/frame";
+import { menuAt } from "../ui/menu";
+import { SequencerPage } from "./Sequencer";
 
 const G = COLORS.mod;
 const ENV_USE = ["Amp", "Filter", "Pitch", "Free"];
@@ -32,7 +34,7 @@ export function EnvPod({ e, title }: { e: number; title?: string }) {
   };
   return (
     <Pod title={title ?? `Env ${e} · ${ENV_USE[e - 1]}`} className="env">
-      <canvas ref={ref} className="env-view" aria-hidden="true" onPointerDown={(ev) => { const b = ev.currentTarget.getBoundingClientRect(), p = pts(b.width, b.height), x = ev.clientX - b.left, near = [Math.abs(x - p.x1), Math.abs(x - p.x2), Math.abs(x - p.x4)]; grab.current = near.indexOf(Math.min(...near)); if (near[0] < 14 && near[1] < 14 && ev.clientY - b.top > 40) grab.current = 1; store.begin(); ev.currentTarget.setPointerCapture(ev.pointerId); move(ev); }} onPointerMove={move} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />
+      <canvas ref={ref} className="env-view" aria-hidden="true" {...menuAt((x) => (x < 0.27 ? a : x < 0.5 ? d : x < 0.72 ? s : r))} onPointerDown={(ev) => { const b = ev.currentTarget.getBoundingClientRect(), p = pts(b.width, b.height), x = ev.clientX - b.left, near = [Math.abs(x - p.x1), Math.abs(x - p.x2), Math.abs(x - p.x4)]; grab.current = near.indexOf(Math.min(...near)); if (near[0] < 14 && near[1] < 14 && ev.clientY - b.top > 40) grab.current = 1; store.begin(); ev.currentTarget.setPointerCapture(ev.pointerId); move(ev); }} onPointerMove={move} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />
       <Row>{["attack", "decay", "sustain", "release", "curve"].map((n) => <Knob key={n} id={`env${e}.${n}`} size="s" />)}{e === 3 && <Knob id="voice.pitchenv" label="Pitch Amt" size="s" />}</Row>
     </Pod>
   );
@@ -64,7 +66,7 @@ function LfoPod({ l }: { l: number }) {
     if (wave === 6) for (let k = 0; k < 16; k++) { c.fillStyle = "#10181c"; c.beginPath(); c.arc((k / 16) * w + (k ? 0 : 5), m - store.get(idx(id("p" + (k + 1)))) * (m - 6), 4.5, 0, 7); c.fill(); c.stroke(); }
     if (audio.running) { const v = audio.source(l); c.fillStyle = "#fff"; c.beginPath(); c.arc(w - 6, m - v * (m - 6), 4, 0, 7); c.fill(); }
   }, true);
-  const view = <canvas ref={ref} className={"lfo-view" + (wave === 6 ? " editable" : "")} aria-hidden="true" onPointerDown={(e) => { if (wave !== 6) return; store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
+  const view = <canvas ref={ref} {...menuAt((x) => idx(id(wave === 6 ? "p" + ((Math.round(x * 16) % 16) + 1) : "amount")))} className={"lfo-view" + (wave === 6 ? " editable" : "")} aria-hidden="true" onPointerDown={(e) => { if (wave !== 6) return; store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
   if (useWide()) return (
     <Pod title={`LFO ${l}`} actions={<Source k={l} />}>
       {view}
@@ -112,7 +114,7 @@ function Matrix() {
   return (
     <Pod title="Modulation matrix" className="matrix" actions={<>{wide && add}<span className="count">{used.length} / 24</span></>}>
       {used.map((s) => (
-        <div className="slot" key={s.k}>
+        <div className="slot" key={s.k} data-p={s.base + 2}>
           <select aria-label="Source" value={s.src} onChange={(e) => store.edit(() => store.set(s.base, +e.target.value))}>{table.sources.map((n, k) => <option key={k} value={k}>{k ? n : "Source…"}</option>)}</select>
           <span className="arrow" aria-hidden="true" />
           <select aria-label="Destination" value={s.dst} onChange={(e) => store.edit(() => store.set(s.base + 1, +e.target.value))}><option value={-1}>Destination…</option>{list.map(([g, ids]) => <optgroup key={g} label={g}>{ids.map((i) => <option key={i} value={i}>{g} · {P[i].name}</option>)}</optgroup>)}</select>
@@ -129,16 +131,16 @@ function Matrix() {
 function StepsPod() {
   const ref = useCanvas((c, w, h) => { const m = h / 2; c.strokeStyle = "rgba(140,190,180,.2)"; c.beginPath(); c.moveTo(0, m); c.lineTo(w, m); c.stroke(); for (let k = 0; k < 16; k++) { const v = store.get(idx("step." + (k + 1))), bw = w / 16; c.fillStyle = G; c.globalAlpha = 0.4 + Math.abs(v) * 0.6; c.beginPath(); c.roundRect(k * bw + 2, v >= 0 ? m - v * (m - 4) - 1 : m, bw - 4, Math.max(2, Math.abs(v) * (m - 4)), 4); c.fill(); } c.globalAlpha = 1; }, true);
   const paint = (e: React.PointerEvent) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = e.currentTarget.getBoundingClientRect(), k = Math.min(15, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 16))); let v = Math.max(-1, Math.min(1, 1 - (2 * (e.clientY - r.top)) / r.height)); if (Math.abs(v) < 0.06) v = 0; store.set(idx("step." + (k + 1)), v); };
-  return <Pod title="Step modulation" actions={<Source k={11} />}><canvas ref={ref} className="lfo-view editable" role="img" aria-label="Sixteen steps to draw" onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} /><Row><Choice id="gen.stepdiv" label="Division" /><Knob id="gen.stepsmooth" label="Smooth" /></Row></Pod>;
+  return <Pod title="Step modulation" actions={<Source k={11} />}><canvas ref={ref} className="lfo-view editable" role="img" aria-label="Sixteen steps to draw" {...menuAt((x) => idx("step." + (Math.min(15, Math.floor(x * 16)) + 1)))} onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} /><Row><Choice id="gen.stepdiv" label="Division" /><Knob id="gen.stepsmooth" label="Smooth" /></Row></Pod>;
 }
 const RandomPod = () => { const [s] = useParam("gen.shsync"); return <Pod title="Random"><h3>Drift <Source k={9} label="Random" /></h3><Row><Knob id="gen.rndrate" label="Rate" /><Knob id="gen.rndsmooth" label="Smooth" /></Row><h3>Sample &amp; Hold <Source k={10} label="S&H" /></h3><Row><Toggle id="gen.shsync" label="BPM Sync" />{s > 0.5 ? <Choice id="gen.shdiv" label="Division" /> : <Knob id="gen.shrate" label="Rate" />}<Knob id="gen.shsmooth" label="Smooth" /></Row></Pod>; };
 
 export function ModView() {
   const wide = useWide(), [tab, setTab] = useState(0), [l, setL] = useState(1), [e, setE] = useState(1);
   if (wide) return <div className="rack mod-rack">
-    <div className="segments page" role="tablist">{["LFOs & Envelopes", "Matrix, Steps & Random"].map((n, k) => <button key={n} role="tab" aria-selected={tab === k} aria-checked={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
-    {tab === 0 ? <div className="eight">{[1, 2, 3, 4].map((n) => <LfoPod key={n} l={n} />)}{[1, 2, 3, 4].map((n) => <EnvPod key={n} e={n} />)}</div> : <div className="mod-low"><Matrix /><div className="column"><StepsPod /><RandomPod /></div></div>}</div>;
+    <div className="segments page" role="tablist">{["LFOs & Envelopes", "Matrix, Steps & Random", "Sequencer"].map((n, k) => <button key={n} role="tab" aria-selected={tab === k} aria-checked={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
+    {tab === 0 ? <div className="eight">{[1, 2, 3, 4].map((n) => <LfoPod key={n} l={n} />)}{[1, 2, 3, 4].map((n) => <EnvPod key={n} e={n} />)}</div> : tab === 2 ? <SequencerPage /> : <div className="mod-low"><Matrix /><div className="column"><StepsPod /><RandomPod /></div></div>}</div>;
   const pick = (n: number, set: (n: number) => void, name: string) => <div className="segments sub">{[1, 2, 3, 4].map((k) => <button key={k} aria-checked={n === k} role="radio" onClick={() => set(k)}>{name} {k}</button>)}</div>;
-  return <><div className="subtabs" role="tablist">{["LFO", "Envelopes", "Random & steps", "Matrix"].map((n, k) => <button key={n} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
-    {tab === 0 && <>{pick(l, setL, "LFO")}<LfoPod key={l} l={l} /></>}{tab === 1 && <>{pick(e, setE, "Env")}<EnvPod key={e} e={e} /></>}{tab === 2 && <><StepsPod /><RandomPod /></>}{tab === 3 && <Matrix />}</>;
+  return <><div className="subtabs" role="tablist">{["LFO", "Env", "Random", "Matrix", "Seq"].map((n, k) => <button key={n} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
+    {tab === 0 && <>{pick(l, setL, "LFO")}<LfoPod key={l} l={l} /></>}{tab === 1 && <>{pick(e, setE, "Env")}<EnvPod key={e} e={e} /></>}{tab === 2 && <><StepsPod /><RandomPod /></>}{tab === 3 && <Matrix />}{tab === 4 && <SequencerPage />}</>;
 }

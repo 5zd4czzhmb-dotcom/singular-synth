@@ -1,7 +1,7 @@
 // Owns the AudioContext and talks to the engine on the audio thread.
 import workletSource from "./worklet.js?raw";
 import "./worklet.js";
-import { bytes, P, table, type UserTable } from "./core";
+import { buildFactoryTable, bytes, idx, isUserTable, P, table, type UserTable } from "./core";
 
 type Msg = Record<string, unknown> & { t: string };
 
@@ -10,7 +10,8 @@ export class AudioHost {
   analyser: AnalyserNode | null = null;
   mode: "off" | "worklet" | "compat" = "off";
   /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat, stereo and low-end correlation, limiter reduction,
-   *  then (8..16) Psychedelic Engine activity, its filter left and right, pattern cell, delay in cells, level, clock in beats, free clock, bit mask of the triggers at work */
+   *  then (8..16) Psychedelic Engine activity, its filter left and right, pattern cell, delay in cells, level, clock in beats, free clock, bit mask of the triggers at work,
+   *  (17..20) Atmospheric Engine, (21..23) level heard now, below 120 Hz, above 3 kHz; then one light per MIDI note */
   snapshot: Float32Array | null = null;
   protected send: ((m: Msg) => void) | null = null;
   private queue: Msg[] = [];
@@ -18,6 +19,19 @@ export class AudioHost {
   onstate: () => void = () => {};
   /** gives the engine the full state once it exists */
   provideState: () => Msg[] = () => [];
+
+  /** the values the interface shows: tells which wavetables must be there */
+  state: () => Float32Array | null = () => null;
+  private tables = new Map<number, number>(); private clock = 0; private watched: Set<number> | null = null;
+  /** Sends the factory tables the state uses, before anything that would play them; forgets the oldest ones. */
+  protected supply() {
+    const s = this.state(); if (!s || !this.send) return;
+    for (const o of [1, 2, 3]) {
+      if (s[idx(`osc${o}.on`)] < 0.5 || s[idx(`osc${o}.wave`)] !== 6) continue;
+      for (const k of ["tableA", "tableB"]) { const i = s[idx(`osc${o}.${k}`)]; if (isUserTable(i)) continue; if (!this.tables.has(i)) { const t = buildFactoryTable(i); if (t) this.send({ t: "wt", i, ...t }); } this.tables.set(i, ++this.clock); }
+    }
+    while (this.tables.size > 24) { const [old] = [...this.tables].reduce((a, b) => (b[1] < a[1] ? b : a)); this.tables.delete(old); this.send({ t: "wtdrop", i: old }); }
+  }
 
   get running() { return this.ctx?.state === "running" && this.mode !== "off"; }
 
@@ -63,6 +77,7 @@ export class AudioHost {
       this.send = (m) => core.message(m);
       this.mode = "compat";
     }
+    this.tables.clear(); this.supply();
     for (const m of this.provideState()) this.send!(m);
     for (const m of this.queue) this.send!(m);
     this.queue = [];
@@ -70,8 +85,8 @@ export class AudioHost {
   }
 
   private post(m: Msg, keep = false) { if (this.send) this.send(m); else if (keep) this.queue.push(m); }
-  param(i: number, v: number) { this.post({ t: "p", i, v }); }
-  load(state: Float32Array) { this.post({ t: "load", state: state.slice() }); }
+  param(i: number, v: number) { if ((this.watched ??= new Set([1, 2, 3].flatMap((o) => ["on", "wave", "tableA", "tableB"].map((k) => idx(`osc${o}.${k}`))))).has(i)) this.supply(); this.post({ t: "p", i, v }); }
+  load(state: Float32Array) { this.supply(); this.post({ t: "load", state: state.slice() }); }
   noteOn(n: number, v: number) { this.start(); this.post({ t: "on", n, v }, true); }
   noteOff(n: number) { this.post({ t: "off", n }, true); }
   allOff() { this.post({ t: "alloff" }); }
@@ -88,5 +103,6 @@ export class AudioHost {
 
   live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
   meta(k: number) { const s = this.snapshot; return s && this.running ? s[P.length + table.sources.length + k] : k === 3 || k === 11 ? -1 : k === 5 || k === 6 ? 1 : 0; }
+  note(n: number) { return this.snapshot && this.running ? this.snapshot[P.length + table.sources.length + 24 + n] ?? 0 : 0; }
   source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
 }

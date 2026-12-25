@@ -73,3 +73,7 @@ main:not([data-view="osc"]) .skull { height: 74px; overflow: hidden; margin-bott
   .visual > header { display: none !important; } .visual { padding: 8px !important; } .visual > div > .well { height: 104px !important; } .visual > div > div .well { height: 48px !important; }
 }
 @media (max-width: 405px) { .top .bar .meter { width: 26px; margin: 0 2px 0 8px; } .top .bar .wordmark { height: 15px; } .top .bar .icon { width: 42px; } }
+/* the living parts: drawn over the picture and the piano, never in the way of a finger */
+.jaw { position: absolute; display: block; } .skull img.deco, .banner img.deco { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; mix-blend-mode: screen; opacity: var(--deco, 0); filter: hue-rotate(var(--hue, 0deg)); } .eye { filter: hue-rotate(var(--hue, 0deg)); }
+.key-lights { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lit .white.down { background: radial-gradient(60% 34% at 50% 92%, #5ff0b63d, transparent), linear-gradient(#141f21, #21403b 70%, #2a564c); box-shadow: none; } .lit .white.down span { color: #d8ffec; } .lit .black.down { background: linear-gradient(#0c1412, #26433b 88%, #3d6257); }

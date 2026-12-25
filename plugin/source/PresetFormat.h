@@ -4,15 +4,16 @@
 #include <singular/Params.h>
 #include <array>
 
+constexpr int kUserTables = 6;          // User A to F
 struct UserTableData {                 // raw cycles, as drawn or extracted by the user
     juce::String name; int frames = 0, size = 0; bool keepLevels = false; std::vector<float> cycles;
     bool isEmpty() const { return frames == 0; }
 };
-struct PresetInfo { juce::String name { "Init" }, category { "Experimental Sounds" }, description; juce::StringArray tags; juce::var preview; double bpm = 0; bool dirty = false; };
+struct PresetInfo { juce::String name { "Init" }, category { "Init" }, description { "One saw wave, filter open: a clean starting point." }; juce::StringArray tags; juce::var preview; double bpm = 0; bool dirty = false; };
 struct PresetState {
     std::array<float, singular::P_COUNT> values {};
     PresetInfo info;
-    std::array<UserTableData, 2> tables;
+    std::array<UserTableData, kUserTables> tables;
     PresetState();
 };
 

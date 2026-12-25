@@ -1,4 +1,5 @@
 #include "singular/Params.h"
+#include "Recipes.h"
 #include "Wavetable.h"
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,8 @@ struct Builder {
     ParamInfo& integer (int i, S id, S name, float mn, float mx, float d, S unit = "") {
         auto& p = lin (i, id, name, mn, mx, d, unit); p.curve = Curve::Integer; p.modulatable = false; return p;
     }
-    void hide (int i) { v[(size_t) i].automatable = false; v[(size_t) i].modulatable = false; }
+    void hide (int i) { v[(size_t) i].automatable = false; v[(size_t) i].modulatable = false; }     // structure, kept from the host
+    void hold (int i) { v[(size_t) i].modulatable = false; v[(size_t) i].since3 = true; }                                          // automatable, but no destination for the matrix
 };
 
 std::vector<ParamInfo> build() {
@@ -74,13 +76,13 @@ std::vector<ParamInfo> build() {
         b.pct (P (osc::Level), "level", "Level", .8f);
         b.lin (P (osc::Pan), "pan", "Pan", -1, 1, 0, "pan");
         b.lin (P (osc::PulseWidth), "pw", "Pulse Width", .02f, .98f, .5f, "%");
-        b.integer (P (osc::Unison), "unison", "Unison", 1, 7, 1);
+        b.integer (P (osc::Unison), "unison", "Unison", 1, 16, 1);
         b.pow (P (osc::Detune), "detune", "Detune", 0, 100, 12, 2, "ct");
         b.pct (P (osc::Spread), "spread", "Spread", .5f);
         b.choice (P (osc::Shape), "shape", "Shape", shapes, 0);
         b.pct (P (osc::ShapeAmt), "shapeamt", "Shape Amt", 0);
         b.pct (P (osc::Fold), "fold", "Wavefold", 0);
-        b.choice (P (osc::TableA), "tableA", "Table A", tables, o);
+        b.choice (P (osc::TableA), "tableA", "Table A", tables, o);   // 0-15, users, library: see Wavetable.h
         b.choice (P (osc::TableB), "tableB", "Table B", tables, o + 1);
         b.pct (P (osc::TableMix), "tablemix", "A / B Mix", 0);
         b.pct (P (osc::Position), "position", "Position", 0);
@@ -258,7 +260,7 @@ std::vector<ParamInfo> build() {
     b.lin (G (glob::Tone), "tone", "Tone Tilt", -1, 1, 0, "bi");
     b.toggle (G (glob::Limiter), "limiter", "Limiter", true);
     b.choice (G (glob::Quality), "quality", "Quality", { "Eco", "HQ 2x" }, 1);
-    b.prefix = "seq."; b.group = "BASSLINE";
+    b.prefix = "seq."; b.group = "SEQUENCER";
     b.toggle (G (glob::SeqOn), "on", "Sequencer", false);
     b.choice (G (glob::SeqMode), "mode", "Trigger", { "Transport", "Key Held" }, 0);
     b.choice (G (glob::SeqDiv), "division", "Division", { "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 2);
@@ -283,22 +285,22 @@ std::vector<ParamInfo> build() {
         for (int i = 0; i < kLfoPoints; ++i) {
             b.prefix = "lfo" + std::to_string (l + 1) + ".p"; b.group = "LFO SHAPE";
             const int k = P_LFOPTS + l * kLfoPoints + i;
-            b.lin (k, std::to_string (i + 1), "Point", -1, 1, (float) std::sin (6.283185307 * i / kLfoPoints), "bi"); b.hide (k);
+            b.lin (k, std::to_string (i + 1), "LFO " + std::to_string (l + 1) + " Point " + std::to_string (i + 1), -1, 1, (float) std::sin (6.283185307 * i / kLfoPoints), "bi"); b.hold (k);
         }
     b.prefix = "step."; b.group = "STEP MOD";
     const float st[] { 1, -.4f, .2f, -.8f, .6f, 0, -.2f, .9f, -1, .3f, .7f, -.5f, .1f, -.1f, .8f, -.6f };
-    for (int i = 0; i < kNumSteps; ++i) { b.lin (P_STEPS + i, std::to_string (i + 1), "Step", -1, 1, st[i], "bi"); b.hide (P_STEPS + i); }
+    for (int i = 0; i < kNumSteps; ++i) { b.lin (P_STEPS + i, std::to_string (i + 1), "Step " + std::to_string (i + 1), -1, 1, st[i], "bi"); b.hold (P_STEPS + i); }
     for (int i = 0; i < kNumSteps; ++i) {
-        b.prefix = "seq" + std::to_string (i + 1) + "."; b.group = "SEQUENCE";
+        const S n = std::to_string (i + 1) + " "; b.prefix = "seq" + std::to_string (i + 1) + "."; b.group = "STEP";
         const int k = seqp (i, 0);
-        b.toggle (k + seq::On, "on", "Step On", i % 4 != 0);   // classic rolling bass: kick on the beat, three bass notes after it
-        b.integer (k + seq::Pitch, "pitch", "Pitch", -24, 24, 0, "st");
-        b.pct (k + seq::Vel, "vel", "Velocity", .8f);
-        b.lin (k + seq::Gate, "gate", "Gate", .05f, 1, .55f, "%");
-        b.toggle (k + seq::Accent, "accent", "Accent", false);
-        b.toggle (k + seq::Slide, "slide", "Slide", false);
-        b.lin (k + seq::Time, "time", "Timing", -.5f, .5f, 0, "bi");
-        for (int f = 0; f < seq::Count; ++f) b.hide (k + f);
+        b.toggle (k + seq::On, "on", n + "On", i % 4 != 0);   // classic rolling bass: kick on the beat, three bass notes after it
+        b.integer (k + seq::Pitch, "pitch", n + "Pitch", -24, 24, 0, "st");
+        b.pct (k + seq::Vel, "vel", n + "Velocity", .8f);
+        b.lin (k + seq::Gate, "gate", n + "Gate", .05f, 1, .55f, "%");
+        b.toggle (k + seq::Accent, "accent", n + "Accent", false);
+        b.toggle (k + seq::Slide, "slide", n + "Slide", false);
+        b.lin (k + seq::Time, "time", n + "Timing", -.5f, .5f, 0, "bi");
+        for (int f = 0; f < seq::Count; ++f) b.hold (k + f);
     }
     b.prefix = "psy."; b.group = "PSYCHEDELIC ENGINE";
     b.toggle (P_PSY + psy::On, "on", "Psychedelic Engine", false);
@@ -325,9 +327,9 @@ std::vector<ParamInfo> build() {
     // Each of the 32 cells holds the value at its left and right edge. Time: how far behind the present, in cells. Volume: 0 to 1.
     for (int i = 0; i < kWarpCells; ++i) {
         const S n = std::to_string (i + 1);
-        b.lin (P_WARP + warp::Time + i, "t" + n, "Time", 0, kWarpCells, 0); b.lin (P_WARP + warp::TimeEnd + i, "u" + n, "Time End", 0, kWarpCells, 0);
-        b.pct (P_WARP + warp::Volume + i, "v" + n, "Volume", 1); b.pct (P_WARP + warp::VolumeEnd + i, "w" + n, "Volume End", 1);
-        for (int f : { warp::Time, warp::TimeEnd, warp::Volume, warp::VolumeEnd }) b.hide (P_WARP + f + i);
+        b.lin (P_WARP + warp::Time + i, "t" + n, "Time " + n, 0, kWarpCells, 0); b.lin (P_WARP + warp::TimeEnd + i, "u" + n, "Time End " + n, 0, kWarpCells, 0);
+        b.pct (P_WARP + warp::Volume + i, "v" + n, "Volume " + n, 1); b.pct (P_WARP + warp::VolumeEnd + i, "w" + n, "Volume End " + n, 1);
+        for (int f : { warp::Time, warp::TimeEnd, warp::Volume, warp::VolumeEnd }) b.hold (P_WARP + f + i);
     }
 
     b.prefix = "trig."; b.group = "RANDOM TRIGGER";
@@ -345,6 +347,17 @@ std::vector<ParamInfo> build() {
         b.toggle (k + trig::Sync, "sync", "BPM Sync", true);
         for (int f = 0; f < trig::Count; ++f) b.v[(size_t) (k + f)].modulatable = false;      // the timeline shows what is coming, so these stay where they are set
     }
+    b.prefix = "atmos."; b.group = "ATMOSPHERIC ENGINE"; auto A = [] (int f) { return P_ATMOS + f; };
+    b.toggle (A (atmos::On), "on", "Atmospheric Engine", false);
+    b.choice (A (atmos::Character), "character", "Character", { "Forest", "Deep", "Organic", "Alien", "Dark", "Mystical", "Chaotic", "Experimental" }, 0);
+    b.pct (A (atmos::Intensity), "intensity", "Intensity", .6f); b.pct (A (atmos::Mix), "mix", "Mix", .6f);
+    b.pct (A (atmos::Movement), "movement", "Movement", .5f); b.pct (A (atmos::Density), "density", "Density", .45f);
+    b.pct (A (atmos::Texture), "texture", "Texture", .4f); b.pct (A (atmos::Space), "space", "Space", .6f);
+    b.pct (A (atmos::Darkness), "darkness", "Darkness", .4f); b.pct (A (atmos::Organic), "organic", "Organic", .4f);
+    b.pct (A (atmos::Width), "width", "Stereo Width", .7f); b.pct (A (atmos::Speed), "speed", "Evolution Speed", .35f);
+    b.pct (A (atmos::Harmonic), "harmonic", "Harmonic Complexity", .45f); b.pct (A (atmos::Granular), "granular", "Granular", .5f);
+    b.pct (A (atmos::Reverb), "reverb", "Reverb", .5f); b.pct (A (atmos::Depth), "depth", "Modulation Depth", .5f);
+    b.log (A (atmos::Keep), "keep", "Keep Lows", 20, 400, 60, "Hz");
     for (int i = 0; i < P_COUNT; ++i) if (! b.filled[(size_t) i]) std::fprintf (stderr, "SINGULAR: parameter %d undefined\n", i);
     return b.v;
 }
@@ -481,6 +494,7 @@ std::string paramTableJson() {
     s += "]";
     list ("sources", modSourceNames());
     list ("sourceIds", modSourceIds());
+    { std::vector<S> c; for (int i = 0; i < (int) tableNames().size(); ++i) c.push_back (tableCategory (i)); list ("tableCategories", c); list ("categories", tableCategories()); }
     list ("fxIds", kFxIds());
     s += ",\"macroLinks\":[";                                // [macro, source (0: the macro itself), destination, amount]
     for (const auto& l : macroLinks()) { std::snprintf (buf, sizeof buf, "%s[%d,%d,%d,%g]", &l == &macroLinks().front() ? "" : ",", l.macro, l.src, l.dst, (double) l.amt); s += buf; }

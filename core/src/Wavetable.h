@@ -1,12 +1,15 @@
 // Band-limited wavetables: every frame is stored as a pyramid of mip levels, one octave of harmonics apart.
 #pragma once
 #include "Dsp.h"
+#include <atomic>
 #include <memory>
 #include <string>
 
 namespace singular {
 
-constexpr int kFrameSize = 2048, kMipLevels = 11, kMaxFrames = 64, kFactoryTables = 16, kUserTables = 2;
+constexpr int kFrameSize = 2048, kMipLevels = 11, kMaxFrames = 64, kOriginalTables = 16, kUserTables = 6;
+// Table numbers, as stored in presets: 0-15 the original tables, 16-21 the user tables A-F, then the library of Library.cpp.
+constexpr int kFirstUser = kOriginalTables, kFirstLibrary = kFirstUser + kUserTables, kTableSlots = 512;
 
 struct Wavetable {
     int frames = 0;
@@ -28,11 +31,23 @@ struct Wavetable {
     }
 };
 
-const std::vector<std::string>& tableNames();    // factory tables followed by "User A", "User B"
+const std::vector<std::string>& tableNames();
+const std::string& tableCategory (int table);    // empty for a user table
+/** One raw cycle of a factory table at a position, for the displays: builds nothing. n: a power of two. */
+bool tableCycle (int table, float position, float* out, int n);
 
-struct TableBank {                               // immutable after construction, shared between engines
-    Wavetable saw, square, triangle, factory[kFactoryTables], silentUser;
-    TableBank();
+/** The basic waves and every factory table that has been needed so far, shared between engines. A table never changes once it is there. */
+class TableBank {
+public:
+    Wavetable saw, square, triangle, silentUser;
+    TableBank(); ~TableBank();
+    const Wavetable* get (int table) const { return table >= 0 && table < kTableSlots ? slots[table].load (std::memory_order_acquire) : nullptr; }   // null: not built yet
+    void need (int table) const;                 // builds it (a few milliseconds). Never on the audio thread
+    void put (int table, std::unique_ptr<Wavetable>) const;      // a table built elsewhere
+    void drop (int table) const;                 // only where a single thread uses the bank
+private:
+    mutable std::atomic<const Wavetable*> slots[kTableSlots] {};
+public:
     static std::shared_ptr<const TableBank> shared();
 };
 

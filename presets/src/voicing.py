@@ -17,6 +17,17 @@ TEMPI = {"Forest Bass": (148, 146, 147, 150, 145, 149), "Darkpsy Bass": (156, 16
          "Organic Leads": (146, 148, 144, 150), "FM Leads": (152, 158, 148, 164, 146), "Plucks": (148, 150, 146, 152), "Atmospheres": (145, 142, 140, 148), "Drones": (150, 140, 144, 160, 142), "Organic Textures": (146, 144, 148, 150),
          "Insects": (148, 150, 152, 156), "Alien Sounds": (155, 160, 150, 168), "Dark FX": (150, 148, 160, 166), "Risers": (148, 150, 166, 152), "Impacts": (150, 158, 142, 160), "Experimental Sounds": (160, 154, 168, 145),
          "Sequences": (148, 152, 156, 145, 170), "Percussive Synths": (148, 150, 154, 158)}
+# version 3
+BY_CATEGORY.update({"Deep Forest Bass": {DARK: .35, ORGANIC: .15, ACID: .1}, "FM Bass": {PSY: .25, AGGR: .2, ACID: .1}, "Organic Bass": {ORGANIC: .4, DARK: .2, MOVE: .1}, "Distorted Bass": {AGGR: .5, DARK: .2}, "Experimental Bass": {CHAOS: .3, PSY: .3, MOVE: .2},
+    "Acid Leads": {ACID: .6, PSY: .25, AGGR: .2, SPACE: .15}, "Metallic Leads": {AGGR: .2, SPACE: .4, PSY: .25}, "Alien Leads": {PSY: .5, CHAOS: .3, SPACE: .35}, "Dark Leads": {DARK: .45, SPACE: .4, AGGR: .2},
+    "Insect Sounds": BY_CATEGORY["Insects"], "Metallic Textures": {SPACE: .5, MOVE: .3, CHAOS: .2}, "Evolving Textures": {MOVE: .55, SPACE: .5, ORGANIC: .25}, "Experimental Textures": {CHAOS: .5, PSY: .4, MOVE: .3, SPACE: .3}, "Granular Textures": {ORGANIC: .35, MOVE: .4, SPACE: .4, CHAOS: .2},
+    "Stabs": {AGGR: .3, SPACE: .3, ACID: .2}, "Harmonic Synths": {SPACE: .35, MOVE: .25, ORGANIC: .2}, "Distorted Synths": {AGGR: .6, DARK: .2, SPACE: .15},
+    "Glitches": {CHAOS: .55, PSY: .35, SPACE: .15}, "Transitions": {MOVE: .5, SPACE: .45, DARK: .2}, "Reverse Effects": {MOVE: .35, SPACE: .4, PSY: .25}, "Psychedelic Effects": {PSY: .6, MOVE: .45, SPACE: .4, CHAOS: .2},
+    "Forest Atmospheres": {SPACE: .55, ORGANIC: .5, MOVE: .3}, "Dark Ambient": {DARK: .6, SPACE: .6, MOVE: .25}, "Organic Drones": {ORGANIC: .5, DARK: .35, MOVE: .35, SPACE: .4}, "Alien Environments": {PSY: .5, SPACE: .6, MOVE: .35, CHAOS: .2}, "Evolving Soundscapes": {MOVE: .6, SPACE: .6, ORGANIC: .25}})
+TEMPI.update({"Deep Forest Bass": (145, 147, 148, 146), "FM Bass": (150, 154, 148, 158), "Organic Bass": (147, 145, 149, 146), "Distorted Bass": (155, 160, 164, 152), "Experimental Bass": (150, 145, 158, 166), "Acid Leads": (148, 146, 152, 156), "Metallic Leads": (150, 146, 158, 148),
+    "Alien Leads": (152, 158, 148, 162), "Dark Leads": (156, 150, 164, 160), "Insect Sounds": (148, 150, 146, 154), "Metallic Textures": (150, 146, 158, 152), "Evolving Textures": (146, 142, 148, 144), "Experimental Textures": (156, 162, 148, 168), "Granular Textures": (146, 150, 144, 152),
+    "Stabs": (150, 148, 156, 160), "Harmonic Synths": (146, 148, 144, 150), "Distorted Synths": (158, 162, 154, 168), "Glitches": (156, 150, 164, 160), "Transitions": (148, 152, 146, 158), "Reverse Effects": (148, 150, 156, 146), "Psychedelic Effects": (148, 146, 154, 160),
+    "Forest Atmospheres": (145, 142, 146, 148), "Dark Ambient": (150, 145, 156, 160), "Organic Drones": (145, 140, 148, 142), "Alien Environments": (148, 152, 145, 158), "Evolving Soundscapes": (142, 145, 146, 140)})
 INSERT_ON, INSERT_OFF = {"sat": .9, "dist": .85, "crush": .85}, {"sat": .75, "dist": .5, "crush": .4}
 
 
@@ -57,7 +68,7 @@ def apply(presets, table):
         mods = {(sources.index(x["src"]), x["dst"]): x for x in p["mods"]}
         kind = lambda f: get(f + ".type") if isinstance(get(f + ".type"), str) else info[f + ".type"]["choices"][int(get(f + ".type"))]
         delicate = {f + ".cutoff" for f in ("filter1", "filter2") if kind(f).startswith("Comb") or get(f + ".resonance") > .68}   # pitched resonances: a small shift is heard as another note
-        bass = cat in ("Forest Bass", "Darkpsy Bass", "Acid Sounds")
+        bass = cat.endswith("Bass") or cat in ("Acid Sounds", "Acid Leads")
 
         def problems():
             """(macro, by how much it is too high) for every parameter without the room to compensate"""

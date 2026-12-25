@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "BinaryData.h"
+#include "Focus.h"
 using namespace singular;
 using juce::String; using juce::var;
 
@@ -37,9 +38,9 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
         w = juce::roundToInt (1360 * k); h = juce::roundToInt (850 * k);
     }
     setResizable (true, true); setResizeLimits (900, 560, 2880, 1800); setSize (w, h);
-    startTimerHz (40);
+    startTimerHz (40); updater->addChangeListener (this);
 }
-SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); processor.localPlay = false; }
+SingularEditor::~SingularEditor() { stopTimer(); updater->removeChangeListener (this); processor.endGestures(); processor.localPlay = false; }
 
 void SingularEditor::resized() {
     processor.editorWidth = getWidth(); processor.editorHeight = getHeight();
@@ -64,30 +65,46 @@ void SingularEditor::receive (const var& m) {
     const auto t = m["t"].toString();
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); sendUpdate(); }
+    else if (t == "focus") { if (auto* peer = getPeer(); peer != nullptr && ! juce::JUCEApplicationBase::isStandaloneApp()) giveKeyboardToHost (peer->getNativeHandle()); }
+    else if (t == "update") { if (m["what"].toString() == "install") updater->install(); else updater->check(); }
     else if (t == "load") {
         PresetState s = processor.snapshot(); const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return;
         for (int i = 0; i < P_COUNT; ++i) s.values[(size_t) i] = (float) (double) a->getReference (i);
         sanitise (s.values.data()); processor.loadPreset (s, true);
     }
-    else if (t == "table") { const int slot = m["slot"]; if (slot == 0 || slot == 1) processor.setUserTable (slot, PresetFormat::tableFromVar (m["table"])); }
+    else if (t == "table") { const int slot = m["slot"]; if (slot >= 0 && slot < kUserTables) processor.setUserTable (slot, PresetFormat::tableFromVar (m["table"])); }
     else if (t == "info") {
         PresetInfo i; i.name = m["name"].toString().substring (0, 60); i.category = m["category"].toString(); i.description = m["description"].toString(); i.preview = m["preview"]; i.dirty = m["dirty"];
         if (const auto* a = m["tags"].getArray()) for (auto& x : *a) i.tags.add (x.toString());
         processor.setInfo (i);
+    }
+    else if (t == "menu") {                                      // the host's own menu for a parameter: in FL Studio, "Link to controller", "Create automation clip"...
+        const int i = m["i"]; std::unique_ptr<juce::HostProvidedContextMenu> menu;
+        if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (i)) menu = c->getContextMenuForParameter (h);
+        if (menu != nullptr) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
+        else web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "nomenu" }, { "i", i } }));
     }
     else if (t == "transport") processor.setLocalPlay (m["play"], juce::jlimit (20.0, 400.0, (double) m["bpm"]));
     else if (t == "store") {
         const auto k = m["k"].toString(); if (k.isEmpty() || ! k.containsOnly ("abcdefghijklmnopqrstuvwxyz")) return;
         const auto folder = dataFolder().getChildFile ("Store"); folder.createDirectory(); folder.getChildFile (k + ".json").replaceWithText (m["v"].toString());
     }
-    else if (t == "export") saveFile (m["name"].toString(), m["text"].toString());
+    else if (t == "export") saveFile (m["name"].toString(), m["text"].toString(), m["binary"]);
     else processor.event (m);
 }
-void SingularEditor::saveFile (const String& name, const String& text) {
+void SingularEditor::sendUpdate() {
+    if (! web || ! ready) return; const auto s = updater->status(); static const char* const names[] { "idle", "available", "downloading", "ready", "failed" };
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "update" }, { "state", names[(int) s.state] }, { "version", s.version }, { "progress", s.progress }, { "message", s.message } }));
+}
+void SingularEditor::saveFile (const String& name, const String& text, bool binary) {
     const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Export", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text] (const juce::FileChooser& c) { if (const auto f = c.getResult(); f != juce::File()) f.replaceWithText (text); });
+    chooser = std::make_unique<juce::FileChooser> ("Export", folder.getChildFile (juce::File::createLegalFileName (name)), "*" + juce::File (folder.getChildFile (juce::File::createLegalFileName (name))).getFileExtension());
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [text, binary] (const juce::FileChooser& c) {
+        const auto f = c.getResult(); if (f == juce::File()) return;
+        if (! binary) { f.replaceWithText (text); return; }
+        juce::MemoryOutputStream data; if (juce::Base64::convertFromBase64 (data, text)) f.replaceWithData (data.getData(), data.getDataSize());
+    });
 }
 
 void SingularEditor::timerCallback() {
@@ -96,10 +113,10 @@ void SingularEditor::timerCallback() {
     if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
 
-    // display data, packed: modulated values, sources, meters, then the recent output for the scopes
-    const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + Engine::kMeters;
+    // display data, packed: modulated values, sources, meters, the light of each key, then the recent output for the scopes
+    const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + Engine::kMeters + 128;
     std::array<float, head> f {}; std::copy_n (e.liveNorms(), P_COUNT, f.begin()); std::copy_n (e.liveSources(), (int) SrcCount, f.begin() + P_COUNT);
-    e.meters (f.data() + P_COUNT + SrcCount);
+    e.meters (f.data() + P_COUNT + SrcCount); std::copy_n (e.noteLights(), 128, f.end() - 128);
     std::array<juce::int16, Engine::kScopeSize> s; const int start = e.scopePos(); for (int i = 0; i < Engine::kScopeSize; ++i) s[(size_t) i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.f, 1.f, e.scope()[(start + i) % Engine::kScopeSize]) * 32767.f);
     web->emitEventIfBrowserIsVisible ("snap", object ({ { "f", juce::Base64::toBase64 (f.data(), sizeof f) }, { "s", juce::Base64::toBase64 (s.data(), sizeof s) }, { "sr", processor.getSampleRate() }, { "bpm", processor.hostBpm.load() }, { "play", processor.hostPlaying.load() }, { "local", processor.localPlay.load() } }));
 }

@@ -72,7 +72,10 @@ void Voice::process (const TickContext& c, float* outL, float* outR, int n) {
     if (glide > .0008f) curPitch += ((float) noteNum - curPitch) * (1 - std::exp (-4.f * c.dt / glide)); else curPitch = (float) noteNum;
     const float pitch = curPitch + real[P_VOICE + vce::Pitch] + real[P_VOICE + vce::PitchEnv] * src[SrcEnv3] + c.bend + c.tune;
     const float hz = 440.f * std::exp2 ((pitch - 69.f) * (1.f / 12.f)), drift = real[P_VOICE + vce::Drift];
-    for (int i = 0; i < kNumOsc; ++i) oscs[i].prepare (real + oscp (i, 0), c.tables, hz, c.fsOs, n, drift, rng);
+    for (int i = 0; i < kNumOsc; ++i) {
+        const int from = (int) real[oscp (i, osc::Source)];
+        oscs[i].prepare (real + oscp (i, 0), c.tables, hz, c.fsOs, n, drift, rng, from < kNumOsc ? oscs[from].increment() : from == 3 ? hz * std::exp2 (real[P_SUB + sub::Octave]) / c.fsOs : 0.f);
+    }
     noiseGen.prepare (real + P_NOISE, c.fsOs, n);
     const float* sp = real + P_SUB;
     const float subInc = std::min (.4f, hz * std::exp2 (sp[sub::Octave]) / c.fsOs);

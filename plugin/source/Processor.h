@@ -42,6 +42,7 @@ public:
     void setLocalPlay (bool p, double bpm) { localPlay = p; localBpm = bpm; }
     float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
     std::vector<int> takeChangesForUi();
+    const juce::AudioProcessorParameter* hostParameter (int index) const;     // null when the host does not see it
     bool takeFullRefresh() { return fullRefresh.exchange (false); }
     void collectTables();
 
@@ -50,6 +51,9 @@ public:
     int editorWidth = 0, editorHeight = 0;               // 0: never opened
 
 private:
+    /** Automating a table number can ask for a wavetable that was never built: this thread builds it, so that the audio thread never waits. */
+    struct Loader final : juce::Thread { explicit Loader (SingularProcessor& o) : Thread ("SINGULAR tables"), owner (o) {} void run() override; SingularProcessor& owner; } loader { *this };
+    void buildTables(); std::atomic<bool> tableWanted { false };
     friend class HostParam;
     void hostSetParam (int index, float real);                 // any thread
     void queueTable (int slot, const UserTableData&);
@@ -70,7 +74,7 @@ private:
     struct UiEvent { char type; int note; float value; bool flag; };
     juce::AbstractFifo eventFifo { 256 }; std::array<UiEvent, 256> events {};
 
-    juce::CriticalSection infoLock; PresetInfo info; std::array<UserTableData, 2> tables;
+    juce::CriticalSection infoLock; PresetInfo info; std::array<UserTableData, kUserTables> tables;
     std::atomic<bool> fullRefresh { false };
     std::atomic<double> localBpm { 148 }; double localBeats = 0, sampleRate = 44100;
 

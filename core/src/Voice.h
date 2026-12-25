@@ -36,6 +36,8 @@ public:
     float loudness() const { return env[0].value(); }
     float pitch() const { return curPitch; }
     int note() const { return noteNum; }
+    /** how strongly the key of this voice shines: the velocity, following the amplitude envelope; a key still held never goes dark */
+    float light() const { return (.25f + .75f * vel) * std::max (env[0].value(), gateOn && ! killing ? .35f : 0.f); }
     void process (const TickContext& c, float* L, float* R, int n);   // n = kTick * os, adds to L / R
     const float* sources() const { return src; }
     const float* values() const { return real; }

@@ -1,23 +1,60 @@
 // Brand elements: monoline wordmark, the biomechanical skull (eyes and third eye react to the sound), 3D wave ridges, meters.
 import { useEffect, useRef } from "react";
 import banner from "../art/banner.webp";
+import glowBanner from "../art/glow-banner.webp";
+import glowPhone from "../art/glow-phone.webp";
+import jawBanner from "../art/jaw-banner.webp";
+import jawPhone from "../art/jaw-phone.webp";
 import phone from "../art/skull-phone.webp";
 import { audio } from "../engine/audio";
-import { COLORS, onFrame, reducedMotion, useCanvas } from "./frame";
+import { alive, onAlive } from "./alive";
+import { COLORS, onFrame, reducedMotion, stage, useCanvas } from "./frame";
 
 const LETTERS = ["M34 4H9a5 5 0 00-5 5v4a5 5 0 005 5h20a5 5 0 015 5v4a5 5 0 01-5 5H4", "M46 4v28", "M58 32V8l26 20V4", "M126 4H101a5 5 0 00-5 5v18a5 5 0 005 5h20a5 5 0 005-5v-8h-13", "M138 4v23a5 5 0 005 5h20a5 5 0 005-5V4", "M180 4v23a5 5 0 005 5h22", "M214 32L229 5l15 27M237 32h-12", "M256 32V4h24a5 5 0 015 5v5a5 5 0 01-5 5h-24M271 19l14 13"];
 export const Wordmark = () => <svg className="wordmark" viewBox="0 0 290 36" role="img" aria-label="SINGULAR">{LETTERS.map((d) => <path key={d} d={d} />)}</svg>;
 
-/** Eyes and third eye follow the output level. */
+// Where the moving jaw sits in each picture, in percent, and how it moves, in its own pixels: still at the hinge, whole from `rigid` down (from art-src/jaw.py)
+const JAWS = {
+  banner: { src: jawBanner, x: 41.379, y: 59.583, w: 17.118, h: 40.417, px: [139, 97], hinge: 3.3, rigid: 40.3, max: 15.4 },
+  phone: { src: jawPhone, x: 40.363, y: 68.391, w: 19.37, h: 31.609, px: [203, 110], hinge: 3.7, rigid: 55.3, max: 24.7 },
+};
+const ROOM = 1.24; // the canvas goes on below the chin
+const ease = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+/** The original picture stays as it is; while the mouth is open its own jaw is drawn again a little lower, over the dark of the mouth. Closed: nothing is drawn. */
+function Jaw({ kind }: { kind: keyof typeof JAWS }) {
+  const ref = useRef<HTMLCanvasElement>(null), j = JAWS[kind], [w, h] = j.px;
+  useEffect(() => {
+    const el = ref.current!, c = el.getContext("2d")!, img = new Image(); img.src = j.src; let shown = -1, k = 0;
+    const fit = () => { k = Math.max(0.5, Math.min(3, (el.clientWidth * (devicePixelRatio || 1) * stage.scale) / w)); el.width = Math.round(w * k); el.height = Math.round(h * ROOM * k); shown = -1; };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); addEventListener("stage", fit);
+    const stop = onAlive(() => {
+      const s = alive.set, open = Math.round(alive.jaw * j.max * (0.25 + 1.25 * s.jaw) * k * 4) / (4 * k); // quarter pixels are the finest visible step
+      if (open === shown || !img.complete || !img.naturalWidth || !k) return;
+      shown = open; el.dataset.open = open.toFixed(2); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, el.width, el.height); if (open <= 0) return;
+      c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = Math.min(1, open / 1.2); c.drawImage(img, w, 0, w, h, 0, 0, w, h); c.globalAlpha = 1;
+      const down = (y: number) => y + open * ease((y - j.hinge) / (j.rigid - j.hinge)); let y = 0; // the branches of the bone turn around the hinge: from the front they only seem longer
+      const end = Math.round(down(j.rigid) * k);
+      for (let row = 0; row < end; row++) { const target = (row + 1) / k; let a = y, b = j.rigid; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (down(m) < target) a = m; else b = m; } c.drawImage(img, 0, y, w, Math.max(0.01, b - y), 0, row / k, w, 1 / k); y = b; }
+      c.drawImage(img, 0, y, w, h - y, 0, end / k, w, h - y);
+    });
+    return () => { stop(); ro.disconnect(); removeEventListener("stage", fit); };
+  }, []);
+  return <canvas ref={ref} className="jaw" style={{ left: j.x + "%", top: j.y + "%", width: j.w + "%", height: j.h * ROOM + "%" }} />;
+}
+/** Eyes, forehead and fibres: the light already in the picture, stronger or softer with the sound. */
 function useGlow() {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { let v = 0; const still = reducedMotion(); return onFrame((t) => { const l = Math.min(1, Math.max(audio.meta(0), audio.meta(1)) * 1.3); v += (l - v) * (l > v ? 0.5 : 0.12); ref.current?.style.setProperty("--glow", (0.16 + v * 0.84 + (still ? 0 : 0.07 * Math.sin(t / 900))).toFixed(3)); }); }, []);
+  useEffect(() => { const still = reducedMotion(), seen: Record<string, string> = {}, put = (n: string, v: string) => { if (seen[n] !== v) ref.current?.style.setProperty(n, (seen[n] = v)); };
+    return onAlive((t) => { const s = alive.set, on = s.on && s.skull, e = s.eyes * 1.4, breath = still || !on ? 0 : 0.5 + 0.5 * Math.sin(t / 900);
+      put("--glow", Math.min(1, 0.16 + (on ? alive.light * e + alive.high * 0.25 * e + 0.07 * breath : 0)).toFixed(2));
+      put("--deco", (on ? Math.min(0.85, (alive.low * 0.55 + alive.high * 0.35 + alive.light * 0.15) * e) : 0).toFixed(2));
+      put("--hue", (on ? Math.round(s.colour * (alive.low * 46 - alive.high * 30 + 10 * Math.sin(t / 2300) * alive.light)) : 0) + "deg"); }); }, []);
   return ref;
 }
 const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
-export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><Eyes /></div></div>;
+export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Jaw kind="phone" /><Eyes /></div></div>;
 /** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
-export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><div><Eyes /></div></div>;
+export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {

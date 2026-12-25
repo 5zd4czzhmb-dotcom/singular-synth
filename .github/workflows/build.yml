@@ -16,7 +16,8 @@ jobs:
       - name: Engine tests
         run: |
           cmake -B build-core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build build-core -j4
-          for t in table notes tuning aliasing filters sweep clicks sequencer blocks macros fuzz; do ./build-core/singular_tests $t; done
+          for t in table notes tuning aliasing filters sweep clicks sequencer blocks macros atmosphere fuzz; do ./build-core/singular_tests $t; done
+          ./build-core/singular_quality && ./build-core/singular_library
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci && npm run build && npm run build:single
@@ -29,6 +30,7 @@ jobs:
           CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ desk
           CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ phone
           CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ desk
+          CHROME=$(which google-chrome) node tests/alive.mjs
           CHROME=$(which google-chrome) node tests/layout.mjs
           CHROME=$(which google-chrome) node tests/phones.mjs
           CHROME=$(which google-chrome) node tests/plugin-ui.mjs
@@ -41,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.only == 'Windows' && '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"}]' || inputs.only == 'macOS' && '[{"os":"macos-latest","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]' || '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"},{"os":"macos-latest","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]') }}
+        include: ${{ fromJSON(inputs.only == 'Windows' && '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"}]' || inputs.only == 'macOS' && '[{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]' || '[{"os":"windows-latest","name":"Windows","args":"-G Ninja -DJUCE_WEBVIEW2_PACKAGE_LOCATION=packages"},{"os":"macos-15-intel","name":"macOS","args":"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -64,13 +66,22 @@ jobs:
           args='${{ matrix.args }}'; args="${args/=packages/=$PWD/packages}"
           cmake -B build -S plugin -DCMAKE_BUILD_TYPE=Release $args
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test
+        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test singular_update_test singular_upgrade_test
       - name: Host test
         shell: bash
         run: |
           V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
           if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
           "$T" "$V" || { [ "$RUNNER_OS" = macOS ] && lldb -b -o run -k "bt all" -k quit -- "$T" "$V"; exit 1; }
+      - name: Update notice test
+        shell: bash
+        run: $(find build -name "singular_update_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
+      - name: Projects saved with version 2.1.0
+        shell: bash
+        run: |
+          V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_upgrade_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
+          if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
+          "$T" "$V" check plugin/tests/projects-2.1.0
       - name: Picture of the plugin window
         shell: bash
         continue-on-error: true

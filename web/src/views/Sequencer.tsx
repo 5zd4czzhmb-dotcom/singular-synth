@@ -3,6 +3,7 @@ import { audio } from "../engine/audio";
 import { idx } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
+import { menuAt } from "../ui/menu";
 import { Choice, Icon, Pod, Row, Segments, Toggle } from "../ui/controls";
 import { COLORS, useCanvas, useWide } from "../ui/frame";
 
@@ -48,13 +49,14 @@ function LaneView({ lane }: { lane: Lane }) {
     let v = bi ? (0.5 - y) * 2 * range[1] * 1.12 : (1 - y) * 1.04; if (lane === "time" && Math.abs(v) < 0.03) v = 0;
     store.set(s(k, lane), Math.max(range[0], Math.min(range[1], v)));
   };
-  return <canvas ref={ref} className="lane" role="img" aria-label={`${lane} lane, draw to edit`} onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
+  return <canvas ref={ref} className="lane" role="img" aria-label={`${lane} lane, draw to edit`} {...menuAt((x) => s(Math.min(15, Math.floor(x * 16)), lane))} onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
 }
 function Cells({ f, label }: { f: "on" | "accent" | "slide"; label: string }) {
   for (let k = 0; k < 16; k++) useTopic("p" + s(k, f));
-  return <div className="cells" role="group" aria-label={label}><span>{label}</span><div>{Array.from({ length: 16 }, (_, k) => <button key={k} className={k % 4 === 0 ? "beat" : ""} aria-pressed={store.get(s(k, f)) > 0.5} aria-label={`${label}, step ${k + 1}`} onClick={() => store.edit(() => store.set(s(k, f), store.get(s(k, f)) > 0.5 ? 0 : 1))} />)}</div></div>;
+  return <div className="cells" role="group" aria-label={label}><span>{label}</span><div>{Array.from({ length: 16 }, (_, k) => <button key={k} data-p={s(k, f)} className={k % 4 === 0 ? "beat" : ""} aria-pressed={store.get(s(k, f)) > 0.5} aria-label={`${label}, step ${k + 1}`} onClick={() => store.edit(() => store.set(s(k, f), store.get(s(k, f)) > 0.5 ? 0 : 1))} />)}</div></div>;
 }
-export function BassView() {
+/** The step sequencer, with the controls a bassline needs at hand. */
+export function SequencerPage() {
   const [lane, setLane] = useState<Lane>("pitch"), wide = useWide(); useTopic("transport");
   const start = () => store.setPlaying(!store.playing);
   const lanes = <div className="segments sub">{LANES.map(([k, n]) => <button key={k} role="radio" aria-checked={lane === k} onClick={() => setLane(k)}>{n}</button>)}</div>;
@@ -62,7 +64,7 @@ export function BassView() {
   const cells = <><Cells f="on" label="Step" /><Cells f="accent" label="Accent" /><Cells f="slide" label="Slide" /></>;
   const tools = <><label className="choice"><span>Pattern</span><select value="" onChange={(e) => e.target.value && applyPattern(e.target.value)}><option value="">Choose…</option>{Object.keys(PATTERNS).map((n) => <option key={n}>{n}</option>)}</select></label><button className="soft" onClick={vary}><Icon name="dice" />Vary</button><button className="soft" aria-label="Shift left" onClick={() => shift(-1)}><Icon name="prev" /></button><button className="soft" aria-label="Shift right" onClick={() => shift(1)}><Icon name="next" /></button></>;
   const mode = <Segments id="seq.mode" names={["Transport", "Key held"]} />;
-  if (wide) return <div className="rack bass-rack">
+  if (wide) return <div className="bass-rack">
     <Pod title="Sequencer" className="seq" actions={<>{lanes}{run}</>}>
       <LaneView lane={lane} />{cells}
       <div className="seq-tools">{tools}<Choice id="seq.division" label="Division" /><div className="choice"><span>Trigger</span>{mode}</div></div>

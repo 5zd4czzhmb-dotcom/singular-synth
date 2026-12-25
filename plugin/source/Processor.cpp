@@ -1,6 +1,6 @@
+#include <algorithm>
 #include "Processor.h"
 #include "Editor.h"
-#include "BinaryData.h"
 #include "../../core/src/Wavetable.h"
 using namespace singular;
 
@@ -27,21 +27,26 @@ SingularProcessor::SingularProcessor() : AudioProcessor (BusesProperties().withO
     const auto& t = paramTable();
     for (int i = 0; i < P_COUNT; ++i) real[(size_t) i] = t[(size_t) i].def;
     std::unique_ptr<juce::AudioProcessorParameterGroup> group; juce::String name;
-    for (int i = 0; i < P_COUNT; ++i) {
-        if (! t[(size_t) i].automatable) continue;
+    // hosts may remember a parameter by its place in the list: what version 2 had stays first, in the same order
+    std::vector<int> list; for (bool late : { false, true }) for (int i = 0; i < P_COUNT; ++i) if (t[(size_t) i].automatable && (t[(size_t) i].since3 || i >= P_ATMOS) == late) list.push_back (i);
+    for (int i : list) {
         if (const juce::String g (t[(size_t) i].group); group == nullptr || g != name) { if (group) addParameterGroup (std::move (group)); name = g; group = std::make_unique<juce::AudioProcessorParameterGroup> (g.replaceCharacter (' ', '_') + juce::String (i), g, " "); }
         auto p = std::make_unique<HostParam> (*this, i); hostParams[(size_t) i] = p.get(); group->addChild (std::move (p));
     }
     if (group) addParameterGroup (std::move (group));
-    PresetState first; const auto bank = juce::JSON::parse (juce::String::fromUTF8 (BinaryData::factory_json, BinaryData::factory_jsonSize));
-    if (auto* a = bank.getArray(); a != nullptr && ! a->isEmpty() && PresetFormat::fromVar (a->getReference (0), first)) loadPreset (first, false);
+    engine.buildTablesHere (false);                              // a new instance starts from the neutral Init patch: the defaults
 }
+void SingularProcessor::buildTables() { std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i); needTables (v.data()); }
+void SingularProcessor::Loader::run() { while (! threadShouldExit()) { if (owner.tableWanted.exchange (false)) owner.buildTables(); wait (15); } }
+static bool choosesTable (int i) { if (i >= P_SUB) return false; const int f = i % osc::Count; return f == osc::TableA || f == osc::TableB || f == osc::Wave || f == osc::On; }
 SingularProcessor::~SingularProcessor() {
-    for (int s = 0; s < 2; ++s) delete engine.swapUserTable (s, nullptr);
+    loader.stopThread (4000);
+    for (int s = 0; s < ::kUserTables; ++s) delete engine.swapUserTable (s, nullptr);
     for (auto* f : { &inFifo, &outFifo }) { auto& m = f == &inFifo ? inMoves : outMoves; f->read (f->getNumReady()).forEach ([&] (int i) { delete m[(size_t) i].table; }); }
 }
 
 void SingularProcessor::prepareToPlay (double sr, int) {
+    buildTables(); if (! loader.isThreadRunning()) loader.startThread (juce::Thread::Priority::normal);
     sampleRate = sr; engine.prepare (sr); setLatencySamples (engine.latencySamples());
     std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i);
     engine.loadState (v.data());
@@ -55,6 +60,7 @@ void SingularProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         const auto* old = engine.swapUserTable (inMoves[(size_t) i].slot, inMoves[(size_t) i].table);
         if (old != nullptr) outFifo.write (1).forEach ([&] (int k) { outMoves[(size_t) k] = { 0, old }; });
     });
+    if (isNonRealtime() && tableWanted.exchange (false)) buildTables();              // rendering to a file: waiting is fine, a missing wave is not
     if (const juce::SpinLock::ScopedTryLockType l (stagingLock); l.isLocked() && stagingReady) { engine.loadState (staging.data()); stagingReady = false; }
     for (int w = 0; w < kWords; ++w) if (auto bits = audioDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits & (1u << b)) engine.setParam (w * 32 + b, value (w * 32 + b));
     eventFifo.read (eventFifo.getNumReady()).forEach ([&] (int i) {
@@ -89,13 +95,17 @@ void SingularProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 }
 
 // ---------------------------------------------------------------- parameters
-void SingularProcessor::hostSetParam (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); mark (audioDirty, i); mark (uiDirty, i); }
+void SingularProcessor::hostSetParam (int i, float v) {
+    if (! paramTable()[(size_t) i].smoothed()) v = std::round (v);        // lists, switches and steps: a clip passing between two choices picks the nearest
+    real[(size_t) i].store (v, std::memory_order_relaxed); if (choosesTable (i)) tableWanted = true; mark (audioDirty, i); mark (uiDirty, i);
+}
 void SingularProcessor::editParam (int i, float v) {
     if (i < 0 || i >= P_COUNT || ! std::isfinite (v)) return;
     const auto& p = paramTable()[(size_t) i]; v = juce::jlimit (p.min, p.max, v);
-    real[(size_t) i].store (v, std::memory_order_relaxed); mark (audioDirty, i);
+    real[(size_t) i].store (v, std::memory_order_relaxed); if (choosesTable (i)) buildTables(); mark (audioDirty, i);
     if (auto* h = hostParams[(size_t) i]) { if (! inGesture[(size_t) i]) { inGesture.set ((size_t) i); h->beginChangeGesture(); } h->sendValueChangedMessageToListeners (toNorm (i, v)); }
 }
+const juce::AudioProcessorParameter* SingularProcessor::hostParameter (int i) const { return i >= 0 && i < P_COUNT ? hostParams[(size_t) i] : nullptr; }
 void SingularProcessor::endGestures() { for (int i = 0; i < P_COUNT; ++i) if (inGesture[(size_t) i]) hostParams[(size_t) i]->endChangeGesture(); inGesture.reset(); }
 std::vector<int> SingularProcessor::takeChangesForUi() {
     std::vector<int> out; for (int w = 0; w < kWords; ++w) if (auto bits = uiDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits & (1u << b)) out.push_back (w * 32 + b);
@@ -105,11 +115,12 @@ std::vector<int> SingularProcessor::takeChangesForUi() {
 // ---------------------------------------------------------------- presets
 void SingularProcessor::loadPreset (const PresetState& s, bool tellHost) {
     { const juce::ScopedLock l (infoLock); info = s.info; tables = s.tables; }
-    for (int k = 0; k < 2; ++k) queueTable (k, s.tables[(size_t) k]);
+    for (int k = 0; k < ::kUserTables; ++k) queueTable (k, s.tables[(size_t) k]);
+    needTables (s.values.data()); std::bitset<P_COUNT> changed; for (int i = 0; i < P_COUNT; ++i) changed[(size_t) i] = value (i) != s.values[(size_t) i];
     for (int i = 0; i < P_COUNT; ++i) real[(size_t) i].store (s.values[(size_t) i], std::memory_order_relaxed);
     for (auto& w : audioDirty) w = 0;
     { const juce::SpinLock::ScopedLockType l (stagingLock); staging = s.values; stagingReady = true; }
-    if (tellHost) { for (int i = 0; i < P_COUNT; ++i) if (auto* h = hostParams[(size_t) i]) h->sendValueChangedMessageToListeners (toNorm (i, s.values[(size_t) i])); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
+    if (tellHost) { for (int i = 0; i < P_COUNT; ++i) if (auto* h = hostParams[(size_t) i]; h != nullptr && changed[(size_t) i]) h->sendValueChangedMessageToListeners (toNorm (i, s.values[(size_t) i])); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
     else fullRefresh = true;
 }
 void SingularProcessor::queueTable (int slot, const UserTableData& t) {

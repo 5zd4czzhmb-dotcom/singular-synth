@@ -1,3 +1,4 @@
+#include "Recipes.h"
 #include "Wavetable.h"
 #include <mutex>
 #include <functional>
@@ -50,8 +51,10 @@ void Wavetable::setFrame (int frame, const float* cycle, float fixedGain) {
 }
 
 const std::vector<std::string>& tableNames() {
-    static const std::vector<std::string> n { "Primal", "Mycelium", "Spore", "Black Bark", "Root Throat", "Glass Moth", "Swamp Reed", "Cicada",
-                                              "Black Sap", "Fracture", "Hollow Trunk", "Lichen", "Wormhole", "Rusted Thorn", "Pulse Colony", "Moon Bloom", "User A", "User B" };
+    static std::vector<std::string> n { "Primal", "Mycelium", "Spore", "Black Bark", "Root Throat", "Glass Moth", "Swamp Reed", "Cicada",
+                                              "Black Sap", "Fracture", "Hollow Trunk", "Lichen", "Wormhole", "Rusted Thorn", "Pulse Colony", "Moon Bloom",
+                                              "User A", "User B", "User C", "User D", "User E", "User F" };
+    static const bool done = [] { for (auto& r : factoryRecipes()) n.push_back (r.name); return true; }(); (void) done;
     return n;
 }
 
@@ -70,7 +73,7 @@ float formants (float h, float f0, std::initializer_list<std::pair<float, float>
     float s = 0; for (auto& k : peaks) { const float d = (h * f0 - k.first) / (bw * k.first + 40.f); s += k.second * std::exp (-d * d); } return s;
 }
 
-const Gen kGens[kFactoryTables] = {
+const Gen kGens[kOriginalTables] = {
     // Primal: sine -> triangle -> saw -> narrow pulse
     [] (float t, float p) { const float s = 2 * p - 1, sq = p < .5f - .4f * std::max (0.f, t - .66f) * 3 ? 1.f : -1.f, tri = 1 - 4 * std::fabs (p - .5f), x = t * 3;
         return x < 1 ? lerp (-std::cos (kTwoPi * p), tri, x) : x < 2 ? lerp (tri, s, x - 1) : lerp (s, sq, x - 2); },
@@ -107,22 +110,43 @@ const Gen kGens[kFactoryTables] = {
 };
 } // namespace
 
-TableBank::TableBank() {
-    std::vector<float> c ((size_t) kFrameSize);
-    auto fill = [&] (Wavetable& w, int frames, const Gen& g) {
-        w.allocate (frames);
-        for (int f = 0; f < frames; ++f) {
-            const float t = frames > 1 ? (float) f / (float) (frames - 1) : 0.f;
-            for (int i = 0; i < kFrameSize; ++i) c[(size_t) i] = g (t, ((float) i + .5f) / kFrameSize);
-            w.setFrame (f, c.data());
-        }
-    };
-    fill (saw, 1, [] (float, float p) { return 1 - 2 * p; });
-    fill (square, 1, [] (float, float p) { return p < .5f ? 1.f : -1.f; });
-    fill (triangle, 1, [] (float, float p) { return 1 - 4 * std::fabs (wrap01 (p + .25f) - .5f); });
-    for (int i = 0; i < kFactoryTables; ++i) fill (factory[i], 16, kGens[i]);
-    fill (silentUser, 1, [] (float, float p) { return sn (p); });
+const std::string& tableCategory (int i) {
+    static const std::string original[kOriginalTables] { "Harmonic", "Organic", "Forest", "Forest", "Organic", "Metallic", "Organic", "Insects", "Dark", "Experimental", "Forest", "Textural", "Alien", "Distorted", "Psychedelic", "Atmospheric" }, none;
+    static const std::vector<std::string> rest = [] { std::vector<std::string> v; for (auto& r : factoryRecipes()) v.push_back (r.category); return v; }();
+    return i >= 0 && i < kOriginalTables ? original[i] : i >= kFirstLibrary && i - kFirstLibrary < (int) rest.size() ? rest[(size_t) (i - kFirstLibrary)] : none;
 }
+bool tableCycle (int table, float t, float* out, int n) {
+    if (table >= 0 && table < kOriginalTables) { for (int i = 0; i < n; ++i) out[i] = kGens[table] (t, ((float) i + .5f) / (float) n); return true; }
+    const auto& r = factoryRecipes(); table -= kFirstLibrary; return table >= 0 && table < (int) r.size() && cook (r[(size_t) table].recipe, t, out, n);
+}
+/** Written on eight times as many points and cut in the spectrum, so that sharp edges leave no false partials in the table itself. */
+static void build (Wavetable& w, int frames, const std::function<void (float, float*, int)>& cycle) {
+    constexpr int over = 4, N = kFrameSize * over; std::vector<float> re ((size_t) N), im ((size_t) N), a ((size_t) kFrameSize), b ((size_t) kFrameSize);
+    w.allocate (frames);
+    for (int f = 0; f < frames; ++f) {
+        cycle (frames > 1 ? (float) f / (float) (frames - 1) : 0.f, re.data(), N); std::fill (im.begin(), im.end(), 0.f); fft (re.data(), im.data(), N, false);
+        std::fill (a.begin(), a.end(), 0.f); std::fill (b.begin(), b.end(), 0.f);
+        for (int h = 1; h < kFrameSize / 2; ++h) { a[(size_t) h] = a[(size_t) (kFrameSize - h)] = re[(size_t) h] / over; b[(size_t) h] = im[(size_t) h] / over; b[(size_t) (kFrameSize - h)] = -b[(size_t) h]; }
+        fft (a.data(), b.data(), kFrameSize, true); w.setFrame (f, a.data());
+    }
+}
+TableBank::TableBank() {
+    auto basic = [] (Wavetable& w, float (*g) (float)) { build (w, 1, [g] (float, float* o, int n) { for (int i = 0; i < n; ++i) o[i] = g (((float) i + .5f) / (float) n); }); };
+    basic (saw, [] (float p) { return 1 - 2 * p; }); basic (square, [] (float p) { return p < .5f ? 1.f : -1.f; });
+    basic (triangle, [] (float p) { return 1 - 4 * std::fabs (wrap01 (p + .25f) - .5f); }); basic (silentUser, [] (float p) { return sn (p); });
+}
+TableBank::~TableBank() { for (auto& s : slots) delete s.load(); }
+void TableBank::put (int i, std::unique_ptr<Wavetable> w) const {
+    if (i < 0 || i >= kTableSlots) return;
+    const Wavetable* none = nullptr;
+    if (slots[i].compare_exchange_strong (none, w.get(), std::memory_order_acq_rel)) w.release();      // two threads may build the same one: the first wins
+}
+void TableBank::need (int i) const {
+    if (get (i) || tableCategory (i).empty()) return;
+    auto w = std::make_unique<Wavetable>(); build (*w, i < kOriginalTables ? 16 : factoryRecipes()[(size_t) (i - kFirstLibrary)].frames, [i] (float t, float* o, int n) { if (! tableCycle (i, t, o, n)) std::fill (o, o + n, 0.f); });
+    put (i, std::move (w));
+}
+void TableBank::drop (int i) const { if (i >= 0 && i < kTableSlots) delete slots[i].exchange (nullptr); }
 
 std::shared_ptr<const TableBank> TableBank::shared() {
     static std::mutex m; const std::lock_guard<std::mutex> lock (m);   // plugin instances may be prepared from different threads

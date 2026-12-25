@@ -19,6 +19,7 @@ struct ParamInfo {
     float power = 1;      // exponent for Curve::Power
     std::vector<std::string> choices;
     bool automatable = true;  // exposed to the host
+    bool since3 = false;      // not exposed before version 3: listed after the others, whose place in the host never changes
     bool modulatable = true;  // valid modulation destination
     bool smoothed() const { return curve == Curve::Linear || curve == Curve::Log || curve == Curve::Power; }
 };
@@ -95,7 +96,9 @@ namespace trig { enum { On, Effect, Every, Custom, Probability, Intensity, Durat
 constexpr int P_PSY = P_SEQ + kNumSteps * seq::Count;
 constexpr int P_WARP = P_PSY + psy::Count;
 constexpr int P_TRIG = P_WARP + warp::Count;
-constexpr int P_COUNT = P_TRIG + trig::Slots + kNumTriggers * trig::Count;
+namespace atmos { enum { On, Character, Intensity, Mix, Movement, Density, Texture, Space, Darkness, Organic, Width, Speed, Harmonic, Granular, Reverb, Depth, Keep, Count }; }   // Atmosphere.h
+constexpr int P_ATMOS = P_TRIG + trig::Slots + kNumTriggers * trig::Count;
+constexpr int P_COUNT = P_ATMOS + atmos::Count;
 
 constexpr int oscp (int i, int f) { return P_OSC + i * osc::Count + f; }
 constexpr int filtp (int i, int f) { return P_FILTER + i * filt::Count + f; }

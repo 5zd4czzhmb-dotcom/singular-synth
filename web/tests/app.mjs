@@ -9,7 +9,7 @@ const p = await c.newPage(); let bad = 0; const errors = [];
 p.on("crash", () => { console.log("FAIL la page a planté"); process.exit(1); }); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 const ok = (n, v, x = "") => { if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + n, x); };
 const peak = (ms = 400) => p.evaluate(async (ms) => { const d = new Float32Array(4096); let m = 0, t = performance.now(); while (performance.now() - t < ms) { await new Promise((r) => setTimeout(r, 30)); window.__an?.getFloatTimeDomainData(d); for (const v of d) m = Math.max(m, Math.abs(v)); } return m; }, ms);
-const tab = (n) => p.locator(".tabs button").nth(["osc", "filter", "mod", "fx", "psy", "bass", "preset", "master"].indexOf(n)).click();
+const tab = (n) => p.locator(".tabs button").nth(["osc", "filter", "mod", "fx", "psy", "atmos", "preset", "master"].indexOf(n)).click();
 const val = (name, root = "main") => p.locator(`${root} .knob`, { has: p.locator(".knob-name", { hasText: new RegExp(`^${name}$`) }) }).first();
 await p.goto(url); await p.waitForSelector(".tabs");
 
@@ -29,10 +29,10 @@ await out.click(); await p.keyboard.type("37"); await p.keyboard.press("Enter");
 await p.getByLabel("Undo", { exact: true }).click(); ok("annuler", (await out.textContent()) === dragged); await p.getByLabel("Redo").click(); ok("rétablir", (await out.textContent()).startsWith("37"));
 
 // wavetable: draw, then hear it
-await p.locator('.wave-pick [aria-label="Wavetable"]').first().click(); await p.locator("button", { hasText: "Sample to wavetable" }).or(p.getByLabel("Wavetable editor", { exact: true })).first().click();
+await p.locator('.wave-pick [aria-label="Wavetable"]').first().click(); await p.locator("button", { hasText: "Studio & samples" }).or(p.getByLabel("Wavetable studio", { exact: true })).first().click();
 const w = await p.locator("canvas.draw").boundingBox(); await p.mouse.move(w.x + 10, w.y + w.height * 0.8); await p.mouse.down(); await p.mouse.move(w.x + w.width * 0.5, w.y + 20, { steps: 8 }); await p.mouse.move(w.x + w.width - 10, w.y + w.height * 0.7, { steps: 8 }); await p.mouse.up();
-await p.locator(".sheet input[type=file]").first().setInputFiles({ name: "drone.wav", mimeType: "audio/wav", buffer: wav() }); await p.waitForFunction(() => document.querySelector(".sample"), null, { timeout: 8000 }).then(() => ok("importer un son en wavetable", true), () => ok("importer un son en wavetable", false));
-await p.getByLabel("Close").click(); ok("table personnelle choisie", (await p.locator(".table-box select, .osc .pair select").first().evaluate((e) => +e.value)) >= 16);
+await p.locator(".tool-tabs button", { hasText: "Sample" }).click(); await p.locator(".sheet input[type=file]").first().setInputFiles({ name: "drone.wav", mimeType: "audio/wav", buffer: wav() }); await p.waitForFunction(() => document.querySelector(".sample"), null, { timeout: 8000 }).then(() => ok("importer un son en wavetable", true), () => ok("importer un son en wavetable", false));
+await p.getByLabel("Close").click(); ok("table personnelle choisie", (await p.locator(".table-pick").first().textContent()).includes("drone"));
 
 // modulation: arm a source and turn a knob
 if (phone) await p.locator(".dock-tabs button").nth(2).click(); const n0 = await p.evaluate(() => 0);
@@ -46,18 +46,18 @@ await p.mouse.move(a.x + 40, a.y + 20); await p.mouse.down(); await p.mouse.move
 ok("réordonner les effets", moved.slice(1) === first.slice(1), `${first} -> ${moved}`);
 
 // sequencer
-await tab("bass"); await p.locator(".play").click(); const seq = await peak(1500); ok("le séquenceur joue", seq > 0.03, seq.toFixed(3)); await p.locator(".play").click(); await p.waitForTimeout(3000); ok("le séquenceur s'arrête", (await peak()) < 0.004);
+await tab("mod"); await p.locator("main .segments.page button, main [role=tablist] button", { hasText: /^Seq/ }).first().click(); await p.locator(".play").click(); const seq = await peak(1500); ok("le séquenceur joue", seq > 0.03, seq.toFixed(3)); await p.locator(".play").click(); await p.waitForTimeout(3000); ok("le séquenceur s'arrête", (await peak()) < 0.004);
 await p.locator(".tools select, .seq-tools select").first().selectOption({ label: "Acid slide" }); ok("motif appliqué", (await p.locator(".cells").nth(1).locator('[aria-pressed="true"]').count()) === 5);
 
 // presets: count, search, favourite, save, reload, export, import
-await tab("preset"); const total = await p.locator(".list li").count(); ok("111 presets listés", total === 111, total);
-await p.fill(".search", "acid"); const found = await p.locator(".list li").count(); ok("recherche", found > 3 && found < 60, found); await p.locator(".star").first().click();
+await tab("preset"); const total = await p.locator(".list li").count(); ok("518 presets listés", total === 518, total);
+await p.fill(".search", "acid"); const found = await p.locator(".list li").count(); ok("recherche", found > 10 && found < 120, found); await p.locator(".star").first().click();
 await p.locator(".segments.sub button").nth(1).click(); await p.fill(".search", ""); ok("favoris", (await p.locator(".list li").count()) === 1); await p.locator(".segments.sub button").first().click();
-await p.locator(".quick button", { hasText: /^Bass$/ }).click(); const basses = await p.locator(".list li").count(); await p.locator(".quick button", { hasText: "146–152" }).click(); const slow = await p.locator(".list li").count(); ok("filtres rôle et BPM", basses > 15 && basses < 40 && slow > 0 && slow < basses, `${basses}, ${slow}`); await p.locator(".list .actions button").first().click(); ok("filtres effacés", (await p.locator(".list li").count()) === 111);
-await p.locator(".list .actions button").nth(1).click(); await p.locator(".sheet .field input").first().fill("Essai Forêt"); await p.locator(".sheet .primary").click(); ok("enregistrer", (await p.locator(".list li").count()) === 112);
+await (phone ? p.locator(".quick button", { hasText: /^Bass$/ }) : p.locator(".tree .group").first()).click(); const basses = await p.locator(".list li").count(); await p.locator(".quick button", { hasText: "146–152" }).click(); const slow = await p.locator(".list li").count(); ok("filtres rôle et BPM", basses === 98 && slow > 0 && slow < basses, `${basses}, ${slow}`); await p.locator(".list .actions button").first().click(); ok("filtres effacés", (await p.locator(".list li").count()) === 518);
+await p.locator(".list .actions button").nth(1).click(); await p.locator(".sheet .field input").first().fill("Essai Forêt"); await p.locator(".sheet .primary").click(); ok("enregistrer", (await p.locator(".list li").count()) === 519);
 if (!phone) { const [dl] = await Promise.all([p.waitForEvent("download"), p.getByText("Export", { exact: true }).click()]); const f = await dl.path(), t = fs.readFileSync(f, "utf8"); ok("export", JSON.parse(t).name === "Essai Forêt" && !!JSON.parse(t).userTables, dl.suggestedFilename());
-  await p.locator(".list .actions button").nth(0).click(); await p.locator(".sheet textarea").fill(t.replace("Essai Forêt", "Essai Importé")); await p.getByText("Import text").click(); ok("import", (await p.locator(".list li").count()) === 113); }
-await p.waitForTimeout(900); await p.reload(); await p.waitForSelector(".tabs"); ok("session conservée", /Essai/.test(await p.locator(".preset-name b").textContent()));
+  await p.locator(".list .actions button").nth(0).click(); await p.locator(".sheet textarea").fill(t.replace("Essai Forêt", "Essai Importé")); await p.getByText("Import text").click(); ok("import", (await p.locator(".list li").count()) === 520); }
+await p.waitForTimeout(900); await p.reload(); await p.waitForSelector(".tabs"); ok("démarrage neutre", (await p.locator(".preset-name b").textContent()).startsWith("Init")); await p.getByLabel("Settings").first().click(); await p.getByText("Reopen the last sound").click(); await p.waitForTimeout(300); ok("dernier son retrouvé", /Essai/.test(await p.locator(".preset-name b").textContent()));
 
 // a key plays one note, even while a preset is being auditioned; the pattern only when asked for
 if (!(await p.locator(".key-mode").count())) await p.locator(".dock-tabs button").first().click(); const dip = async () => { const k = await p.locator('[data-note="43"]').boundingBox(); await p.mouse.move(k.x + 5, k.y + k.height * 0.9); await p.mouse.down(); await p.waitForTimeout(500); const v = await p.evaluate(async () => { const d = new Float32Array(1024), l = []; for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 15)); window.__an.getFloatTimeDomainData(d); l.push(Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length)); } l.sort((x, y) => x - y); return l[4] / l[55]; }); await p.mouse.up(); await p.waitForTimeout(300); return v; }; // quiet moments against loud ones: a held note has none, the pattern has rests

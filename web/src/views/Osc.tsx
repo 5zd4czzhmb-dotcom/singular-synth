@@ -4,6 +4,7 @@ import { P, idx, viewOsc, viewTable } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Icon, Pod, Row, Stepper, Toggle } from "../ui/controls";
+import { TableBrowser, TablePick, type Side } from "./Tables";
 import { DropHint, WavetableEditor, slotFor, useDrop } from "./Wavetable";
 import { ridges } from "../ui/art";
 import { useCanvas, useWide } from "../ui/frame";
@@ -47,15 +48,16 @@ const WavePick = ({ o }: { o: number }) => { const [wave, setWave] = useParam(`o
 function OscPod({ o }: { o: number }) {
   const id = (f: string) => `osc${o}.${f}`, wide = useWide();
   const [wave] = useParam(id("wave")), [shape] = useParam(id("shape")), [uni] = useParam(id("unison"));
-  const [draw, setDraw] = useState<{ slot: number; file?: File } | null>(null), open = (file?: File) => setDraw({ slot: slotFor(o), file }), edit = () => open(), drop = useDrop(open), wt = wave === 6;
-  const editor = draw !== null && <WavetableEditor slot={draw.slot} file={draw.file} osc={o} onClose={() => setDraw(null)} />;
+  const [draw, setDraw] = useState<{ slot: number; file?: File } | null>(null), open = (file?: File) => setDraw({ slot: slotFor(o), file }), [browse, setBrowse] = useState<Side | null>(null), edit = () => { setBrowse(null); open(); }, drop = useDrop(open), wt = wave === 6;
+  const editor = draw !== null ? <WavetableEditor slot={draw.slot} file={draw.file} osc={o} onClose={() => setDraw(null)} onBrowse={() => { setDraw(null); setBrowse("tableA"); }} /> : browse && <TableBrowser osc={o} side={browse} onClose={() => setBrowse(null)} onStudio={edit} />;
+  const pick = (side: Side) => <TablePick osc={o} side={side} label={side === "tableA" ? "Table A" : "Table B"} onOpen={() => setBrowse(side)} />;
   if (wide) return (
     <Pod title={`Oscillator ${o}`} on={id("on")} className="osc" drop={drop.props}>
       <DropHint show={drop.over} />
       <div className="osc-top"><WaveView o={o} /><div className="osc-tune"><Stepper id={id("octave")} label="Oct" /><Stepper id={id("coarse")} label="Semi" /><Stepper id={id("unison")} label="Uni" /></div></div>
       <WavePick o={o} />
       <div className="cells7"><Knob id={id("level")} /><Knob id={id("pan")} /><Knob id={id("fine")} /><Knob id={id("detune")} idle={uni < 2} title="Needs two or more unison voices" /><Knob id={id("spread")} idle={uni < 2} title="Needs two or more unison voices" /><Knob id={id("phase")} label="Phase" /><Knob id={id("phaserand")} label="Rnd Phase" title="0%: every note starts at the same phase, for a steady sub and kick" /></div>
-      <div className="lane3"><div className={"pair" + (wt ? "" : " idle")}><Choice id={id("tableA")} label="Table A" /><Choice id={id("tableB")} label="Table B" /></div><Knob id={id("position")} label="WT Pos" idle={!wt} title="Wavetable position" /><Knob id={id("tablemix")} label="A/B Morph" idle={!wt} title="Morph from table A to table B" /><button className="from-sample" title="Turn a sample into a wavetable, or draw one. You can also drop a file anywhere on this oscillator." aria-label="Wavetable editor" onClick={edit}><Icon name="drop" />Sample</button></div>
+      <div className="lane3"><div className={"pair" + (wt ? "" : " idle")}>{pick("tableA")}{pick("tableB")}</div><Knob id={id("position")} label="WT Pos" idle={!wt} title="Wavetable position" /><Knob id={id("tablemix")} label="A/B Morph" idle={!wt} title="Morph from table A to table B" /><button className="from-sample" title="Wavetable studio: draw, compute, layer, or cut a sample into frames. You can also drop a file anywhere on this oscillator." aria-label="Wavetable studio" onClick={edit}><Icon name="draw" />Studio</button></div>
       <div className="lane3"><div className="pair"><Choice id={id("shape")} label="Warp" /></div><Knob id={id("shapeamt")} label="Warp Amt" idle={shape === 0} /><Knob id={id("fold")} label="Fold" /><Knob id={id("pw")} label="Width" idle={wave !== 4 && wave !== 5} title="Pulse width" /></div>
       <div className="lane3 fm"><div className="pair"><Choice id={id("source")} label="FM from" /><Toggle id={id("sync")} label="Sync" /></div><Ratio o={o} /><Knob id={id("fm")} label="FM Depth" /><Knob id={id("pm")} label="PM" /><Knob id={id("am")} label="AM" /><Knob id={id("ring")} label="Ring" /></div>
       {editor}
@@ -67,10 +69,10 @@ function OscPod({ o }: { o: number }) {
       <WaveView o={o} />
       <WavePick o={o} />
       {wt && <div className="table-box">
-        <Row><Choice id={id("tableA")} /><Choice id={id("tableB")} /></Row>
+        {pick("tableA")}{pick("tableB")}
         <Row><Knob id={id("position")} label="WT Position" size="l" /><Knob id={id("tablemix")} label="A/B Morph" /></Row>
       </div>}
-      <button className="soft import" onClick={edit}><Icon name="drop" />Sample to wavetable</button>
+      <div className="two"><button className="soft import" onClick={() => setBrowse("tableA")}><Icon name="open" />Wavetables</button><button className="soft import" onClick={edit}><Icon name="draw" />Studio & samples</button></div>
       {editor}
       <Row className="steppers"><Stepper id={id("octave")} /><Stepper id={id("coarse")} /><Stepper id={id("unison")} /></Row>
       <Row><Knob id={id("level")} size="l" /><Knob id={id("pan")} /><Knob id={id("fine")} /><Knob id={id("pw")} label="Pulse W." /></Row>

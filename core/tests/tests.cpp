@@ -184,9 +184,26 @@ static Audio stage (const std::function<void (Engine&)>& f, double secs = 4, flo
 }
 static double level (const Audio& a, size_t from, size_t to) { double s = 0; for (size_t i = from; i < to; ++i) s += a.l[i] * a.l[i]; return std::sqrt (s / (double) (to - from)); }
 static double apart (const Audio& a, const Audio& b, size_t from, size_t to) { double s = 0, q = 0; for (size_t i = from; i < to; ++i) { s += (a.l[i] - b.l[i]) * (a.l[i] - b.l[i]); q += a.l[i] * a.l[i]; } return std::sqrt (s / std::max (q, 1e-12)); }
+static void testAtmosphere() {
+    const char* names[] { "Forest", "Deep", "Organic", "Alien", "Dark", "Mystical", "Chaotic", "Experimental" }; const auto dry = stage ([] (Engine&) {}, 6); std::vector<Audio> wet; std::vector<std::vector<double>> bands;
+    for (int c = 0; c < 8; ++c) {
+        const auto t0 = std::chrono::steady_clock::now(); wet.push_back (stage ([c] (Engine& e) { set (e, "atmos.on", 1); set (e, "atmos.character", (float) c); set (e, "atmos.mix", 1); }, 6)); const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 6 * 100;
+        auto& a = wet.back(); const size_t A = 96000, B = 280000; double m = 0, s = 0, l = 0, r = 0; for (size_t i = A; i < B; ++i) { m += std::pow (a.l[i] + a.r[i], 2); s += std::pow (a.l[i] - a.r[i], 2); l += a.l[i] * a.l[i]; r += a.r[i] * a.r[i]; }
+        std::vector<double> b (10, 0.0); for (size_t at = A; at + 16384 < B; at += 16384) { const auto sp = spectrum (a, at, 16384); for (int k = 4; k < 8192; ++k) b[(size_t) std::clamp ((int) (std::log2 (k * 48000. / 16384 / 30)), 0, 9)] += sp[(size_t) k] * sp[(size_t) k]; } double tot = 0; for (double v : b) tot += v; for (double& v : b) v = std::max (-60., 10 * std::log10 (v / tot + 1e-9));
+        const double db = 20 * std::log10 (level (a, A, B) / level (dry, A, B)); std::printf ("  %-12s %+5.1f dB, peak %.2f, side %.0f %%, balance %+.1f dB, %.1f %% of a core  |", names[c], db, (double) a.peak(), 100 * std::sqrt (s / (m + s)), 10 * std::log10 (l / r), cpu); for (double v : b) std::printf (" %.0f", v); std::puts ("");
+        CHECK (std::fabs (db) < 5 && a.peak() < 2 && a.finite(), "%s: %.1f dB, peak %.2f", names[c], db, (double) a.peak()); CHECK (s < m, "%s collapses in mono", names[c]); CHECK (std::fabs (10 * std::log10 (l / r)) < 3, "%s leans to one side", names[c]);
+        for (size_t o = 0; o < bands.size(); ++o) { double d = 0; for (int k = 0; k < 10; ++k) d += std::fabs (bands[o][(size_t) k] - b[(size_t) k]) / 10; CHECK (d > 1, "%s and %s have the same colour (%.1f dB)", names[o], names[c], d); } bands.push_back (b);
+    }
+    // every control does something, nothing plays without a note, the scene dies away after the last one, and mix 0 is the original
+    const auto same = [] (Engine& e) { set (e, "atmos.on", 1); set (e, "atmos.mix", 1); set (e, "atmos.character", 5); }; const auto ref = stage (same, 4);
+    for (const char* id : { "intensity", "movement", "density", "texture", "space", "darkness", "organic", "width", "speed", "harmonic", "granular", "reverb", "depth", "keep" }) { const auto x = stage ([&] (Engine& e) { same (e); set (e, std::string ("atmos.") + id, id == std::string ("keep") ? 300 : e.getParam (P ((std::string ("atmos.") + id).c_str())) > .5f ? 0 : 1); }, 4); const double d = apart (ref, x, 48000, 190000); CHECK (d > .08, "atmos.%s does nothing (%.3f)", id, d); }
+    CHECK (apart (ref, stage (same, 4), 0, 190000) < 1e-6, "the scene does not render the same way twice");
+    CHECK (apart (dry, stage ([] (Engine& e) { set (e, "atmos.on", 1); set (e, "atmos.mix", 0); }, 4), 0, 190000) < .02, "mix 0 is not the original");
+    { Engine e; e.prepare (48000); same (e); Audio a; run (e, a, 48000 * 2); CHECK (a.peak() < 1e-6f, "sound without a note"); e.noteOn (45, 1); run (e, a, 48000 * 2); e.noteOff (45); run (e, a, 48000); const float tail = a.peak (48000 * 45 / 10, 48000 * 5); CHECK (tail > .002f, "no tail"); run (e, a, 48000 * 40); CHECK (a.peak (48000 * 44) < 1e-3f, "the scene never ends: %g", (double) a.peak (48000 * 44)); }
+}
 static void testStages() {
     { std::vector<float> c (2 * 512); for (int i = 0; i < 512; ++i) { c[(size_t) i] = std::sin (kTwoPi * (float) i / 512); c[(size_t) (512 + i)] = .25f * c[(size_t) i]; }       // user tables: levelled frame by frame, or as recorded
-      for (bool keep : { false, true }) { const auto w = tableFromFrames (c.data(), 2, 512, keep); const Wavetable* u[2] { w.get(), nullptr }; std::vector<float> a (64), b (64); tablePreview (16, 0, u, a.data(), 64); tablePreview (16, 1, u, b.data(), 64); const float r = b[16] / a[16]; CHECK (std::fabs (r - (keep ? .25f : 1.f)) < .02f, "frame levels, keep %d: %.2f", keep, r); } }
+      for (bool keep : { false, true }) { const auto w = tableFromFrames (c.data(), 2, 512, keep); const Wavetable* u[6] { w.get() }; std::vector<float> a (64), b (64); tablePreview (16, 0, u, a.data(), 64); tablePreview (16, 1, u, b.data(), 64); const float r = b[16] / a[16]; CHECK (std::fabs (r - (keep ? .25f : 1.f)) < .02f, "frame levels, keep %d: %.2f", keep, r); } }
     const auto dry = stage ([] (Engine&) {});
     // Psychedelic Engine
     std::vector<Audio> wet;
@@ -222,7 +239,7 @@ static void testStages() {
 int main (int argc, char** argv) {
     const std::string only = argc > 1 ? argv[1] : "";
     const std::pair<const char*, std::function<void()>> all[] { { "table", testTable }, { "notes", testNotes }, { "tuning", testTuning }, { "aliasing", testAliasing }, { "filters", testFilters }, { "sweep", testCutoffSweep }, { "clicks", testClicks },
-        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "stages", testStages }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
+        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "stages", testStages }, { "atmosphere", testAtmosphere }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
     for (auto& [n, f] : all) if (only.empty() || only == n) { std::printf ("[%s]\n", n); f(); }
     std::printf ("%d checks, %d failures\n", checks, failures); return failures ? 1 : 0;
 }

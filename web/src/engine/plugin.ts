@@ -35,12 +35,14 @@ export class PluginHost extends AudioHost {
   onInit: (i: HostInit) => void = () => {};
   onChanges: (list: number[]) => void = () => {};
   onTransport: () => void = () => {};
+  onNoMenu: (i: number) => void = () => {};
+  onUpdate: (u: { state: string; version?: string; progress?: number; message?: string }) => void = () => {};
   private open = false; private timer = 0; private spectrum = new Spectrum();
   constructor() {
     super();
     this.mode = "worklet"; this.analyser = this.spectrum as unknown as AnalyserNode; this.ctx = { sampleRate: 48000, state: "running", currentTime: 0 } as unknown as AudioContext;
     this.send = (m) => this.emit(m.t === "load" ? { ...m, state: Array.from(m.state as Float32Array) } : m);
-    backend.addEventListener("host", (m: any) => { if (m.t === "init") { this.standalone = m.standalone; this.onInit(m); } else if (m.t === "changes") this.onChanges(m.list); });
+    backend.addEventListener("host", (m: any) => { if (m.t === "init") { this.standalone = m.standalone; this.onInit(m); } else if (m.t === "changes") this.onChanges(m.list); else if (m.t === "nomenu") this.onNoMenu(m.i); else if (m.t === "update") this.onUpdate(m); });
     backend.addEventListener("snap", (m: any) => {
       this.snapshot = new Float32Array(unpack(m.f)); this.spectrum.feed(new Int16Array(unpack(m.s))); (this.ctx as any).sampleRate = m.sr || 48000;
       if (m.bpm !== this.hostBpm || m.play !== this.hostPlaying || m.local !== this.localPlaying) { this.hostBpm = m.bpm; this.hostPlaying = m.play; this.localPlaying = m.local; this.onTransport(); }
@@ -48,6 +50,7 @@ export class PluginHost extends AudioHost {
   }
   private emit(m: object) { backend.emitEvent("msg", m); }
   connect() { return new Promise<HostInit>((ok) => { this.onInit = ok; this.emit({ t: "ready" }); }); }
+  protected supply() {} // the plugin builds its own
   warm() {}
   start() { return Promise.resolve(); }
   begin() { this.open = true; }
@@ -55,6 +58,10 @@ export class PluginHost extends AudioHost {
   param(i: number, v: number) { super.param(i, v); if (!this.open) { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.end(), 300); } }
   userTable(slot: number, u: UserTable | null) { this.emit({ t: "table", slot, table: u ? encodeTable(u) : null }); }
   info(p: object) { this.emit({ t: "info", ...p }); }
+  /** the computer keyboard goes back to the host: its typing keyboard, its shortcuts */
+  releaseFocus() { if (!this.standalone) this.emit({ t: "focus" }); }
+  menu(i: number, x: number, y: number) { this.emit({ t: "menu", i, x, y }); }
+  update(what: string) { this.emit({ t: "update", what }); }
   remember(k: string, v: string) { this.emit({ t: "store", k, v }); }
-  exportFile(name: string, text: string) { this.emit({ t: "export", name, text }); }
+  exportFile(name: string, text: string, binary = false) { this.emit({ t: "export", name, text, binary }); }
 }

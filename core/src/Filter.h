@@ -10,7 +10,7 @@ public:
     void allocate (float* combMemory, int size) { comb[0] = combMemory; comb[1] = combMemory ? combMemory + size : nullptr; combMask = size - 1; }
     void reset() {
         for (auto& c : st) for (auto& s : c) s.reset();
-        std::memset (lad, 0, sizeof lad); std::memset (fbHp, 0, sizeof fbHp); std::memset (combLp, 0, sizeof combLp); std::memset (combHp, 0, sizeof combHp);
+        std::memset (lad, 0, sizeof lad); std::memset (was, 0, sizeof was); std::memset (fbHp, 0, sizeof fbHp); std::memset (combLp, 0, sizeof combLp); std::memset (combHp, 0, sizeof combHp);
         if (comb[0]) std::memset (comb[0], 0, sizeof (float) * 2 * (size_t) (combMask + 1));
         fresh = true;
     }
@@ -60,7 +60,7 @@ public:
             }
             for (int c = 0; c < 2; ++c) {
                 const float dry = ch[c][i];
-                float x = driven ? tanhf_ (dry * dg) * dn : dry, y = 0, lp, bp;
+                float x = driven ? smoothTanh (dry * dg, was[0][c]) * dn : dry, y = 0, lp, bp;
                 switch (type) {
                     case FLP12: st[c][0].run (k.a, x, lp, bp); tame (st[c][0]); y = lp; break;
                     case FHP12: st[c][0].run (k.a, x, lp, bp); tame (st[c][0]); y = x - k.a.k * bp - lp; break;
@@ -104,7 +104,7 @@ public:
                     case FFormant: { for (int b = 0; b < 4; ++b) { st[c][b].run (fc[b], x, lp, bp); y += bp * fa[b] * 3.2f; } y += x * .03f; break; }
                     default: y = x;
                 }
-                if (saturated) y = tanhf_ (y * sg) * sn;
+                if (saturated) y = smoothTanh (y * sg, was[1][c]) * sn;
                 ch[c][i] = dry + w * (y - dry);
             }
             cw = (cw + 1) & (combMask > 0 ? combMask : 0xffff);
@@ -114,10 +114,12 @@ public:
     }
 
 private:
+    /** tanh averaged over the path since the last sample: its new partials fold back far less */
+    static float smoothTanh (float x, float& last) { const float d = (x - last) * .25f; last = x; return .25f * (tanhf_ (x) + tanhf_ (x - d) + tanhf_ (x - 2 * d) + tanhf_ (x - 3 * d)); }
     static void tame (Svf& s) { if (std::fabs (s.s1) > 1.f) s.s1 = s.s1 > 0 ? 1.f + 1.6f * tanhf_ ((s.s1 - 1.f) * .625f) : -1.f + 1.6f * tanhf_ ((s.s1 + 1.f) * .625f); }
     int type = -1, cw = 0, combMask = 0;
     bool driven = false, saturated = false, fresh = true;
-    float fs = 96000, damp = 1, lad[2][4] {}, fbHp[2] {}, combLp[2] {}, combHp[2] {}, fa[4] {};
+    float fs = 96000, damp = 1, lad[2][4] {}, was[2][2] {}, fbHp[2] {}, combLp[2] {}, combHp[2] {}, fa[4] {};
     float* comb[2] { nullptr, nullptr };
     Svf st[2][4]; Svf::Coef fc[4];
     Ramp g, rs, dampK, feed, dr, drN, sa, saN, wet, delay;

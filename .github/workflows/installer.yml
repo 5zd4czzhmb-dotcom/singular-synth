@@ -33,6 +33,22 @@ jobs:
           $src = Get-ChildItem bundle\SINGULAR.vst3 -Recurse -File -Force
           foreach ($f in $src) { $d = Join-Path "$vst\SINGULAR.vst3" $f.FullName.Substring((Resolve-Path bundle\SINGULAR.vst3).Path.Length + 1); if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash $d).Hash) { throw "$d differs" } }
           "$($src.Count) files identical to the zip"
+      - name: Update over version 2.1.0
+        run: |
+          # what a person who already has the plugin goes through: the old version installed, the new installer run over it
+          $vst = "$env:CommonProgramFiles\VST3"; $dll = "$vst\SINGULAR.vst3\Contents\x86_64-win\SINGULAR.vst3"
+          Start-Process "$env:ProgramFiles\SINGULAR\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; Start-Sleep 4; if (Test-Path $dll) { throw "still there" }
+          New-Item -ItemType Directory old | Out-Null; gh release download v2.1.0 -p SINGULAR-Setup.exe -D old
+          $p = Start-Process old\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "old setup returned $($p.ExitCode)" }
+          $before = (Get-FileHash $dll).Hash; $new = (Get-FileHash bundle\SINGULAR.vst3\Contents\x86_64-win\SINGULAR.vst3).Hash
+          $p = Start-Process .\SINGULAR-Setup.exe -PassThru
+          for ($i = 0; $i -lt 40 -and (Get-FileHash $dll -ErrorAction SilentlyContinue).Hash -ne $new; $i++) { Start-Sleep 1 }
+          Start-Sleep 2; Get-Process SINGULAR-Setup* | Stop-Process -Force; Start-Sleep 1
+          if ((Get-FileHash $dll).Hash -ne $new) { throw "the old version is still in place" }
+          $p = Start-Process .\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "setup returned $($p.ExitCode)" }
+          $have = (Get-ChildItem "$vst\SINGULAR.vst3" -Recurse -File -Force).Count; $want = (Get-ChildItem bundle\SINGULAR.vst3 -Recurse -File -Force).Count
+          if ($have -ne $want) { throw "$have files instead of $want" }
+          "2.1.0 replaced after $i s without a click (it was different: $($before -ne $new)), $have files, nothing left over"
       - name: pluginval on the installed plugin
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip; Expand-Archive pv.zip pv

@@ -1,0 +1,45 @@
+// What the skull and the piano do with the sound. One reading per picture, shared by everything that moves; nothing here reaches the audio thread.
+import { audio } from "../engine/audio";
+import { onFrame, reducedMotion } from "./frame";
+
+export type AliveSettings = { on: boolean; skull: boolean; sensitivity: number; jaw: number; eyes: number; piano: boolean; keys: number; colour: number; smooth: number };
+export const aliveDefaults = (): AliveSettings => ({ on: !reducedMotion(), skull: true, sensitivity: 0.5, jaw: 0.6, eyes: 0.5, piano: true, keys: 0.6, colour: 0.5, smooth: 0.4 });
+
+/** jaw 0 to 1; light, low and high 0 to 1; keys: one level per MIDI note. */
+export const alive = { set: aliveDefaults(), jaw: 0, light: 0, low: 0, high: 0, keys: new Float32Array(128), dark: true, /** keys under the fingers light up at once, before the engine answers */ held: new Map<number, number>() };
+
+// 0 at the bottom of the range, 1 at the top, even steps in decibels: the way loudness is heard
+const loud = (x: number, floor: number, top: number) => Math.max(0, Math.min(1, (20 * Math.log10(x + 1e-9) - floor) / (top - floor)));
+let speed = 0, last = 0;
+function step(t: number) {
+  const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)), s = alive.set; last = t;
+  const near = (a: number, b: number, up: number, down: number) => a + (b - a) * (1 - Math.exp(-dt / (b > a ? up : down)));
+  const run = s.on && audio.running;
+  // the mouth is a damped spring pulled by the level: no jump when notes overlap, no trembling on the waves of a bass
+  const want = run && s.skull ? Math.pow(loud(audio.meta(21), -34 - 18 * s.sensitivity, -2 - 10 * s.sensitivity), 1.35) : 0;
+  const w = 46 - 34 * s.smooth, close = want < alive.jaw ? 0.62 : 1, k = w * close; // it closes a little slower than it opens
+  speed += (k * k * (want - alive.jaw) - 2 * k * speed) * dt; alive.jaw += speed * dt;
+  if (alive.jaw < 0.0005 && want === 0) alive.jaw = speed = 0;
+  alive.jaw = Math.max(0, Math.min(1.04, alive.jaw));
+  const m = 0.6 + s.smooth;
+  alive.light = near(alive.light, run ? loud(audio.meta(21), -46, -4) : 0, 0.03 * m, 0.22 * m);
+  alive.low = near(alive.low, run ? loud(audio.meta(22), -40, -8) : 0, 0.09 * m, 0.4 * m);   // slow and deep
+  alive.high = near(alive.high, run ? loud(audio.meta(23), -52, -18) : 0, 0.015 * m, 0.1 * m); // quick details
+  let dark = true;
+  for (let n = 0; n < 128; n++) {
+    const target = run && s.piano ? Math.max(audio.note(n), alive.held.get(n) ?? 0) : 0;
+    let v = alive.keys[n]; v = near(v, target, 0.012 + 0.03 * s.smooth, 0.06 + 0.22 * s.smooth); if (v < 0.004) v = 0;
+    alive.keys[n] = v; if (v) dark = false;
+  }
+  alive.dark = dark;
+}
+let users = 0, stop = () => {};
+/** Runs `draw` after the shared reading, as long as something on screen needs it. */
+export function onAlive(draw: (t: number) => void) {
+  if (!users++) stop = onFrame(step);
+  const off = onFrame(draw);
+  return () => { off(); if (!--users) stop(); };
+}
+/** The colours of the instrument, from turquoise to a little magenta; each note has its own. `amount` 0 keeps the mint of the interface. */
+const HUES = [[63, 224, 205], [77, 240, 160], [86, 206, 255], [143, 116, 240], [74, 236, 200], [120, 150, 250], [90, 240, 170], [66, 214, 236], [170, 112, 228], [70, 230, 180], [104, 128, 246], [196, 108, 214]], MINT = [95, 240, 182];
+export const tint = (note: number, amount: number) => { const h = HUES[note % 12]; return MINT.map((m, i) => Math.round(m + (h[i] - m) * Math.min(1, amount * 1.6))).join(","); };
