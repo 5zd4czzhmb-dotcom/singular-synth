@@ -218,6 +218,13 @@ struct Engine::Impl {
     }
     float slideTime = 0;
 
+    /** A noise floor near -200 dB. Without it, filters and echoes that die away end up on denormal numbers, ten to twenty times slower to compute;
+        a browser has no switch against them, unlike a plugin host. */
+    void breathe (float* l, float* r, int n) {
+        for (int i = 0; i < n; ++i) { floorSeed = floorSeed * 1664525u + 1013904223u; l[i] += (float) (int32_t) floorSeed * 4e-20f; r[i] += (float) (int32_t) (floorSeed * 69069u + 12345u) * 4e-20f; }
+    }
+    uint32_t floorSeed = 1;
+
     // ---------------------------------------------------------------- one control tick
     void tick() {
         const float fade0 = fade;
@@ -258,6 +265,7 @@ struct Engine::Impl {
         auto c = context();
         float L[kTick], R[kTick];
         const int n = kTick * c.os; float vl[kTick * 2] {}, vr[kTick * 2] {};
+        breathe (vl, vr, n);
         voiceCount = 0;
         for (auto& v : voices) if (v.active()) { v.process (c, vl, vr, n); ++voiceCount; }
         if (c.os == 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
@@ -268,7 +276,7 @@ struct Engine::Impl {
         for (int s = 0; s < kNumFx; ++s) {
             const int id = std::clamp ((int) target[P_ORDER + s], 0, kNumFx - 1);
             const float mix = norm[fxp (id, fx::Mix)];
-            const bool want = mix > 1e-4f;
+            const bool want = mix > 1e-4f; breathe (L, R, kTick);
             if (! want && fxFade[id] <= 0) { if (! fxIdle[id]) { effects[id]->reset(); fxIdle[id] = 1; } continue; }
             fxIdle[id] = 0;
             const float f0 = fxFade[id], f1 = clampf (f0 + (want ? 1.f : -1.f) * dt / .008f, 0, 1); fxFade[id] = f1;
@@ -283,7 +291,7 @@ struct Engine::Impl {
 
         // ---- Atmospheric Engine, Psychedelic Engine, Time & Volume, Random Triggers
         {
-            MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
+            breathe (L, R, kTick); MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
             if (focusVoice) mc.noteHz = 440 * std::exp2 ((focusVoice->pitch() - 69) / 12);
             freeSecs += dt; clockNow[0] = (float) mc.beats; clockNow[1] = (float) (mc.secs * 2);
             const int on[] { P_PSY + psy::On, P_WARP + warp::On, P_TRIG + trig::Active };
@@ -308,6 +316,7 @@ struct Engine::Impl {
         const float follow = 1 - std::exp (-1.f / (.12f * fs)); for (int s = 0; s < 2; ++s) { lowL[s].hz (120, fs); lowR[s].hz (120, fs); }
         const float kickLevel = target[P_GLOB + glob::KickLevel];
         if (playing && kickLevel > 0 && std::floor (b1 - 1e-9) != std::floor (b0 - 1e-9)) { kickT = 0; kickPh = 0; }
+        breathe (L, R, kTick);
         for (int i = 0; i < kTick; ++i) {
             float l = dcb[0].hp (L[i]), r = dcb[1].hp (R[i]);
             const float a = tiltLo[0].lp (l), b = tiltLo[1].lp (r), ft = lerp (fade0, fade, (float) (i + 1) / kTick), g = vol.next() * ft * ft * (3 - 2 * ft);

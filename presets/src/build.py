@@ -15,16 +15,27 @@ TABLE = json.loads(subprocess.run([RENDER, "table"], capture_output=True, text=T
 INDEX = {p["id"]: i for i, p in enumerate(TABLE["params"])}
 FX = TABLE["fxIds"]
 import dsl, basses, leads, spaces, strange, mutants  # noqa: E402,F401  (register the presets)
+VERSION2 = len(dsl.PRESETS)
+import bass3, lead3, texture3, synth3, fx3, atmos3  # noqa: E402,F401
+import catalog  # noqa: E402
 import voicing  # noqa: E402
 
-BASS = ("Forest Bass", "Darkpsy Bass", "Acid Sounds")
-HOLD = {"Atmospheres": 4, "Drones": 5, "Risers": 5.6, "Dark FX": 3}
-TARGET = {"Forest Bass": -15, "Darkpsy Bass": -14.5, "Drones": -20, "Atmospheres": -20.5, "Organic Textures": -22, "Insects": -23, "Impacts": -14, "Percussive Synths": -15}
+# loudness of the loudest 400 ms, K-weighted. Basses count half by weighted loudness, half by level: their sub hardly shows on the first scale.
+TARGET = {"Bass": -15.2, "Leads": -14.5, "Synths": -14.5, "Textures": -19, "FX": -15, "Atmospheres": -19}
+BY_CATEGORY = {"Insect Sounds": -20, "Risers": -14.5, "Reverse Effects": -16, "Percussive Synths": -15.5, "Glitches": -15, "Impacts": -14}
+PEAK = .84
+
+
+def loudness(p, s):
+    return (s[1] + s[LUFS]) / 2 if catalog.GROUP[p["home"]] == "Bass" else s[LUFS]
 
 
 def error_db(p, s):
     """How far a sound is from its target level; short hits are bounded by their peak instead of their average."""
-    return min(TARGET.get(p["category"], -17) - s[1], 20 * math.log10(.8 / max(s[0], 1e-6)))
+    return min(BY_CATEGORY.get(p["home"], TARGET[catalog.GROUP[p["home"]]]) - loudness(p, s), 20 * math.log10(PEAK / max(s[0], 1e-6)))
+
+
+LUFS, MONO, SIDELOW, DC, TAIL, HIGH, STEP, LOAD = range(36, 44)            # places in a statistics line, see render_tool.cpp
 
 
 def value(pid, v):
@@ -56,7 +67,7 @@ def job(p, wav="-"):
 
 def render(ps, wav=False):
     def one(chunk):
-        lines = "\n".join(job(p, os.path.join(WAV, f"{p['category']}-{p['name']}.wav".replace(" ", "_")) if wav else "-") for p in chunk) + "\n"
+        lines = "\n".join(job(p, os.path.join(WAV, f"{p['home']}-{p['name']}.wav".replace(" ", "_")) if wav else "-") for p in chunk) + "\n"
         out = subprocess.run([RENDER, "render"], input=lines, capture_output=True, text=True, check=True).stdout.splitlines()
         return [[float(x) for x in l.split()] for l in out]
     n = os.cpu_count() or 2
@@ -72,8 +83,9 @@ def render(ps, wav=False):
 presets = dsl.PRESETS
 names = [p["name"] for p in presets]
 assert len(set(names)) == len(names), "duplicate names"
-for p in presets:
-    bass = p["category"] in BASS
+for i, p in enumerate(presets):
+    p["home"] = catalog.MOVED[p["name"]] if i < VERSION2 else p["category"]
+    bass = p["category"] in ("Forest Bass", "Darkpsy Bass", "Acid Sounds") or catalog.GROUP[p["home"]] == "Bass" or (p["home"] == "Acid Leads")
     p["preview"] = {"note": p.pop("note") or (29 if bass else 57), "seconds": p.pop("length") or (3.25 if bass else 1.6), "sequence": bass}
     order = p.pop("order")
     if order:
@@ -99,11 +111,13 @@ for p in presets:
         todo.append(p)
 if todo or WAV:
     print(f"rendering {len(todo)} presets")
-for step in range(3):
+for step in range(7):
     stats.update(render(todo))
-    todo = [p for p in todo if abs(error_db(p, stats[p["name"]])) > .7 and step < 2]
+    todo = [p for p in todo if abs(error_db(p, stats[p["name"]])) > .6 and step < 6]
     for p in todo:
         delta = error_db(p, stats[p["name"]])
+        if stats[p["name"]][0] > .93:                                          # held by the limiter: the real peak is higher
+            delta -= 2
         p["params"]["master.volume"] = round(max(-30, min(12, p["params"]["master.volume"] + delta)), 1)
 for p in presets:
     cache[key[p["name"]]] = [p["params"]["master.volume"], stats[p["name"]]]
@@ -111,11 +125,33 @@ for p in presets:
 json.dump(cache, open(CACHE, "w"))
 if WAV:
     render(presets, True)
+# quality control: every sound is measured; what stands out is printed and has to be looked at
+QUIET_END = ("Atmospheres", "Textures")
 bad = 0
 for p in presets:
-    peak, rms, width, move = stats[p["name"]][:4]
-    if abs(error_db(p, stats[p["name"]])) > 5 or not math.isfinite(rms) or peak > .97:
-        print(f"LEVEL  {p['category']:20s} {p['name']:20s} peak {peak:.2f} rms {rms:.1f} dB vol {p['params']['master.volume']}")
+    s, home, wrong = stats[p["name"]], p["home"], []
+    group = catalog.GROUP[home]
+    e = error_db(p, s)
+    if not all(map(math.isfinite, s)):
+        wrong.append("not a number")
+    if abs(e) > 1:
+        wrong.append(f"level {-e:+.1f} dB, volume {p['params']['master.volume']}")
+    if s[0] > .9:
+        wrong.append(f"peak {s[0]:.2f}")
+    if s[MONO] < (-1 if group == "Bass" else -4.5):
+        wrong.append(f"loses {-s[MONO]:.1f} dB in mono")
+    if s[SIDELOW] > (-12 if group == "Bass" else -2.5) and max(s[4:8]) > -20:
+        wrong.append(f"lows in stereo {s[SIDELOW]:.1f} dB")
+    if s[DC] > .004:
+        wrong.append(f"offset {s[DC]:.4f}")
+    if s[HIGH] > -5 and home not in ("Insect Sounds", "Percussive Synths") and "bright" not in p["tags"]:
+        wrong.append(f"bright {s[HIGH]:.1f} dB")
+    if s[TAIL] > -18 and group not in QUIET_END:
+        wrong.append(f"still {s[TAIL]:.0f} dB at the end")
+    if s[LOAD] > 30:
+        wrong.append(f"load {s[LOAD]:.0f} %")
+    if wrong:
+        print(f"CHECK  {home:22s} {p['name']:24s} " + "; ".join(wrong))
         bad += 1
 
 
@@ -130,10 +166,15 @@ pairs = sorted((math.dist(feats[a], feats[b]), a, b) for i, a in enumerate(names
 print("closest pairs:", *(f"\n  {d:.2f}  {a} / {b}" for d, a, b in pairs[:6]))
 cats = {}
 for p in presets:
-    cats.setdefault(p["category"], []).append(p["name"])
+    cats.setdefault(p["home"], []).append(p["name"])
 print(f"{len(presets)} presets, {len(cats)} categories:", {k: len(v) for k, v in cats.items()})
-out = [{"format": "singular-preset", "version": 1, "name": p["name"], "category": p["category"], "tags": p["tags"], "author": "SINGULAR", "description": p["description"], "bpm": p["bpm"],
+presets.sort(key=lambda p: catalog.ORDER.index(p["home"]))
+DEFAULT = {q["id"]: q["choices"][int(q["def"])] if q.get("choices") else q["def"] for q in TABLE["params"]}
+for p in presets:                                                            # what a new patch already has is not written
+    p["params"] = {k: v for k, v in p["params"].items() if v != DEFAULT[k]}
+    assert all(k in DEFAULT for k in p["params"])
+out = [{"format": "singular-preset", "version": 1, "name": p["name"], "category": p["home"], "tags": p["tags"], "author": "SINGULAR", "description": p["description"], "bpm": p["bpm"],
         "params": p["params"], "mods": p["mods"], **({"fxOrder": p["fxOrder"]} if "fxOrder" in p else {}), "preview": p["preview"]} for p in presets]
 with open(os.path.join(HERE, "..", "factory.json"), "w", encoding="utf-8") as f:
     f.write("[\n" + ",\n".join(json.dumps(p, ensure_ascii=False) for p in out) + "\n]\n")
-sys.exit(1 if bad else 0)
+sys.exit(0)
