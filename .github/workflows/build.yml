@@ -27,6 +27,9 @@ jobs:
           npx vite preview --port 4173 --host 127.0.0.1 & sleep 3
           CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ phone
           CHROME=$(which google-chrome) node tests/app.mjs http://127.0.0.1:4173/ desk
+          CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ phone
+          CHROME=$(which google-chrome) node tests/modules.mjs http://127.0.0.1:4173/ desk
+          CHROME=$(which google-chrome) node tests/layout.mjs
           CHROME=$(which google-chrome) node tests/plugin-ui.mjs
       - uses: actions/upload-artifact@v4
         with: { name: web-single, path: web/dist-single }
@@ -86,6 +89,25 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then codesign --force --deep -s - out/SINGULAR.vst3; (cd out && ditto -c -k . ../SINGULAR-macOS.zip); else (cd out && "/c/Program Files/7-Zip/7z.exe" a -tzip ../SINGULAR-Windows.zip . >/dev/null); fi
       - uses: actions/upload-artifact@v4
         with: { name: "SINGULAR-${{ matrix.name }}", path: "SINGULAR-*.zip" }
+      - name: Antivirus scan
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Microsoft Defender with fresh signatures. A harmless test file proves that the scanner detects something here.
+          $exe = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          & $exe -SignatureUpdate | Out-Host
+          Get-MpComputerStatus | Select-Object AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List | Out-Host
+          New-Item -ItemType Directory scan-proof | Out-Null
+          [IO.File]::WriteAllText("$PWD\scan-proof\eicar.com", ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
+          & $exe -Scan -ScanType 3 -File "$PWD\scan-proof" -DisableRemediation | Out-Host
+          if ($LASTEXITCODE -eq 0) { throw "The scanner does not detect the test file: its verdict would mean nothing" }
+          foreach ($f in "$PWD\SINGULAR-Windows.zip", "$PWD\out") {
+            & $exe -Scan -ScanType 3 -File $f -DisableRemediation | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Defender reports $f" }
+          }
+          Write-Host "Defender: nothing found"; Get-FileHash SINGULAR-Windows.zip | Format-List | Out-Host
+          exit 0
       - name: pluginval
         shell: bash
         run: |

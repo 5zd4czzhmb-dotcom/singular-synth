@@ -1,7 +1,7 @@
 // Owns the AudioContext and talks to the engine on the audio thread.
 import workletSource from "./worklet.js?raw";
 import "./worklet.js";
-import { bytes, P, type UserTable } from "./core";
+import { bytes, P, table, type UserTable } from "./core";
 
 type Msg = Record<string, unknown> & { t: string };
 
@@ -9,7 +9,8 @@ export class AudioHost {
   ctx: AudioContext | null = null;
   analyser: AnalyserNode | null = null;
   mode: "off" | "worklet" | "compat" = "off";
-  /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat, stereo and low-end correlation, limiter reduction */
+  /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat, stereo and low-end correlation, limiter reduction,
+   *  then (8..16) Psychedelic Engine activity, its filter left and right, pattern cell, delay in cells, level, clock in beats, free clock, bit mask of the triggers at work */
   snapshot: Float32Array | null = null;
   protected send: ((m: Msg) => void) | null = null;
   private queue: Msg[] = [];
@@ -79,13 +80,13 @@ export class AudioHost {
   wheel(v: number) { this.post({ t: "wheel", v }); }
   transport(bpm: number, play: boolean) { if (play) this.start(); this.post({ t: "transport", bpm, play }, true); }
   preview(n: number, s: number, q: boolean) { this.start(); this.queue = this.queue.filter((m) => m.t !== "preview"); this.post({ t: "preview", n, s, q }, true); }
-  userTable(slot: number, u: UserTable | null) { this.post({ t: "table", slot, frames: u?.frames ?? 0, data: u ? u.data.slice() : null }); }
+  userTable(slot: number, u: UserTable | null) { this.post({ t: "table", slot, frames: u?.frames ?? 0, data: u ? u.data.slice() : null, keep: !!u?.keepLevels }); }
 
   /** start and end of a user gesture: only a plugin host cares */
   begin() {}
   end() {}
 
   live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
-  meta(k: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7) { const s = this.snapshot; return s && this.running ? s[s.length - 8 + k] : k === 3 ? -1 : k === 5 || k === 6 ? 1 : 0; }
+  meta(k: number) { const s = this.snapshot; return s && this.running ? s[P.length + table.sources.length + k] : k === 3 || k === 11 ? -1 : k === 5 || k === 6 ? 1 : 0; }
   source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
 }

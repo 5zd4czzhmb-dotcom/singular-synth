@@ -2,12 +2,14 @@
 import { P, find, idx, table, type UserTable } from "../engine/core";
 import factoryJson from "../../../presets/factory.json";
 
+/** keepLevels: one gain for the whole table instead of levelling each frame */
+export interface StoredTable { name: string; frames: number; size: number; data: string; keepLevels?: boolean }
 export interface Preset {
   format: "singular-preset"; version: 1; name: string; category: string; tags: string[]; author?: string; description?: string;
   params: Record<string, number | string>;
   mods: { src: string; dst: string; amt: number }[];
   fxOrder?: string[];
-  userTables?: ({ name: string; frames: number; size: number; data: string } | null)[];
+  userTables?: (StoredTable | null)[];
   bpm?: number; // tempo the sound was written for
   preview?: { note: number; seconds: number; sequence: boolean };
 }
@@ -62,19 +64,19 @@ export function stateToPreset(s: Float32Array, info: Pick<Preset, "name" | "cate
   };
 }
 
-export function encodeTable(t: UserTable) {
+export function encodeTable(t: UserTable): StoredTable {
   const pcm = Int16Array.from(t.data, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767));
   const b = new Uint8Array(pcm.buffer);
   let bin = "";
   for (let i = 0; i < b.length; i += 4096) bin += String.fromCharCode(...b.subarray(i, i + 4096));
-  return { name: t.name, frames: t.frames, size: t.data.length / t.frames, data: btoa(bin) };
+  return { name: t.name, frames: t.frames, size: t.data.length / t.frames, data: btoa(bin), ...(t.keepLevels ? { keepLevels: true } : {}) };
 }
-export function decodeTable(t: { name: string; frames: number; size: number; data: string } | null | undefined): UserTable | null {
-  if (!t || !(t.frames >= 1 && t.frames <= 32) || !(t.size >= 16 && t.size <= 2048)) return null;
+export function decodeTable(t: StoredTable | null | undefined): UserTable | null {
+  if (!t || !(t.frames >= 1 && t.frames <= 64) || !(t.size >= 16 && t.size <= 2048)) return null;
   const bin = atob(t.data), b = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
   if (b.length !== t.frames * t.size * 2) return null;
-  return { name: String(t.name).slice(0, 40), frames: t.frames, data: Float32Array.from(new Int16Array(b.buffer), (v) => v / 32767) };
+  return { name: String(t.name).slice(0, 40), frames: t.frames, data: Float32Array.from(new Int16Array(b.buffer), (v) => v / 32767), ...(t.keepLevels ? { keepLevels: true } : {}) };
 }
 
 /** Reads one preset or a bank; throws a readable message when the file is something else. */

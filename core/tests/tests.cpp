@@ -1,6 +1,7 @@
 // Engine test-suite: numerical safety, note handling, clicks, tuning, aliasing, filters, sequencer timing, performance.
 #include "singular/Engine.h"
 #include "../src/Dsp.h"
+#include "../src/Wavetable.h"
 #include <array>
 #include <chrono>
 #include <complex>
@@ -22,6 +23,7 @@ static void run (Engine& e, Audio& a, int n, int block = 256) {
 }
 static int P (const char* id) { const int i = paramIndex (id); if (i < 0) { std::printf ("unknown id %s\n", id); ++failures; } return i; }
 static void set (Engine& e, const char* id, float v) { e.setParam (P (id), v); }
+static void set (Engine& e, const std::string& id, float v) { set (e, id.c_str(), v); }
 static std::vector<double> spectrum (const Audio& a, size_t start, int n) {
     std::vector<float> re ((size_t) n), im ((size_t) n, 0.f);
     for (int i = 0; i < n; ++i) { const double w = 2 * 3.141592653589793 * i / n; re[(size_t) i] = a.l[start + (size_t) i] * (float) (.35875 - .48829 * std::cos (w) + .14128 * std::cos (2 * w) - .01168 * std::cos (3 * w)); }
@@ -175,10 +177,52 @@ static void testPerformance() {
         const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count() / 3 * 100; std::printf ("  %s: %.1f %% of one core (8 voices)\n", heavy ? "15 wavetable phases per voice, 2 filters, 12 effects" : "default patch", cpu); CHECK (cpu < 60, "too slow");
     }
 }
+// ---------------------------------------------------------------- the three stages after the effects
+static Audio stage (const std::function<void (Engine&)>& f, double secs = 4, float bpm = 150, int note = 45) {
+    Engine e; e.prepare (48000); set (e, "osc1.wave", WSaw); set (e, "env1.sustain", 1); set (e, "filter1.cutoff", 3000); set (e, "master.limiter", 0); f (e);
+    e.setTransport (bpm, true, 0); Audio a; run (e, a, 4800); a.l.clear(); a.r.clear(); e.noteOn (note, .8f); run (e, a, (int) (secs * 48000)); return a;
+}
+static double level (const Audio& a, size_t from, size_t to) { double s = 0; for (size_t i = from; i < to; ++i) s += a.l[i] * a.l[i]; return std::sqrt (s / (double) (to - from)); }
+static double apart (const Audio& a, const Audio& b, size_t from, size_t to) { double s = 0, q = 0; for (size_t i = from; i < to; ++i) { s += (a.l[i] - b.l[i]) * (a.l[i] - b.l[i]); q += a.l[i] * a.l[i]; } return std::sqrt (s / std::max (q, 1e-12)); }
+static void testStages() {
+    { std::vector<float> c (2 * 512); for (int i = 0; i < 512; ++i) { c[(size_t) i] = std::sin (kTwoPi * (float) i / 512); c[(size_t) (512 + i)] = .25f * c[(size_t) i]; }       // user tables: levelled frame by frame, or as recorded
+      for (bool keep : { false, true }) { const auto w = tableFromFrames (c.data(), 2, 512, keep); const Wavetable* u[2] { w.get(), nullptr }; std::vector<float> a (64), b (64); tablePreview (16, 0, u, a.data(), 64); tablePreview (16, 1, u, b.data(), 64); const float r = b[16] / a[16]; CHECK (std::fabs (r - (keep ? .25f : 1.f)) < .02f, "frame levels, keep %d: %.2f", keep, r); } }
+    const auto dry = stage ([] (Engine&) {});
+    // Psychedelic Engine
+    std::vector<Audio> wet;
+    for (int c = 0; c < 6; ++c) {
+        wet.push_back (stage ([c] (Engine& e) { set (e, "psy.on", 1); set (e, "psy.character", (float) c); set (e, "psy.mix", 1); set (e, "psy.intensity", 1); set (e, "psy.motion", 1); }));
+        const double db = 20 * std::log10 (level (wet.back(), 24000, 190000) / level (dry, 24000, 190000)), d = apart (dry, wet.back(), 24000, 190000); float pk = 0; for (float x : wet.back().l) pk = std::max (pk, std::fabs (x));
+        std::printf ("  psy %d: %+.1f dB, change %.2f, peak %.2f\n", c, db, d, pk);
+        CHECK (std::fabs (db) < 4 && d > .5 && pk < 3, "character %d: %.1f dB, change %.2f, peak %.2f", c, db, d, pk);
+        for (int o = 0; o < c; ++o) CHECK (apart (wet[(size_t) o], wet.back(), 24000, 190000) > .4, "characters %d and %d sound alike", o, c);
+    }
+    CHECK (apart (dry, stage ([] (Engine& e) { set (e, "psy.on", 1); set (e, "psy.mix", 0); }), 0, 190000) < 1e-3, "psy mix 0 is not the original");
+    CHECK (apart (wet[4], stage ([] (Engine& e) { set (e, "psy.on", 1); set (e, "psy.character", 4); set (e, "psy.mix", 1); set (e, "psy.intensity", 1); set (e, "psy.motion", 1); }), 0, 190000) < 1e-6, "psy does not render the same way twice");
+    // Time & Volume: 150 BPM, one bar = 76800 samples, one cell = 2400
+    CHECK (apart (dry, stage ([] (Engine& e) { set (e, "warp.on", 1); }), 0, 190000) < 1e-3, "a flat pattern changes the sound");
+    const auto pitched = [] (Engine& e) { set (e, "env3.decay", 3); set (e, "voice.pitchenv", 24); };
+    const auto moving = stage (pitched), still = stage ([&] (Engine& e) { pitched (e); set (e, "warp.on", 1); set (e, "warp.smooth", .001f); for (int c = 0; c < 32; ++c) { const std::string n = std::to_string (c + 1); set (e, "warp.t" + n, (float) (c % 4)); set (e, "warp.u" + n, (float) (c % 4)); } });
+    { double s = 0, q = 0; const size_t a = 76800 - 4800 + 2400 * 4 + 63; for (size_t i = 300; i < 2200; ++i) { s += std::pow (still.l[a + i] - still.l[a + i + 2400], 2); q += std::pow (still.l[a + i], 2); } CHECK (std::sqrt (s / q) < .02, "stutter does not repeat: %.3f", std::sqrt (s / q)); CHECK (apart (moving, still, 80000, 150000) > .3, "stutter changes nothing"); }
+    { const auto gate = stage ([] (Engine& e) { set (e, "warp.on", 1); for (int c = 0; c < 32; c += 2) for (const char* k : { "warp.v", "warp.w" }) set (e, k + std::to_string (c + 1), 0); });
+      const size_t a = 76800 - 4800 + 63; const double shut = level (gate, a + 1200, a + 2300), open = level (gate, a + 3600, a + 4700); CHECK (shut < .02 * open, "gate leaks: %.4f against %.4f", shut, open); }
+    { Audio s = stage ([] (Engine& e) { set (e, "warp.on", 1); set (e, "warp.mode", 1); for (int c = 0; c < 32; ++c) { set (e, "warp.t" + std::to_string (c + 1), c * .5f); set (e, "warp.u" + std::to_string (c + 1), (c + 1) * .5f); } }); CHECK (level (s, 24000, 190000) > .4 * level (dry, 24000, 190000), "time stretch loses the sound"); }
+    // Random Triggers: heard exactly where the timeline announces them
+    for (int kind = 0; kind < 12; ++kind) {
+        const auto setup = [kind] (Engine& e) { set (e, "trig.on", 1); for (int s = 1; s <= 6; ++s) set (e, "trig" + std::to_string (s) + ".on", s == 1); set (e, "trig1.effect", (float) kind); set (e, "trig1.every", 1); set (e, "trig1.probability", 1); set (e, "trig1.intensity", 1); set (e, "trig1.duration", 1); set (e, "trig1.randomness", 0); };
+        const auto a = stage (setup, 6); const auto d = stage ([] (Engine&) {}, 6); Engine e; setup (e); std::vector<float> v (P_COUNT); for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = e.getParam (i);
+        float ev[40]; const int n = triggerPreview (v.data(), 0, 0, 15, ev, 10); CHECK (n == 3, "%d events announced instead of 3", n);
+        const size_t at = (size_t) (ev[0] * 19200) - 4800 + 63; const double in = apart (d, a, at + 200, at + 19000), out = apart (d, a, 9600, at - 100), after = apart (d, a, at + 19200 + 800, at + 38000); float pk = 0; for (float x : a.l) pk = std::max (pk, std::fabs (x));
+        CHECK (in > .1 && out < 1e-3 && after < 2e-2 && pk < 3, "effect %d: inside %.3f, before %.4f, after %.4f, peak %.2f", kind, in, out, after, pk);
+    }
+    { int fired = 0, all = 0; std::vector<float> v (P_COUNT); for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = paramTable()[(size_t) i].def; const int k = P_TRIG + trig::Slots; v[(size_t) (k + trig::Every)] = 0; v[(size_t) (k + trig::Probability)] = .3f; v[(size_t) (k + trig::Duration)] = .25f;
+      for (int b = 1; b < 2000; b += 50) { float ev[400]; const int n = triggerPreview (v.data(), 0, b, b + 49.5, ev, 100); for (int i = 0; i < n; ++i) { ++all; fired += ev[i * 4 + 3] > .5f; } } const double share = (double) fired / all; CHECK (std::fabs (share - .3) < .05, "probability .3 gives %.2f", share); }
+}
+
 int main (int argc, char** argv) {
     const std::string only = argc > 1 ? argv[1] : "";
     const std::pair<const char*, std::function<void()>> all[] { { "table", testTable }, { "notes", testNotes }, { "tuning", testTuning }, { "aliasing", testAliasing }, { "filters", testFilters }, { "sweep", testCutoffSweep }, { "clicks", testClicks },
-        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
+        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "stages", testStages }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
     for (auto& [n, f] : all) if (only.empty() || only == n) { std::printf ("[%s]\n", n); f(); }
     std::printf ("%d checks, %d failures\n", checks, failures); return failures ? 1 : 0;
 }

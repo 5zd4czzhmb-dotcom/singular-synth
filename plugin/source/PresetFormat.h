@@ -5,7 +5,7 @@
 #include <array>
 
 struct UserTableData {                 // raw cycles, as drawn or extracted by the user
-    juce::String name; int frames = 0, size = 0; std::vector<float> cycles;
+    juce::String name; int frames = 0, size = 0; bool keepLevels = false; std::vector<float> cycles;
     bool isEmpty() const { return frames == 0; }
 };
 struct PresetInfo { juce::String name { "Init" }, category { "Experimental Sounds" }, description; juce::StringArray tags; juce::var preview; double bpm = 0; bool dirty = false; };

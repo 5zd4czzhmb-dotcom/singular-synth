@@ -83,6 +83,7 @@ export function format(i: number, v: number): string {
     case "ct": return (v > 0 && p.min < 0 ? "+" : "") + v.toFixed(1) + " ct";
     case "x": return v.toFixed(2) + " : 1";
     case ":1": return v.toFixed(1) + " : 1";
+    case "beats": return (p.curve === 5 ? v.toFixed(0) : String(+v.toFixed(2))) + (v > 1.001 ? " beats" : " beat");
     case "bit": return v.toFixed(1) + " bit";
     case "note": return noteName(v);
     default: return p.curve === 5 ? String(Math.round(v)) : v.toFixed(2);
@@ -117,22 +118,17 @@ export function viewOsc(state: Float32Array, osc: number, n: number) {
 export const viewTable = (t: number, pos: number, n: number) => view(x.sg_view_table(t, pos, n), n);
 export const viewFilter = (type: number, cut: number, res: number, mix: number, morph: number, n: number) => view(x.sg_view_filter(type, cut, res, mix, morph, n), n);
 
-export interface UserTable { name: string; frames: number; data: Float32Array } // data: frames x size samples
+export interface UserTable { name: string; frames: number; data: Float32Array; keepLevels?: boolean } // data: frames x size samples
 export function installTable(slot: number, t: UserTable | null) {
   if (!t) return x.sg_table_clear(slot);
   const p = x.sg_import(t.data.length);
   new Float32Array(x.memory.buffer, p, t.data.length).set(t.data);
-  x.sg_table_from_frames(slot, t.frames, t.data.length / t.frames);
+  x.sg_table_from_frames(slot, t.frames, t.data.length / t.frames, t.keepLevels ? 1 : 0);
 }
-/** Cuts a recording into single cycles (pitch-detected in the engine) and keeps 512 points of each. */
-export function tableFromAudio(slot: number, name: string, mono: Float32Array, rate: number): UserTable | null {
-  const p = x.sg_import(mono.length);
-  new Float32Array(x.memory.buffer, p, mono.length).set(mono);
-  const frames = x.sg_table_from_audio(slot, rate);
-  if (!frames) return null;
-  const src = view(x.sg_frames(), frames * 2048), data = new Float32Array(frames * 512);
-  let peak = 1e-6;
-  for (const v of src) peak = Math.max(peak, Math.abs(v));
-  for (let i = 0; i < data.length; i++) data[i] = (src[i * 4] + src[i * 4 + 1] + src[i * 4 + 2] + src[i * 4 + 3]) / 4 / peak;
-  return { name, frames, data };
+export interface TriggerEvent { start: number; length: number; amount: number; fires: boolean }
+/** What a trigger slot will do between two positions in beats: the very function the audio thread uses. */
+export function viewTriggers(state: Float32Array, slot: number, from: number, to: number): TriggerEvent[] {
+  new Float32Array(x.memory.buffer, x.sg_state(), P.length).set(state);
+  const n = x.sg_int(), p = x.sg_view_triggers(slot, from, to, 128, n), count = new Int32Array(x.memory.buffer, n, 1)[0], e = view(p, count * 4);
+  return Array.from({ length: count }, (_, k) => ({ start: e[k * 4], length: e[k * 4 + 1], amount: e[k * 4 + 2], fires: e[k * 4 + 3] > 0.5 }));
 }

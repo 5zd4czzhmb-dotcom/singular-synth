@@ -15,7 +15,12 @@ void Wavetable::allocate (int n) {
     data.assign ((size_t) o, 0.f);
 }
 
-void Wavetable::setFrame (int frame, const float* cycle) {
+float Wavetable::levelling (const float* c) {
+    double mean = 0, sum = 0; float peak = 0; for (int i = 0; i < kFrameSize; ++i) mean += c[i];
+    mean /= kFrameSize; for (int i = 0; i < kFrameSize; ++i) { const float x = c[i] - (float) mean; sum += x * x; peak = std::max (peak, std::fabs (x)); }
+    const double rms = std::sqrt (sum / kFrameSize); return rms > 1e-7 ? (float) std::min (.55 / rms, 1.25 / std::max (peak, 1e-6f)) : 0.f;
+}
+void Wavetable::setFrame (int frame, const float* cycle, float fixedGain) {
     std::vector<float> re (cycle, cycle + kFrameSize), im ((size_t) kFrameSize, 0.f), r2, i2;
     fft (re.data(), im.data(), kFrameSize, false);
     re[0] = im[0] = 0;
@@ -24,7 +29,7 @@ void Wavetable::setFrame (int frame, const float* cycle) {
     for (int h = 1; h < kFrameSize / 2; ++h) energy += 2.0 * (re[(size_t) h] * re[(size_t) h] + im[(size_t) h] * im[(size_t) h]);
     const double rms = std::sqrt (energy) / kFrameSize;
     float peak = 0; { double mean = 0; for (int i = 0; i < kFrameSize; ++i) mean += cycle[i]; mean /= kFrameSize; for (int i = 0; i < kFrameSize; ++i) peak = std::max (peak, std::fabs (cycle[i] - (float) mean)); }
-    const float gain = rms > 1e-7 ? (float) std::min (.55 / rms, 1.25 / std::max (peak, 1e-6f)) : 0.f;
+    const float gain = fixedGain > 0 ? fixedGain : rms > 1e-7 ? (float) std::min (.55 / rms, 1.25 / std::max (peak, 1e-6f)) : 0.f;
 
     for (int l = 0; l < kMipLevels; ++l) {
         const int n = size[l], hmax = std::min (harmonics (l), n / 2 - 1);
@@ -127,19 +132,20 @@ std::shared_ptr<const TableBank> TableBank::shared() {
     return s;
 }
 
-std::unique_ptr<Wavetable> tableFromFrames (const float* cycles, int frames, int n) {
+std::unique_ptr<Wavetable> tableFromFrames (const float* cycles, int frames, int n, bool keepLevels) {
     if (frames < 1 || n < 4) return {};
     frames = std::min (frames, kMaxFrames);
     auto w = std::make_unique<Wavetable>();
     w->allocate (frames);
-    std::vector<float> c ((size_t) kFrameSize);
-    for (int f = 0; f < frames; ++f) {
+    std::vector<float> c ((size_t) kFrameSize); float common = 0;
+    for (int pass = keepLevels ? 0 : 1; pass < 2; ++pass) for (int f = 0; f < frames; ++f) {
         const float* s = cycles + f * n;
         for (int i = 0; i < kFrameSize; ++i) {
             const float x = (float) i * (float) n / kFrameSize; const int k = (int) x;
             c[(size_t) i] = lerp (s[k % n], s[(k + 1) % n], x - (float) k);
         }
-        w->setFrame (f, c.data());
+        if (pass == 0) { const float g = Wavetable::levelling (c.data()); if (g > 0) common = common > 0 ? std::min (common, g) : g; }
+        else w->setFrame (f, c.data(), common);
     }
     return w;
 }

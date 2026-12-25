@@ -25,7 +25,33 @@ def seq(pattern, vel=None, gate=.55, accent="", slide="", time=None, div="1/16",
     return out
 
 
-def P(name, category, tags, about, mods=(), e1=None, e2=None, e3=None, e4=None, fx=None, order=None, seq=None, steps=None, shape=None, route=None, note=None, length=None, macros=None, **blocks):
+def psy(character, intensity, mix, motion=.6, rate="1/4", keep=110):
+    return {"psy.on": 1, "psy.character": character, "psy.intensity": intensity, "psy.mix": mix, "psy.motion": motion, "psy.rate": rate, "psy.keep": keep}
+
+
+def warp(heard=None, level=None, length="1 Bar", mode="Tape", smooth=.006, time=1, volume=1):
+    """heard(x): the moment of the pattern (0..32) that sounds at x; level(x): 0..1. See web/src/ui/patterns.ts."""
+    p = {"warp.on": 1, "warp.length": length, "warp.mode": mode, "warp.smooth": smooth, "warp.timeamount": time, "warp.volumeamount": volume}
+    for k in range(32):
+        for x, t, v in ((k + 1e-4, "t", "v"), (k + 1 - 1e-4, "u", "w")):
+            if heard:
+                p[f"warp.{t}{k+1}"] = max(0, round(x - heard(x), 3))
+            if level:
+                p[f"warp.{v}{k+1}"] = round(min(1, max(0, level(x))), 3)
+    return p
+
+
+def trig(*slots, seed=1):
+    """slots: (effect, every, probability, intensity, duration, randomness)"""
+    p = {"trig.on": 1, "trig.seed": seed}
+    for n in range(6):
+        p[f"trig{n+1}.on"] = int(n < len(slots))
+        if n < len(slots):
+            p.update({f"trig{n+1}.{k}": v for k, v in zip(("effect", "every", "probability", "intensity", "duration", "randomness"), slots[n])})
+    return p
+
+
+def P(name, category, tags, about, mods=(), e1=None, e2=None, e3=None, e4=None, fx=None, order=None, seq=None, steps=None, shape=None, route=None, note=None, length=None, macros=None, extra=None, **blocks):
     p = {}
     for block, values in blocks.items():
         for k, v in values.items():
@@ -52,6 +78,7 @@ def P(name, category, tags, about, mods=(), e1=None, e2=None, e3=None, e4=None, 
         for l, pts in shape.items():
             for i in range(16):
                 p[f"lfo{l}.p{i+1}"] = pts[i * len(pts) // 16]
+    p.update(extra or {})
     if route:
         p["filter.routing"] = route
     PRESETS.append({"name": name, "category": category, "tags": tags.split(), "description": about, "params": p,

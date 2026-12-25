@@ -8,9 +8,11 @@ import { CATEGORIES, MOD_SLOTS, decodeTable, defaults, encodeTable, factory, pre
 const KEY = "singular.v1.";
 let hostStore: Record<string, string> = {};
 const read = <T,>(k: string, d: T): T => { try { const s = plugin ? hostStore[k] : localStorage.getItem(KEY + k); return s ? JSON.parse(s) : d; } catch { return d; } };
-const write = (k: string, v: unknown) => { if (plugin) { if (k === "user" || k === "favourites" || k === "ui") plugin.remember(k, JSON.stringify(v)); return; } try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
+const write = (k: string, v: unknown) => { if (plugin) { if (k === "user" || k === "favourites" || k === "ui" || k === "patterns") plugin.remember(k, JSON.stringify(v)); return; } try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* private mode or full */ } };
 
 interface Entry { state: Float32Array; preset: Preset; tables: (UserTable | null)[]; dirty: boolean }
+
+export interface SavedPattern { name: string; length: number; values: number[] }
 
 class Store {
   values!: Float32Array;
@@ -22,6 +24,7 @@ class Store {
   bpm = 148;
   playing = false;
   compact = false; // header height
+  patterns: SavedPattern[] = []; // the user's own Time & Volume patterns
   armed = 0; // modulation source being assigned (0: none)
   toast = "";
   private subs = new Map<string, Set<() => void>>();
@@ -35,14 +38,14 @@ class Store {
   init() {
     this.user = read<Preset[]>("user", []);
     this.favourites = new Set(read<string[]>("favourites", []));
-    this.bpm = read("bpm", 148); this.compact = read("ui", { compact: false }).compact;
+    this.bpm = read("bpm", 148); this.compact = read("ui", { compact: false }).compact; this.patterns = read<SavedPattern[]>("patterns", []);
     const last = read<{ preset: Preset; dirty: boolean } | null>("session", null);
     try {
       this.apply(last?.preset ?? factory.find((p) => p.name === "Root System")!);
       this.dirty = !!last?.dirty;
     } catch { this.apply(factory[0]); }
     audio.provideState = () => [
-      ...this.tables.map((t, slot) => ({ t: "table", slot, frames: t?.frames ?? 0, data: t ? t.data.slice() : null })),
+      ...this.tables.map((t, slot) => ({ t: "table", slot, frames: t?.frames ?? 0, data: t ? t.data.slice() : null, keep: !!t?.keepLevels })),
       { t: "load", state: this.values.slice() }, { t: "transport", bpm: this.bpm, play: this.playing },
     ];
     audio.onstate = () => this.bump("audio");
@@ -50,7 +53,7 @@ class Store {
 
   /** Inside the plugin, the plugin owns the state: it survives closing the window and is saved with the project. */
   initFromHost(h: HostInit) {
-    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", [])); this.compact = read("ui", { compact: false }).compact;
+    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", [])); this.compact = read("ui", { compact: false }).compact; this.patterns = read<SavedPattern[]>("patterns", []);
     const first = !this.values;
     const known = this.all().find((p) => p.name === h.preset.name && p.category === h.preset.category), preset: Preset = known ?? h.preset;
     this.tables = [0, 1].map((k) => { let t: UserTable | null = null; try { t = decodeTable(h.preset.userTables?.[k]); } catch { /* unreadable */ } installTable(k, t); return t; });
@@ -174,6 +177,7 @@ class Store {
     if (p) for (const [id, v] of [["seq.on", 1], ["seq.mode", 0]] as const) { this.values[idx(id)] = v; audio.param(idx(id), v); this.bump("p" + idx(id)); }
     this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
   setCompact(c: boolean) { this.compact = c; write("ui", { compact: c }); this.bump("ui"); }
+  setPatterns(l: SavedPattern[]) { this.patterns = l; write("patterns", l); this.bump("patterns"); }
   say(t: string) { this.toast = t; this.bump("toast"); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast = ""; this.bump("toast"); }, 3600); }
 }
 export const store = new Store();

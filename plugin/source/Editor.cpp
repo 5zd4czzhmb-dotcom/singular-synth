@@ -97,9 +97,9 @@ void SingularEditor::timerCallback() {
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
 
     // display data, packed: modulated values, sources, meters, then the recent output for the scopes
-    const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + 8;
+    const auto& e = processor.audioEngine(); constexpr int head = P_COUNT + SrcCount + Engine::kMeters;
     std::array<float, head> f {}; std::copy_n (e.liveNorms(), P_COUNT, f.begin()); std::copy_n (e.liveSources(), (int) SrcCount, f.begin() + P_COUNT);
-    auto* m = f.data() + P_COUNT + SrcCount; m[0] = e.peakL(); m[1] = e.peakR(); m[2] = (float) e.activeVoices(); m[3] = (float) e.currentStep(); m[4] = (float) e.beatPosition(); m[5] = e.correlation(); m[6] = e.lowCorrelation(); m[7] = e.gainReduction();
+    e.meters (f.data() + P_COUNT + SrcCount);
     std::array<juce::int16, Engine::kScopeSize> s; const int start = e.scopePos(); for (int i = 0; i < Engine::kScopeSize; ++i) s[(size_t) i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.f, 1.f, e.scope()[(start + i) % Engine::kScopeSize]) * 32767.f);
     web->emitEventIfBrowserIsVisible ("snap", object ({ { "f", juce::Base64::toBase64 (f.data(), sizeof f) }, { "s", juce::Base64::toBase64 (s.data(), sizeof s) }, { "sr", processor.getSampleRate() }, { "bpm", processor.hostBpm.load() }, { "play", processor.hostPlaying.load() }, { "local", processor.localPlay.load() } }));
 }

@@ -19,15 +19,15 @@ var tableToVar (const UserTableData& t) {
         d[i * 2] = (char) (v & 255); d[i * 2 + 1] = (char) ((v >> 8) & 255);
     }
     auto* o = new juce::DynamicObject(); var v (o);
-    o->setProperty ("name", t.name); o->setProperty ("frames", t.frames); o->setProperty ("size", t.size); o->setProperty ("data", juce::Base64::toBase64 (b.getData(), b.getSize()));
+    o->setProperty ("name", t.name); if (t.keepLevels) o->setProperty ("keepLevels", true); o->setProperty ("frames", t.frames); o->setProperty ("size", t.size); o->setProperty ("data", juce::Base64::toBase64 (b.getData(), b.getSize()));
     return v;
 }
 UserTableData tableFromVar (const var& v) {
     UserTableData t; if (! v.isObject()) return t;
     const int frames = v["frames"], size = v["size"];
-    if (frames < 1 || frames > 32 || size < 16 || size > 2048) return t;
+    if (frames < 1 || frames > 64 || size < 16 || size > 2048) return t;
     juce::MemoryOutputStream out; if (! juce::Base64::convertFromBase64 (out, v["data"].toString()) || out.getDataSize() != (size_t) (frames * size * 2)) return t;
-    t.name = v["name"].toString().substring (0, 40); t.frames = frames; t.size = size; t.cycles.resize ((size_t) (frames * size));
+    t.name = v["name"].toString().substring (0, 40); t.frames = frames; t.size = size; t.keepLevels = v.getProperty ("keepLevels", false); t.cycles.resize ((size_t) (frames * size));
     const auto* d = static_cast<const char*> (out.getData());
     for (size_t i = 0; i < t.cycles.size(); ++i) t.cycles[i] = (float) (juce::int16) juce::ByteOrder::littleEndianShort (d + i * 2) / 32767.f;
     return t;

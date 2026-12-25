@@ -45,6 +45,8 @@ public:
     double beatPosition() const;
     const float* liveNorms() const;                         // P_COUNT modulated, normalised values for the display
     const float* liveSources() const;                       // SrcCount
+    static constexpr int kMeters = 17;
+    void meters (float* out) const;                         // everything above plus the state of the last three stages, in the order of web/src/engine/host.ts
     const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
     static constexpr int kScopeSize = 4096;
 
@@ -54,6 +56,8 @@ private:
 
 // ---- display helpers, usable from any thread
 void oscillatorPreview (const float* realValues, int osc, const Wavetable* const userTables[2], float* out, int n);
+// The next events of a trigger slot from a position in beats: { start, length, amount, fires } per event; returns how many were written
+int triggerPreview (const float* realValues, int slot, double from, double to, float* out, int maxEvents);
 void tablePreview (int table, float position, const Wavetable* const userTables[2], float* out, int n);
 // magnitude in dB at n log-spaced frequencies between 20 Hz and 20 kHz, measured on the real filter code
 void filterResponse (int type, float cutoff, float reso, float mix, float morph, float* outDb, int n);

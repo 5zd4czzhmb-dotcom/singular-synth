@@ -20,6 +20,8 @@ Le plugin n'est pas signé : si Windows bloque le zip, clic droit dessus, **Prop
 - **Bassline** : onglet BASSLINE, active le séquenceur ; il suit le tempo et la lecture de FL Studio.
 - **Clavier** : une touche joue une seule note. Avec le bouton *Pattern* à côté du piano, une touche tenue joue le motif à sa hauteur ; *Notes* revient au jeu normal.
 - **Play** dans l'onglet BASSLINE écoute le motif sans lancer FL Studio.
+- **Onglet PSYCHEDELIC** : *Psychedelic Engine*, *Time & Volume* (dessine tes courbes, ou choisis un motif) et *Random Trigger* (la frise montre les prochains effets).
+- **Sample en wavetable** : dépose un WAV, AIFF ou MP3 sur un oscillateur, ou clique *Sample*.
 - **Moduler** : touche une source (LFO 1, Env 2...) puis tourne un bouton, ou glisse la source sur le bouton.
 - **Fenêtre** : tire un coin pour l'agrandir, tout le rack suit. L'icône sous le menu, en haut à droite, réduit le bandeau.
 - **Presets** : tes sons et favoris sont gardés pour tous tes projets. *Export* crée un fichier que la version web sait importer, et inversement.

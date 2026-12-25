@@ -14,7 +14,7 @@ WAV = sys.argv[sys.argv.index("--wav") + 1] if "--wav" in sys.argv else None
 TABLE = json.loads(subprocess.run([RENDER, "table"], capture_output=True, text=True, check=True).stdout)
 INDEX = {p["id"]: i for i, p in enumerate(TABLE["params"])}
 FX = TABLE["fxIds"]
-import dsl, basses, leads, spaces, strange  # noqa: E402,F401  (register the presets)
+import dsl, basses, leads, spaces, strange, mutants  # noqa: E402,F401  (register the presets)
 import voicing  # noqa: E402
 
 BASS = ("Forest Bass", "Darkpsy Bass", "Acid Sounds")

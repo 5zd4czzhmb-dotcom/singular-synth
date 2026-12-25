@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { audio, plugin } from "./engine/audio";
-import { store, useTopic } from "./state/store";
+import { idx } from "./engine/core";
+import { store, useParam, useTopic } from "./state/store";
 import { Banner, Meter, Scope, Skull, Spectrum, Terrain, Wordmark } from "./ui/art";
 import { Choice, Icon, Pod, Row, Segments, Sheet, Toggle, useMedia } from "./ui/controls";
 import { Dock } from "./ui/Dock";
@@ -12,10 +13,11 @@ import { FxView } from "./views/Fx";
 import { MasterView } from "./views/Master";
 import { ModView } from "./views/Modulation";
 import { OscView } from "./views/Osc";
+import { PsycheView, STAGES } from "./views/Psyche";
 import { PresetsView, SaveSheet } from "./views/Presets";
 
-const TABS = [["osc", "OSC", OscView], ["filter", "FILTER", FilterView], ["mod", "MODULATION", ModView], ["fx", "FX", FxView], ["bass", "BASSLINE", BassView], ["preset", "PRESETS", PresetsView], ["master", "MASTER", MasterView]] as const;
-const SHORT: Record<string, string> = { mod: "MOD", bass: "BASS", preset: "PRESET" };
+const TABS = [["osc", "OSC", OscView], ["filter", "FILTER", FilterView], ["mod", "MODULATION", ModView], ["fx", "FX", FxView], ["psy", "PSYCHEDELIC", PsycheView], ["bass", "BASSLINE", BassView], ["preset", "PRESETS", PresetsView], ["master", "MASTER", MasterView]] as const;
+const SHORT: Record<string, string> = { mod: "MOD", psy: "PSYCHE", bass: "BASS", preset: "PRESET" };
 
 function PresetBar({ onOpen }: { onOpen: () => void }) {
   useTopic("preset"); const p = store.preset;
@@ -43,7 +45,10 @@ function Visualiser() {
 }
 function Toast() { useTopic("toast"); return <div className="toast" role="status">{store.toast && <p>{store.toast}</p>}</div>; }
 
+const StageLight = () => { for (const s of STAGES) useTopic("p" + idx(s)); return STAGES.some((s) => store.get(idx(s)) > 0.5) ? <i className="stage-light" /> : null; };
+
 export function App() {
+  const psy = useParam("psy.on")[0] > 0.5;
   const wide = useMedia("(min-width: 1000px)") || !!plugin, frame = useStage(wide), [tab, setTab] = useState("osc"), [sheet, setSheet] = useState(""), main = useRef<HTMLElement>(null);
   const View = TABS.find((t) => t[0] === tab)![2], go = (t: string) => { setTab(t); main.current?.scrollTo(0, 0); };
   useEffect(() => {
@@ -56,12 +61,12 @@ export function App() {
   }, []);
   useTopic("armed"); useTopic("ui");
   const compact = wide && store.compact;
-  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span></button>)}</nav>;
+  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span>{id === "psy" && <StageLight />}</button>)}</nav>;
   const gear = <button className="icon" aria-label="Settings" onClick={() => setSheet("settings")}><Icon name="gear" /></button>;
   const tools = <div className="tools-row"><Transport /><Tempo /><History /><button className="icon" aria-label="Save preset" onClick={() => setSheet("save")}><Icon name="save" /></button></div>;
   return (
     <Wide.Provider value={wide}>
-      <div className={"app" + (wide ? " wide" : "") + (compact ? " compact" : "") + (store.armed ? " armed" : "")} style={frame}>
+      <div className={"app" + (wide ? " wide" : "") + (compact ? " compact" : "") + (store.armed ? " armed" : "") + (psy ? " psy-on" : "")} style={frame}>
         {wide ? <header className="top"><Banner />
           <div className="left"><PresetBar onOpen={() => go("preset")} />{tools}</div>
           <div className="right"><div className="brand"><Wordmark /><span>Forest &amp; Darkpsy synthesizer</span><Meter /></div><Knob id="master.volume" label="Volume" />

@@ -84,7 +84,18 @@ constexpr int P_LFOPTS = P_MOD + kNumModSlots * 3;            // 4 x 16 custom s
 constexpr int P_STEPS = P_LFOPTS + kNumLfos * kLfoPoints;     // step modulator values
 namespace seq { enum { On, Pitch, Vel, Gate, Accent, Slide, Time, Count }; }
 constexpr int P_SEQ = P_STEPS + kNumSteps;                    // 16 x step
-constexpr int P_COUNT = P_SEQ + kNumSteps * seq::Count;
+
+// ---- the three stages after the effect chain (Mutation.h)
+constexpr int kWarpCells = 32, kNumTriggers = 6;
+namespace psy { enum { On, Character, Intensity, Mix, Motion, Rate, Keep, Count }; }
+namespace warp { enum { On, TimeOn, VolumeOn, TimeAmount, VolumeAmount, Length, Mode, Smooth, Loop, LoopStart, LoopEnd, Grid,
+                        Time, TimeEnd = Time + kWarpCells, Volume = TimeEnd + kWarpCells, VolumeEnd = Volume + kWarpCells, Count = VolumeEnd + kWarpCells }; }
+namespace trig { enum { On, Effect, Every, Custom, Probability, Intensity, Duration, Randomness, Sync, Count };
+                 enum { Active = 0, Seed, Slots }; }          // two shared values, then the slots
+constexpr int P_PSY = P_SEQ + kNumSteps * seq::Count;
+constexpr int P_WARP = P_PSY + psy::Count;
+constexpr int P_TRIG = P_WARP + warp::Count;
+constexpr int P_COUNT = P_TRIG + trig::Slots + kNumTriggers * trig::Count;
 
 constexpr int oscp (int i, int f) { return P_OSC + i * osc::Count + f; }
 constexpr int filtp (int i, int f) { return P_FILTER + i * filt::Count + f; }

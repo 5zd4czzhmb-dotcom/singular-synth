@@ -32,7 +32,7 @@ class SingularCore {
       case "transport": x.sg_transport(m.bpm, m.play ? 1 : 0); break;
       case "table":
         if (!m.data) { x.sg_table_clear(m.slot); break; }
-        { const p = x.sg_import(m.data.length); new Float32Array(x.memory.buffer, p, m.data.length).set(m.data); x.sg_table_from_frames(m.slot, m.frames, m.data.length / m.frames); }
+        { const p = x.sg_import(m.data.length); new Float32Array(x.memory.buffer, p, m.data.length).set(m.data); x.sg_table_from_frames(m.slot, m.frames, m.data.length / m.frames, m.keep ? 1 : 0); }
         break;
     }
   }

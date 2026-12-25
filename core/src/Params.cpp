@@ -300,6 +300,51 @@ std::vector<ParamInfo> build() {
         b.lin (k + seq::Time, "time", "Timing", -.5f, .5f, 0, "bi");
         for (int f = 0; f < seq::Count; ++f) b.hide (k + f);
     }
+    b.prefix = "psy."; b.group = "PSYCHEDELIC ENGINE";
+    b.toggle (P_PSY + psy::On, "on", "Psychedelic Engine", false);
+    b.choice (P_PSY + psy::Character, "character", "Character", { "Forest", "Dark", "Organic", "Acid", "Alien", "Chaotic" }, 0);
+    b.pct (P_PSY + psy::Intensity, "intensity", "Intensity", .5f);
+    b.pct (P_PSY + psy::Mix, "mix", "Mix", .7f);
+    b.pct (P_PSY + psy::Motion, "motion", "Motion", .6f);
+    b.choice (P_PSY + psy::Rate, "rate", "Rate", kDiv(), 7);
+    b.log (P_PSY + psy::Keep, "keep", "Keep Lows", 20, 400, 110, "Hz");
+
+    b.prefix = "warp."; b.group = "TIME & VOLUME";
+    b.toggle (P_WARP + warp::On, "on", "Time & Volume", false);
+    b.toggle (P_WARP + warp::TimeOn, "timeon", "Time Pattern", true);
+    b.toggle (P_WARP + warp::VolumeOn, "volumeon", "Volume Pattern", true);
+    b.pct (P_WARP + warp::TimeAmount, "timeamount", "Time Amount", 1);
+    b.pct (P_WARP + warp::VolumeAmount, "volumeamount", "Volume Amount", 1);
+    b.choice (P_WARP + warp::Length, "length", "Length", { "1 Beat", "2 Beats", "1 Bar", "2 Bars", "4 Bars" }, 2);
+    b.choice (P_WARP + warp::Mode, "mode", "Pitch", { "Tape", "Stretch" }, 0);
+    b.pow (P_WARP + warp::Smooth, "smooth", "Smooth", .001f, .12f, .006f, 2, "s");
+    b.toggle (P_WARP + warp::Loop, "loop", "Loop", true);
+    b.integer (P_WARP + warp::LoopStart, "loopstart", "Loop Start", 0, kWarpCells - 1, 0);
+    b.integer (P_WARP + warp::LoopEnd, "loopend", "Loop End", 1, kWarpCells, kWarpCells);
+    b.choice (P_WARP + warp::Grid, "grid", "Grid", { "1/4", "1/8", "1/16", "1/32" }, 2);
+    // Each of the 32 cells holds the value at its left and right edge. Time: how far behind the present, in cells. Volume: 0 to 1.
+    for (int i = 0; i < kWarpCells; ++i) {
+        const S n = std::to_string (i + 1);
+        b.lin (P_WARP + warp::Time + i, "t" + n, "Time", 0, kWarpCells, 0); b.lin (P_WARP + warp::TimeEnd + i, "u" + n, "Time End", 0, kWarpCells, 0);
+        b.pct (P_WARP + warp::Volume + i, "v" + n, "Volume", 1); b.pct (P_WARP + warp::VolumeEnd + i, "w" + n, "Volume End", 1);
+        for (int f : { warp::Time, warp::TimeEnd, warp::Volume, warp::VolumeEnd }) b.hide (P_WARP + f + i);
+    }
+
+    b.prefix = "trig."; b.group = "RANDOM TRIGGER";
+    b.toggle (P_TRIG + trig::Active, "on", "Random Trigger", false);
+    b.integer (P_TRIG + trig::Seed, "seed", "Variation", 1, 999, 1);
+    const int kinds[] { 0, 2, 6, 1, 7, 8 }, every[] { 3, 4, 2, 3, 5, 4 }; const float lengths[] { 1, 2, 4, 1, .5f, 1 };
+    for (int s = 0; s < kNumTriggers; ++s) {
+        b.prefix = "trig" + std::to_string (s + 1) + "."; b.group = "TRIGGER " + std::to_string (s + 1); const int k = P_TRIG + trig::Slots + s * trig::Count;
+        b.toggle (k + trig::On, "on", "On", s < 3);
+        b.choice (k + trig::Effect, "effect", "Effect", { "Glitch", "Stutter", "Reverse", "Tape Stop", "Half Speed", "Scratch", "Filter Sweep", "Distortion", "Pitch Shift", "Gate", "Crush", "Ring Mod" }, kinds[s]);
+        b.choice (k + trig::Every, "every", "Frequency", { "Beat", "Bar", "2 Bars", "4 Bars", "8 Bars", "Random", "Custom" }, every[s]);
+        b.integer (k + trig::Custom, "custom", "Custom Interval", 1, 64, 12, "beats");
+        b.pct (k + trig::Probability, "probability", "Probability", .75f); b.pct (k + trig::Intensity, "intensity", "Intensity", .7f);
+        b.pow (k + trig::Duration, "duration", "Duration", .125f, 8, lengths[s], 2.5f, "beats"); b.pct (k + trig::Randomness, "randomness", "Randomness", .25f);
+        b.toggle (k + trig::Sync, "sync", "BPM Sync", true);
+        for (int f = 0; f < trig::Count; ++f) b.v[(size_t) (k + f)].modulatable = false;      // the timeline shows what is coming, so these stay where they are set
+    }
     for (int i = 0; i < P_COUNT; ++i) if (! b.filled[(size_t) i]) std::fprintf (stderr, "SINGULAR: parameter %d undefined\n", i);
     return b.v;
 }
@@ -368,6 +413,7 @@ void sanitise (float* v) {
     bool used[kNumFx] {}; bool ok = true;
     for (int i = 0; i < kNumFx; ++i) { const int e = (int) v[P_ORDER + i]; if (used[e]) ok = false; used[e] = true; }
     if (! ok) for (int i = 0; i < kNumFx; ++i) v[P_ORDER + i] = t[(size_t) (P_ORDER + i)].def;
+    if (v[P_WARP + warp::LoopEnd] <= v[P_WARP + warp::LoopStart]) { v[P_WARP + warp::LoopStart] = 0; v[P_WARP + warp::LoopEnd] = kWarpCells; }
 }
 
 const std::vector<MacroLink>& macroLinks() {

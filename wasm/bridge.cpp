@@ -7,7 +7,7 @@ using namespace singular;
 #define API extern "C" EMSCRIPTEN_KEEPALIVE
 
 static Engine engine;
-static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + 8];
+static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + Engine::kMeters];
 static std::unique_ptr<Wavetable> user[2];
 static std::vector<float> import_, frames_;
 static std::string json;
@@ -29,10 +29,10 @@ API void sg_wheel (float w) { engine.modWheel (w); }
 API void sg_pressure (float w) { engine.pressure (w); }
 API void sg_transport (double bpm, int playing) { engine.setTransport (bpm, playing != 0, playing ? engine.beatPosition() : 0); }
 API int sg_count() { return P_COUNT; }
-API int sg_snapshot_size() { return P_COUNT + SrcCount + 8; }
+API int sg_snapshot_size() { return P_COUNT + SrcCount + Engine::kMeters; }
 API float* sg_snapshot() {
     std::memcpy (snapshot, engine.liveNorms(), sizeof (float) * P_COUNT); std::memcpy (snapshot + P_COUNT, engine.liveSources(), sizeof (float) * SrcCount);
-    float* x = snapshot + P_COUNT + SrcCount; x[0] = engine.peakL(); x[1] = engine.peakR(); x[2] = (float) engine.activeVoices(); x[3] = (float) engine.currentStep(); x[4] = (float) engine.beatPosition(); x[5] = engine.correlation(); x[6] = engine.lowCorrelation(); x[7] = engine.gainReduction(); return snapshot;
+    engine.meters (snapshot + P_COUNT + SrcCount); return snapshot;
 }
 API const char* sg_table() { json = paramTableJson(); return json.c_str(); }
 
@@ -40,7 +40,7 @@ static void install (int slot, std::unique_ptr<Wavetable> t) { engine.swapUserTa
 API float* sg_import (int n) { import_.assign ((size_t) n, 0.f); return import_.data(); }
 // Returns the number of cycles found; they can be read back (2048 samples each) from sg_frames to be stored in a preset.
 API int sg_table_from_audio (int slot, double sr) { frames_.clear(); auto t = tableFromAudio (import_.data(), (int) import_.size(), sr, &frames_); if (! t) return 0; const int f = t->frames; install (slot, std::move (t)); return f; }
-API int sg_table_from_frames (int slot, int frames, int size) { auto t = tableFromFrames (import_.data(), frames, size); if (! t) return 0; install (slot, std::move (t)); return frames; }
+API int sg_table_from_frames (int slot, int frames, int size, int keep) { auto t = tableFromFrames (import_.data(), frames, size, keep != 0); if (! t) return 0; install (slot, std::move (t)); return frames; }
 API float* sg_frames() { return frames_.data(); }
 API void sg_table_clear (int slot) { install (slot, nullptr); }
 
@@ -48,3 +48,5 @@ static const Wavetable* const* users() { static const Wavetable* u[2]; u[0] = us
 API float* sg_view_osc (int osc, int n) { oscillatorPreview (state, osc, users(), scratch, n); return scratch; }
 API float* sg_view_table (int table, float pos, int n) { tablePreview (table, pos, users(), scratch, n); return scratch; }
 API float* sg_view_filter (int type, float cut, float res, float mix, float morph, int n) { filterResponse (type, cut, res, mix, morph, scratch, n); return scratch; }
+API float* sg_view_triggers (int slot, double from, double to, int max, int* count) { static float ev[4 * 128]; *count = triggerPreview (state, slot, from, to, ev, max > 128 ? 128 : max); return ev; }
+API int* sg_int() { static int i; return &i; }

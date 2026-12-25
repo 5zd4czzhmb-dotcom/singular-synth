@@ -7,6 +7,8 @@ import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/views.css";
 import "./styles/desktop.css";
+import "./styles/psyche.css";
+import "./styles/wavetable.css";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { boot } from "./engine/core";
@@ -28,6 +30,8 @@ boot().then(async () => {
   else store.init();
   // Safari only unlocks sound at the end of a touch, and suspends it after a call or an app switch.
   for (const ev of ["pointerup", "touchend", "click", "keydown"]) addEventListener(ev, () => { if (!audio.running) audio.start().catch(() => store.say("Sound could not start in this browser.")); }, { capture: true, passive: true });
+  // a file dropped beside a target must not replace the page
+  for (const ev of ["dragover", "drop"]) addEventListener(ev, (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); });
   createRoot(root).render(<Guard><App /></Guard>);
   requestAnimationFrame(() => setTimeout(() => audio.warm(), 60));
   if (!__SINGLE__ && !plugin && import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

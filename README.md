@@ -8,7 +8,7 @@ Un synthétiseur, un seul moteur audio en C++20, deux formes : un plugin **VST3*
 | `plugin/` | Plugin VST3 (JUCE 9) et test qui le charge comme un DAW |
 | `web/` | Application web (React, TypeScript, Vite), aussi utilisée comme interface du plugin |
 | `wasm/` | Compilation du moteur pour le navigateur |
-| `presets/` | Sources des 101 presets et banque générée `factory.json` |
+| `presets/` | Sources des 111 presets et banque générée `factory.json` |
 | `docs/` | [Installer dans FL Studio](docs/INSTALLATION.md) · [Compiler](docs/COMPILATION.md) · [Mettre le site à jour](docs/SITE.md) · [Documentation technique](docs/TECHNIQUE.md) |
 
 Chaque envoi sur `main` teste tout et compile les plugins Windows et macOS (onglet *Actions* de GitHub, section *Artifacts*).

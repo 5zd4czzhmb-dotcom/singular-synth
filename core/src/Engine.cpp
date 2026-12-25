@@ -1,5 +1,6 @@
 #include "singular/Engine.h"
 #include "Effects.h"
+#include "Mutation.h"
 #include "Voice.h"
 
 namespace singular {
@@ -42,6 +43,7 @@ struct Engine::Impl {
     float globals[SrcCount] {}, focus[SrcCount] {}; const Voice* focusVoice = nullptr;
     // effects
     std::unique_ptr<Effect> effects[kNumFx]; int fxIdle[kNumFx] {};
+    PsyEngine psyStage; WarpEngine warpStage; TriggerEngine trigStage; float stageGate[3] {}; double freeSecs = 0; float clockNow[2] {};
     // transport
     double bpm = 145, beats = 0, freeBeats = 0; bool playing = false, hostClock = false, wasPlaying = false;
     // sequencer
@@ -62,6 +64,7 @@ struct Engine::Impl {
         for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
         for (int i = 0; i < kNumFx; ++i) { if (! effects[i]) effects[i] = makeEffect (i); effects[i]->allocate (fs); fxIdle[i] = 1; }
         voiceRoutes.reserve (128); globalRoutes.reserve (128);
+        psyStage.allocate (fs); warpStage.allocate (fs); trigStage.allocate (fs);
         for (auto& h : hb) h.reset();
         lim.reset(); outPos = kTick; fade = 1; fadeState = 0; numHeld = 0; seqStop();
         for (auto& l : lfos) l.restart (rng);
@@ -95,6 +98,7 @@ struct Engine::Impl {
     void applyPending() {
         for (auto& v : voices) v.hardStop();
         for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; fxFade[i] = 0; }
+        resetStages();
         seqStop(); numHeld = 0; previewNote = -1; forceSeq = false;
         std::copy (pending, pending + P_COUNT, target); sanitise (target);
         for (int i = 0; i < P_COUNT; ++i) { cur[i] = toNorm (i, target[i]); base[i] = target[i]; }
@@ -131,6 +135,7 @@ struct Engine::Impl {
         if (! slot) { slot = &voices[0]; for (auto& v : voices) if (v.dying() && v.order < slot->order) slot = &v; }
         const auto c = context();
         slot->order = ++counter;
+        if (target[P_WARP + warp::Loop] < .5f) warpStage.trigger (playing ? beats : freeBeats);
         slot->start (note, vel, accent, glide && counter > 1 ? glideFrom : (float) note, c, counter);
         lastPitch = (float) note; focusVoice = slot;
     }
@@ -269,6 +274,21 @@ struct Engine::Impl {
             effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
         }
 
+        // ---- Psychedelic Engine, Time & Volume, Random Triggers
+        {
+            MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
+            if (focusVoice) mc.noteHz = 440 * std::exp2 ((focusVoice->pitch() - 69) / 12);
+            freeSecs += dt; clockNow[0] = (float) mc.beats; clockNow[1] = (float) (mc.secs * 2);
+            const int on[] { P_PSY + psy::On, P_WARP + warp::On, P_TRIG + trig::Active };
+            for (int s = 0; s < 3; ++s) {
+                const float want = target[on[s]] > .5f ? 1.f : 0.f; if (want == 0 && stageGate[s] == 0) continue;
+                const float before = stageGate[s]; stageGate[s] = clampf (before + (want > 0 ? dt : -dt) / .012f, 0, 1);
+                if (s == 0) { if (before == 0) psyStage.reset(); psyStage.process (real + P_PSY, stageGate[0], mc, L, R, kTick); }
+                else if (s == 1) { if (before == 0) warpStage.reset(); warpStage.process (real + P_WARP, stageGate[1], mc, L, R, kTick); }
+                else { if (before == 0) trigStage.reset(); trigStage.process (target + P_TRIG, stageGate[2], mc, L, R, kTick); }
+            }
+        }
+
         // ---- master
         const float tone = real[P_GLOB + glob::Tone], gLo = dbToGain (-5.f * tone), gHi = dbToGain (9.f * tone - (tone > 0 ? 2.f * tone : 0.f));
         vol.to (dbToGain (real[P_GLOB + glob::Volume]) * 2.2f, 1.f / kTick);
@@ -309,7 +329,8 @@ struct Engine::Impl {
     float normCache[P_COUNT] {}, normKey[P_COUNT] {};
     float toNormFast (int i) { if (normKey[i] != target[i]) { normKey[i] = target[i]; normCache[i] = toNorm (i, target[i]); } return normCache[i]; }
     const float* idleSources() { for (int i = 0; i < kNumLfos; ++i) idle[SrcLfo1 + i] = lfoValues[i]; return idle; }
-    void hardReset() { for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) { tiltLo[c].z = dcb[c].z = lowL[c].z = lowR[c].z = 0; for (auto& x : corr[c]) x = 0; } }
+    void resetStages() { psyStage.reset(); warpStage.reset(); trigStage.reset(); for (auto& g : stageGate) g = 0; }
+    void hardReset() { resetStages(); for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) { tiltLo[c].z = dcb[c].z = lowL[c].z = lowR[c].z = 0; for (auto& x : corr[c]) x = 0; } }
 };
 
 Engine::Engine() : d (std::make_unique<Impl>()) {
@@ -356,6 +377,12 @@ float Engine::peakR() const { return d->pkR; }
 float Engine::correlation() const { return d->correlation (0); }
 float Engine::lowCorrelation() const { return d->correlation (1); }
 float Engine::gainReduction() const { return -20.f * std::log10 (std::max (.01f, 1.f - d->reduction)); }
+void Engine::meters (float* o) const {
+    const auto& w = d->warpStage; const auto& p = d->psyStage; const auto* g = d->stageGate;
+    const float v[] { peakL(), peakR(), (float) activeVoices(), (float) currentStep(), (float) beatPosition(), correlation(), lowCorrelation(), gainReduction(),
+                      g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f };
+    static_assert (std::size (v) == kMeters); std::copy (v, v + kMeters, o);
+}
 int Engine::activeVoices() const { return d->voiceCount; }
 int Engine::currentStep() const { return d->seqStep; }
 double Engine::beatPosition() const { return d->beats; }
@@ -365,6 +392,14 @@ const float* Engine::scope() const { return d->scopeBuf; }
 int Engine::scopePos() const { return d->scopeW; }
 
 // -------------------------------------------------------------------- display helpers
+int triggerPreview (const float* v, int slot, double from, double to, float* out, int maxEvents) {
+    const float* p = v + P_TRIG + trig::Slots + std::clamp (slot, 0, kNumTriggers - 1) * trig::Count; const double every = triggerInterval (p); int n = 0;
+    for (int64_t k = std::max<int64_t> (0, (int64_t) std::floor (from / every) - 1); n < maxEvents && (double) k * every < to; ++k) {
+        const auto e = triggerEvent (p, slot, (int) v[P_TRIG + trig::Seed], k); if ((k == 0 && ! e.fires) || e.start + e.length < from || e.start > to) continue;
+        const float r[] { (float) e.start, e.length, e.amount, e.fires ? 1.f : 0.f }; std::copy (r, r + 4, out + n * 4); ++n;
+    }
+    return n;
+}
 void tablePreview (int table, float pos, const Wavetable* const user[2], float* out, int n) {
     static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
     Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];

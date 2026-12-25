@@ -114,7 +114,7 @@ void SingularProcessor::loadPreset (const PresetState& s, bool tellHost) {
 }
 void SingularProcessor::queueTable (int slot, const UserTableData& t) {
     collectTables();
-    const Wavetable* w = t.isEmpty() ? nullptr : tableFromFrames (t.cycles.data(), t.frames, t.size).release();
+    const Wavetable* w = t.isEmpty() ? nullptr : tableFromFrames (t.cycles.data(), t.frames, t.size, t.keepLevels).release();
     bool sent = false; inFifo.write (1).forEach ([&] (int i) { inMoves[(size_t) i] = { slot, w }; sent = true; });
     if (! sent) delete w;                                       // audio is not running and the queue is full
 }
