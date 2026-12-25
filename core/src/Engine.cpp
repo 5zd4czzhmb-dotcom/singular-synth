@@ -1,5 +1,6 @@
 #include "singular/Engine.h"
 #include "Effects.h"
+#include "Atmosphere.h"
 #include "Mutation.h"
 #include "Voice.h"
 
@@ -45,7 +46,7 @@ struct Engine::Impl {
     float globals[SrcCount] {}, focus[SrcCount] {}; const Voice* focusVoice = nullptr;
     // effects
     std::unique_ptr<Effect> effects[kNumFx]; int fxIdle[kNumFx] {};
-    PsyEngine psyStage; WarpEngine warpStage; TriggerEngine trigStage; float stageGate[3] {}; double freeSecs = 0; float clockNow[2] {};
+    AtmosphereEngine airStage; PsyEngine psyStage; WarpEngine warpStage; TriggerEngine trigStage; float stageGate[4] {}; double freeSecs = 0; float clockNow[2] {};
     // transport
     double bpm = 145, beats = 0, freeBeats = 0; bool playing = false, hostClock = false, wasPlaying = false;
     // sequencer
@@ -66,7 +67,7 @@ struct Engine::Impl {
         for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
         for (int i = 0; i < kNumFx; ++i) { if (! effects[i]) effects[i] = makeEffect (i); effects[i]->allocate (fs); fxIdle[i] = 1; }
         voiceRoutes.reserve (128); globalRoutes.reserve (128);
-        psyStage.allocate (fs); warpStage.allocate (fs); trigStage.allocate (fs);
+        airStage.allocate (fs); psyStage.allocate (fs); warpStage.allocate (fs); trigStage.allocate (fs);
         for (auto& h : hb) h.reset();
         lim.reset(); outPos = kTick; fade = 1; fadeState = 0; numHeld = 0; seqStop();
         for (auto& l : lfos) l.restart (rng);
@@ -280,12 +281,16 @@ struct Engine::Impl {
             effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
         }
 
-        // ---- Psychedelic Engine, Time & Volume, Random Triggers
+        // ---- Atmospheric Engine, Psychedelic Engine, Time & Volume, Random Triggers
         {
             MutationClock mc; mc.fs = fs; mc.bpm = (float) bpm; mc.beats = playing ? b0 : freeBeats - (b1 - b0); mc.secs = playing ? b0 * 60 / bpm : freeSecs;
             if (focusVoice) mc.noteHz = 440 * std::exp2 ((focusVoice->pitch() - 69) / 12);
             freeSecs += dt; clockNow[0] = (float) mc.beats; clockNow[1] = (float) (mc.secs * 2);
             const int on[] { P_PSY + psy::On, P_WARP + warp::On, P_TRIG + trig::Active };
+            {   // the Atmospheric Engine comes first, so that the other stages act on the whole scene
+                const float want = target[P_ATMOS + atmos::On] > .5f ? 1.f : 0.f, before = stageGate[3];
+                if (want > 0 || before > 0) { if (before == 0) airStage.reset(); stageGate[3] = clampf (before + (want > 0 ? dt : -dt) / .03f, 0, 1); airStage.process (real + P_ATMOS, stageGate[3], mc, L, R, kTick); }
+            }
             for (int s = 0; s < 3; ++s) {
                 const float want = target[on[s]] > .5f ? 1.f : 0.f; if (want == 0 && stageGate[s] == 0) continue;
                 const float before = stageGate[s]; stageGate[s] = clampf (before + (want > 0 ? dt : -dt) / .012f, 0, 1);
@@ -335,7 +340,7 @@ struct Engine::Impl {
     float normCache[P_COUNT] {}, normKey[P_COUNT] {};
     float toNormFast (int i) { if (normKey[i] != target[i]) { normKey[i] = target[i]; normCache[i] = toNorm (i, target[i]); } return normCache[i]; }
     const float* idleSources() { for (int i = 0; i < kNumLfos; ++i) idle[SrcLfo1 + i] = lfoValues[i]; return idle; }
-    void resetStages() { psyStage.reset(); warpStage.reset(); trigStage.reset(); for (auto& g : stageGate) g = 0; }
+    void resetStages() { airStage.reset(); psyStage.reset(); warpStage.reset(); trigStage.reset(); for (auto& g : stageGate) g = 0; }
     void hardReset() { resetStages(); for (auto& v : voices) v.hardStop(); for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; } lim.reset(); for (auto& h : hb) h.reset(); for (int c = 0; c < 2; ++c) { tiltLo[c].z = dcb[c].z = lowL[c].z = lowR[c].z = 0; for (auto& x : corr[c]) x = 0; } }
 };
 
@@ -396,7 +401,8 @@ float Engine::gainReduction() const { return -20.f * std::log10 (std::max (.01f,
 void Engine::meters (float* o) const {
     const auto& w = d->warpStage; const auto& p = d->psyStage; const auto* g = d->stageGate;
     const float v[] { peakL(), peakR(), (float) activeVoices(), (float) currentStep(), (float) beatPosition(), correlation(), lowCorrelation(), gainReduction(),
-                      g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f };
+                      g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f,
+                      g[3] > 0 ? d->airStage.activity : 0.f, d->airStage.drift[0], d->airStage.drift[1], g[3] > 0 ? (float) d->airStage.grainsAlive : 0.f };
     static_assert (std::size (v) == kMeters); std::copy (v, v + kMeters, o);
 }
 int Engine::activeVoices() const { return d->voiceCount; }

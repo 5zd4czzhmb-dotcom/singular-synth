@@ -37,7 +37,20 @@ int main (int argc, char** argv) {
     vol->setValue (0.f); auto mute = run (*p, t, 48000, 256, 1, note (41, true)); vol->setValue (.8f); auto loud = run (*p, t, 48000, 256, 1); check (mute.last < loud.peak * .05f, "volume automation, " + juce::String (mute.last, 4) + " -> " + juce::String (loud.peak, 3));
     run (*p, t, 48000, 256, 1, note (41, false)); check (cut->getText (1.f, 30).contains ("Hz"), "text of cutoff: " + cut->getText (.5f, 30));
     // host transport drives the sequencer
-    find (*p, "BASSLINE Sequencer")->setValue (1.f); t.playing = true; auto seq = run (*p, t, 48000, 256, 2); check (seq.peak > .03f, "sequencer follows the host, " + juce::String (seq.peak, 3)); t.playing = false; run (*p, t, 48000, 256, 3); check (run (*p, t, 48000, 256, .2).peak < 2e-3f, "stops with the host");
+    find (*p, "SEQUENCER Sequencer")->setValue (1.f); t.playing = true; auto seq = run (*p, t, 48000, 256, 2); check (seq.peak > .03f, "sequencer follows the host, " + juce::String (seq.peak, 3)); t.playing = false; run (*p, t, 48000, 256, 3); check (run (*p, t, 48000, 256, .2).peak < 2e-3f, "stops with the host");
+    // every parameter by itself: it takes the value of an automation clip, keeps it, reports it, and moves nothing else
+    {
+        auto e = make (48000, 64); e->prepareToPlay (48000, 64); const auto& all = e->getParameters(); juce::AudioBuffer<float> b (2, 64); juce::MidiBuffer m; juce::StringArray names; int wrong = 0, moved = 0; juce::Random dice (5);
+        for (auto* x : all) names.add (x->getName (200)); const int total = names.size(); names.removeDuplicates (false); check (names.size() == total, juce::String (total) + " parameters, every name different");
+        std::vector<float> before; for (auto* x : all) before.push_back (x->getValue());
+        for (int i = 0; i < all.size(); ++i) {
+            const float to = dice.nextFloat(); all[i]->setValue (to); e->processBlock (b, m); const float got = all[i]->getValue(); const int steps = all[i]->getNumSteps(); const float want = steps < 1000 ? std::round (to * (float) (steps - 1)) / (float) (steps - 1) : to;
+            if (std::abs (got - want) > 2e-3f) { if (++wrong < 6) std::printf ("     %s: %g became %g\n", all[i]->getName (100).toRawUTF8(), (double) to, (double) got); } before[(size_t) i] = got;
+            if (i % 16 == 0 || i == all.size() - 1) for (int k = 0; k < all.size(); ++k) if (std::abs (all[k]->getValue() - before[(size_t) k]) > 1e-4f) ++moved;
+        }
+        check (wrong == 0 && moved == 0, "every parameter follows automation on its own"); juce::MemoryBlock s; e->getStateInformation (s); auto f = make (48000, 64); f->prepareToPlay (48000, 64); f->setStateInformation (s.getData(), (int) s.getSize());
+        int lost = 0; for (int i = 0; i < all.size(); ++i) if (std::abs (f->getParameters()[i]->getValue() - all[i]->getValue()) > 2e-3f && ++lost < 6) std::printf ("     lost: %s\n", all[i]->getName (100).toRawUTF8()); check (lost == 0, "every parameter is saved with the project");
+    }
     // project recall
     cut->setValue (.31f); find (*p, "OSC 2 On")->setValue (1.f); run (*p, t, 48000, 256, .1); juce::MemoryBlock state; p->getStateInformation (state);
     auto q = make (48000, 256); q->prepareToPlay (48000, 256); q->setStateInformation (state.getData(), (int) state.getSize()); juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; for (int i = 0; i < 20; ++i) q->processBlock (b, m);

@@ -49,7 +49,7 @@ public:
     double beatPosition() const;
     const float* liveNorms() const;                         // P_COUNT modulated, normalised values for the display
     const float* liveSources() const;                       // SrcCount
-    static constexpr int kMeters = 17;
+    static constexpr int kMeters = 21;
     void meters (float* out) const;                         // everything above plus the state of the last three stages, in the order of web/src/engine/host.ts
     const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
     static constexpr int kScopeSize = 4096;

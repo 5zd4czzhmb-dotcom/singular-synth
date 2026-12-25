@@ -70,11 +70,17 @@ void SingularEditor::receive (const var& m) {
         for (int i = 0; i < P_COUNT; ++i) s.values[(size_t) i] = (float) (double) a->getReference (i);
         sanitise (s.values.data()); processor.loadPreset (s, true);
     }
-    else if (t == "table") { const int slot = m["slot"]; if (slot == 0 || slot == 1) processor.setUserTable (slot, PresetFormat::tableFromVar (m["table"])); }
+    else if (t == "table") { const int slot = m["slot"]; if (slot >= 0 && slot < kUserTables) processor.setUserTable (slot, PresetFormat::tableFromVar (m["table"])); }
     else if (t == "info") {
         PresetInfo i; i.name = m["name"].toString().substring (0, 60); i.category = m["category"].toString(); i.description = m["description"].toString(); i.preview = m["preview"]; i.dirty = m["dirty"];
         if (const auto* a = m["tags"].getArray()) for (auto& x : *a) i.tags.add (x.toString());
         processor.setInfo (i);
+    }
+    else if (t == "menu") {                                      // the host's own menu for a parameter: in FL Studio, "Link to controller", "Create automation clip"...
+        const int i = m["i"]; std::unique_ptr<juce::HostProvidedContextMenu> menu;
+        if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (i)) menu = c->getContextMenuForParameter (h);
+        if (menu != nullptr) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
+        else web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "nomenu" }, { "i", i } }));
     }
     else if (t == "transport") processor.setLocalPlay (m["play"], juce::jlimit (20.0, 400.0, (double) m["bpm"]));
     else if (t == "store") {

@@ -56,7 +56,7 @@ var toVar (const PresetState& s) {
     }
     o->setProperty ("mods", mods);
     juce::Array<var> order; for (int k = 0; k < kNumFx; ++k) order.add (fxIds()[(int) s.values[(size_t) (P_ORDER + k)]]); o->setProperty ("fxOrder", order);
-    if (! s.tables[0].isEmpty() || ! s.tables[1].isEmpty()) { juce::Array<var> t; for (auto& x : s.tables) t.add (tableToVar (x)); o->setProperty ("userTables", t); }
+    if (std::any_of (s.tables.begin(), s.tables.end(), [] (auto& x) { return ! x.isEmpty(); })) { juce::Array<var> t; for (auto& x : s.tables) t.add (tableToVar (x)); o->setProperty ("userTables", t); }
     return root;
 }
 
@@ -78,7 +78,7 @@ bool fromVar (const var& j, PresetState& out) {
         s.values[(size_t) (P_MOD + m * 3)] = (float) src; s.values[(size_t) (P_MOD + m * 3 + 1)] = (float) dst; s.values[(size_t) (P_MOD + m * 3 + 2)] = juce::jlimit (-1.f, 1.f, (float) (double) r["amt"]);
     }
     if (const auto* order = j["fxOrder"].getArray(); order != nullptr && order->size() == kNumFx) for (int k = 0; k < kNumFx; ++k) s.values[(size_t) (P_ORDER + k)] = (float) juce::jmax (0, fxIds().indexOf (order->getReference (k).toString()));
-    if (const auto* t = j["userTables"].getArray()) for (int k = 0; k < juce::jmin (2, t->size()); ++k) s.tables[(size_t) k] = tableFromVar (t->getReference (k));
+    if (const auto* t = j["userTables"].getArray()) for (int k = 0; k < juce::jmin (kUserTables, t->size()); ++k) s.tables[(size_t) k] = tableFromVar (t->getReference (k));
     sanitise (s.values.data());
     s.info.name = j["name"].toString().substring (0, 60); s.info.category = j["category"].toString(); s.info.description = j["description"].toString(); s.info.preview = j["preview"]; s.info.bpm = juce::jlimit (0.0, 400.0, (double) j["bpm"]);
     if (const auto* t = j["tags"].getArray()) for (auto& x : *t) s.info.tags.add (x.toString());

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(SingularCore LANGUAGES CXX)
-add_library(singular_core STATIC src/Params.cpp src/Wavetable.cpp src/Recipes.cpp src/Library.cpp src/Voice.cpp src/Effects.cpp src/Mutation.cpp src/Engine.cpp)
+add_library(singular_core STATIC src/Params.cpp src/Wavetable.cpp src/Recipes.cpp src/Library.cpp src/Voice.cpp src/Effects.cpp src/Mutation.cpp src/Atmosphere.cpp src/Engine.cpp)
 target_include_directories(singular_core PUBLIC include)
 target_compile_features(singular_core PUBLIC cxx_std_20)
 set_target_properties(singular_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
