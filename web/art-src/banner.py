@@ -15,6 +15,8 @@ Y = np.arange(H, dtype=np.float32)[:, None]
 smooth = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 MINT, GREEN, CYAN, VIOLET = np.array([95, 240, 182.]), np.array([70, 205, 120.]), np.array([70, 190, 215.]), np.array([128, 118, 220.])
 
+PATHS = None
+
 
 def half(seed):
     r = np.random.default_rng(seed)
@@ -32,6 +34,8 @@ def half(seed):
 
     def cable(x0, x1, y, rad, kind, light=1.0, tint=MINT):
         nonlocal rgb, alpha, glow
+        if PATHS is not None:
+            PATHS.append((x0, x1, np.array(y, np.float32), rad, kind))   # read by branches.py
         u = np.clip((X - x0) / (x1 - x0), 0, 1)
         rr = rad * (1 - .62 * u ** 1.3) + .5
         slope = np.gradient(y)

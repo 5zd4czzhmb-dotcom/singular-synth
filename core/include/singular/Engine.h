@@ -51,6 +51,7 @@ public:
     const float* liveSources() const;                       // SrcCount
     static constexpr int kMeters = 24;
     void meters (float* out) const;                         // everything above plus the state of the last three stages, in the order of web/src/engine/host.ts
+    const float* noteStarts() const;                        // 17 values: notes begun so far (modulo 4096), then note and velocity of the last eight, the k-th at k modulo 8
     const float* noteLights() const;                        // 128 values, 0 .. 1: velocity and amplitude envelope of the notes sounding on each key
     const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
     static constexpr int kScopeSize = 4096;

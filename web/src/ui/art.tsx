@@ -8,6 +8,7 @@ import jawPhone from "../art/jaw-phone.webp";
 import phone from "../art/skull-phone.webp";
 import { audio } from "../engine/audio";
 import { alive, onAlive } from "./alive";
+import { Flow } from "./Flow";
 import { COLORS, onFrame, reducedMotion, stage, useCanvas } from "./frame";
 
 const LETTERS = ["M34 4H9a5 5 0 00-5 5v4a5 5 0 005 5h20a5 5 0 015 5v4a5 5 0 01-5 5H4", "M46 4v28", "M58 32V8l26 20V4", "M126 4H101a5 5 0 00-5 5v18a5 5 0 005 5h20a5 5 0 005-5v-8h-13", "M138 4v23a5 5 0 005 5h20a5 5 0 005-5V4", "M180 4v23a5 5 0 005 5h22", "M214 32L229 5l15 27M237 32h-12", "M256 32V4h24a5 5 0 015 5v5a5 5 0 01-5 5h-24M271 19l14 13"];
@@ -52,9 +53,9 @@ function useGlow() {
   return ref;
 }
 const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
-export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Jaw kind="phone" /><Eyes /></div></div>;
+export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
 /** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
-export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div>;
+export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {

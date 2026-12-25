@@ -33,5 +33,5 @@ Après le passage de la 2.1 à la 3, vérifie les clips d'automation posés sur 
 - **Moduler** : touche une source (LFO 1, Env 2...) puis tourne un bouton, ou glisse la source sur le bouton.
 - **Fenêtre** : tire un coin pour l'agrandir, tout le rack suit. L'icône sous le menu, en haut à droite, réduit le bandeau.
 - **Presets** : tes sons et favoris sont gardés pour tous tes projets. *Export* crée un fichier que la version web sait importer, et inversement.
-- **Animation** : le crâne ouvre la bouche avec le volume réel et les touches s'allument avec leurs notes, y compris celles du piano roll. Réglages et arrêt dans le menu en haut à droite, *Animation*.
+- **Animation** : le crâne ouvre la bouche avec le volume réel et les touches s'allument avec leurs notes, y compris celles du piano roll, et des vagues de lumière parcourent les branches du crâne. *Branch Colors* éteint seulement les couleurs, *Branch Animation* toute la lumière des branches ; la mâchoire continue. Réglages et arrêt dans le menu en haut à droite, *Animation*.
 - **CPU** : dans MASTER, *Eco* désactive le suréchantillonnage des oscillateurs. Baisse *Voices* pour les nappes.

@@ -56,7 +56,7 @@ struct Engine::Impl {
     // master
     Limiter lim; Ramp vol; OnePole tiltLo[2], dcb[2]; float fade = 1; int fadeState = 0;  // 0 idle, 1 fading out, 2 fading in
     float outBuf[2][kTick] {}; int outPos = kTick;
-    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float lights[128] {}, level = 0, lowLevel = 0, highLevel = 0; OnePole highSplit; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
+    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float lights[128] {}, starts[17] {};   /* how many notes have begun, then the last eight: number, velocity */ float level = 0, lowLevel = 0, highLevel = 0; OnePole highSplit; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
 
     void prepare (double sr) {
         fs = (float) sr; dt = kTick / fs;
@@ -123,6 +123,7 @@ struct Engine::Impl {
         return c;
     }
     void play (int note, float vel, bool accent, bool slide) {
+        const int nth = (int) starts[0] % 8; starts[1 + 2 * nth] = (float) note; starts[2 + 2 * nth] = vel; starts[0] = (float) (((int) starts[0] + 1) % 4096);   // for the display
         const int mode = (int) target[P_GLOB + glob::VoiceMode];
         Voice* cur_ = nullptr;
         for (auto& v : voices) if (v.active() && ! v.dying() && (! cur_ || v.order > cur_->order)) cur_ = &v;
@@ -423,6 +424,7 @@ void Engine::meters (float* o) const {
     static_assert (std::size (v) == kMeters); std::copy (v, v + kMeters, o);
 }
 const float* Engine::noteLights() const { return d->lights; }
+const float* Engine::noteStarts() const { return d->starts; }
 int Engine::activeVoices() const { return d->voiceCount; }
 int Engine::currentStep() const { return d->seqStep; }
 double Engine::beatPosition() const { return d->beats; }
