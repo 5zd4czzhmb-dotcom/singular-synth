@@ -1,0 +1,136 @@
+#include "vortex/Params.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace vortex {
+static std::vector<ParamInfo> build() {
+    std::vector<ParamInfo> t ((size_t) P_COUNT);
+    const auto set = [&] (int i, std::string id, std::string group, std::string name, float lo, float hi, float def, Curve c, std::string unit = "") { t[(size_t) i] = { std::move (id), std::move (group), std::move (name), lo, hi, def, c, std::move (unit), {} }; };
+    const auto list = [&] (int i, std::string id, std::string group, std::string name, std::vector<std::string> choices, int def) { const auto n = (float) choices.size() - 1; t[(size_t) i] = { std::move (id), std::move (group), std::move (name), 0, n, (float) def, Curve::List, "", std::move (choices) }; };
+    using enum Curve;
+    for (int o = 0; o < kOps; ++o) {
+        const auto n = std::to_string (o + 1); const auto id = "op" + n + "_", g = "OP " + n; const auto p = [o] (int f) { return opParam (o, f); };
+        list (p (op::On), id + "on", g, "On", { "Off", "On" }, o == 0);
+        list (p (op::Wave), id + "wave", g, "Waveform", { "Sine", "Triangle", "Saw", "Square" }, 0);
+        set (p (op::Ratio), id + "ratio", g, "Ratio", .25f, 32, 1, Log, "x");
+        set (p (op::Fine), id + "fine", g, "Fine", -100, 100, 0, Linear, "ct");
+        set (p (op::Phase), id + "phase", g, "Phase", 0, 360, 0, Linear, "deg");
+        set (p (op::Level), id + "level", g, "Level", 0, 1, 1, Linear, "%");
+        set (p (op::Pan), id + "pan", g, "Pan", -1, 1, 0, Linear, "pan");
+        set (p (op::Feedback), id + "fb", g, "Feedback", 0, 1, 0, Linear, "%");
+        list (p (op::Mode), id + "mode", g, "Mod Type", { "PM", "FM", "AM", "Ring" }, 0);
+        set (p (op::Mod), id + "mod", g, "Mod Amount", 0, 16, o == 0 ? 0.f : 2.f, Square, "");      // operator 1 modulates operator 2, one sample late: cross modulation
+        set (p (op::A), id + "a", g, "Attack", .0002f, 8, .001f, Log, "s");
+        set (p (op::D), id + "d", g, "Decay", .002f, 12, .4f, Log, "s");
+        set (p (op::S), id + "s", g, "Sustain", 0, 1, 1, Linear, "%");
+        set (p (op::R), id + "r", g, "Release", .003f, 12, .06f, Log, "s");
+    }
+    std::vector<std::string> algos; for (int a = 0; a < kAlgorithms; ++a) algos.push_back (algorithm (a).name);
+    list (P_ALGO, "algo", "FM", "Algorithm", algos, 2);
+    set (P_FM, "fm", "FM", "FM Amount", 0, 2, 1, Linear, "%");
+    set (P_SUB, "sub", "SUB & NOISE", "Sub", 0, 1, 0, Linear, "%");
+    list (P_SUBWAVE, "sub_wave", "SUB & NOISE", "Sub Wave", { "Sine", "Triangle", "Saw", "Square" }, 0);
+    list (P_SUBOCT, "sub_oct", "SUB & NOISE", "Sub Octave", { "-1", "-2" }, 0);
+    set (P_NOISE, "noise", "SUB & NOISE", "Noise", 0, 1, 0, Linear, "%");
+    set (P_NOISECOL, "noise_col", "SUB & NOISE", "Noise Colour", 0, 1, 1, Linear, "%");
+    set (P_FOLD, "fold", "SHAPE", "Fold", 0, 1, 0, Linear, "%");
+    set (P_DRIVE, "drive", "SHAPE", "Drive", 0, 1, 0, Linear, "%");
+    list (P_FTYPE, "flt_type", "FILTER", "Type", { "Off", "Low 12", "Low 24", "Band", "High", "Notch" }, LP12);
+    set (P_CUT, "flt_cut", "FILTER", "Cutoff", 20, 20000, 20000, Log, "Hz");
+    set (P_RES, "flt_res", "FILTER", "Resonance", 0, 1, 0, Linear, "%");
+    set (P_FENV, "flt_env", "FILTER", "Envelope", -96, 96, 0, Linear, "st");
+    set (P_FKEY, "flt_key", "FILTER", "Key Track", 0, 1, 0, Linear, "%");
+    set (P_FA, "flt_a", "FILTER", "Attack", .0002f, 8, .001f, Log, "s");
+    set (P_FD, "flt_d", "FILTER", "Decay", .002f, 12, .25f, Log, "s");
+    set (P_FS, "flt_s", "FILTER", "Sustain", 0, 1, 0, Linear, "%");
+    set (P_FR, "flt_r", "FILTER", "Release", .003f, 12, .1f, Log, "s");
+    set (P_PENV, "pitch_env", "PITCH", "Sweep", -60, 60, 0, Linear, "st");
+    set (P_PDEC, "pitch_dec", "PITCH", "Sweep Time", .003f, 2, .05f, Log, "s");
+    list (P_PLAY, "play", "VOICE", "Mode", { "Poly", "Mono", "Legato" }, Poly);
+    { std::vector<std::string> n; for (int i = 1; i <= 16; ++i) n.push_back (std::to_string (i)); list (P_VOICES, "voices", "VOICE", "Voices", n, 7); }
+    set (P_GLIDE, "glide", "VOICE", "Glide", 0, 1, 0, Square, "s");
+    { std::vector<std::string> n; for (int i = 0; i <= 24; ++i) n.push_back (std::to_string (i)); list (P_BEND, "bend", "VOICE", "Bend Range", n, 2); }
+    set (P_VELAMP, "vel_amp", "VOICE", "Velocity > Volume", 0, 1, .5f, Linear, "%");
+    set (P_VELFM, "vel_fm", "VOICE", "Velocity > FM", 0, 1, 0, Linear, "%");
+    set (P_WHEELFM, "wheel_fm", "VOICE", "Wheel > FM", 0, 1, .5f, Linear, "%");
+    set (P_TOUCHCUT, "touch_cut", "VOICE", "Aftertouch > Cutoff", -48, 48, 0, Linear, "st");
+    list (P_QUALITY, "quality", "MASTER", "Oversampling", { "1x", "2x", "4x", "8x" }, 2);
+    set (P_VOLUME, "volume", "MASTER", "Volume", -60, 6, -9, Linear, "dB");
+    return t;
+}
+const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
+static const ParamInfo& at (int i) { return paramTable()[(size_t) i]; }
+
+float toReal (int i, float n) {
+    const auto& p = at (i); n = std::isfinite (n) ? std::clamp (n, 0.f, 1.f) : 0.f;
+    switch (p.curve) {
+        case Curve::Linear: return p.min + n * (p.max - p.min);
+        case Curve::Square: return p.min + n * n * (p.max - p.min);
+        case Curve::Log:    return std::clamp (p.min * std::pow (p.max / p.min, n), p.min, p.max);
+        default:            return std::round (p.min + n * (p.max - p.min));
+    }
+}
+float toNorm (int i, float v) {
+    const auto& p = at (i); v = std::isfinite (v) ? std::clamp (v, p.min, p.max) : p.def;
+    switch (p.curve) {
+        case Curve::Square: return std::sqrt ((v - p.min) / (p.max - p.min));
+        case Curve::Log:    return std::log (v / p.min) / std::log (p.max / p.min);
+        default:            return (v - p.min) / (p.max - p.min);
+    }
+}
+float sanitise (int i, float v) { const auto& p = at (i); if (! std::isfinite (v)) return p.def; v = std::clamp (v, p.min, p.max); return p.smoothed() ? v : std::round (v); }
+int findParam (const std::string& id) { const auto& t = paramTable(); for (size_t i = 0; i < t.size(); ++i) if (t[i].id == id) return (int) i; return -1; }
+
+std::string formatValue (int i, float v) {
+    const auto& p = at (i); char b[48]; const auto& u = p.unit;
+    if (! p.choices.empty()) return p.choices[(size_t) std::clamp ((int) std::lround (v), 0, (int) p.choices.size() - 1)];
+    if (u == "%") std::snprintf (b, sizeof b, "%.0f %%", v * 100.);
+    else if (u == "s") { if (v < .01f) std::snprintf (b, sizeof b, "%.2f ms", v * 1000.); else if (v < 1) std::snprintf (b, sizeof b, "%.0f ms", v * 1000.); else std::snprintf (b, sizeof b, "%.2f s", (double) v); }
+    else if (u == "Hz") { if (v < 1000) std::snprintf (b, sizeof b, "%.0f Hz", (double) v); else std::snprintf (b, sizeof b, "%.2f kHz", v / 1000.); }
+    else if (u == "pan") { const int k = (int) std::lround (v * 100); if (k == 0) return "C"; std::snprintf (b, sizeof b, "%c%d", k < 0 ? 'L' : 'R', std::abs (k)); }
+    else if (u == "x") std::snprintf (b, sizeof b, "%.3f", (double) v);
+    else if (u == "deg") std::snprintf (b, sizeof b, "%.0f\xc2\xb0", (double) v);
+    else if (u == "dB" && v <= p.min) return "-inf dB";
+    else if (u.empty()) std::snprintf (b, sizeof b, "%.2f", (double) v);
+    else std::snprintf (b, sizeof b, "%.1f %s", (double) v, u.c_str());
+    return b;
+}
+
+// ---- operator routings. m (a, b...) lists the operators, from 1, that modulate the one at this place.
+template <typename... T> static constexpr unsigned char m (T... n) { return (unsigned char) (0 | ... | (1 << (n - 1))); }
+static const Algorithm algos[kAlgorithms] {
+    { "Tower",    { m (2), m (3), m (4), m (5), m (6), 0 },              m (1) },
+    { "Twin",     { m (2), m (3), 0, m (5), m (6), 0 },                  m (1, 4) },
+    { "Pairs",    { m (2), 0, m (4), 0, m (6), 0 },                      m (1, 3, 5) },
+    { "Swarm",    { m (2, 3, 4, 5, 6), 0, 0, 0, 0, 0 },                  m (1) },
+    { "Roots",    { m (2), m (3, 4), m (5), m (6), 0, 0 },               m (1) },
+    { "Monarch",  { m (6), m (6), m (6), m (6), m (6), 0 },              m (1, 2, 3, 4, 5) },
+    { "Additive", { 0, 0, 0, 0, 0, 0 },                                  m (1, 2, 3, 4, 5, 6) },
+    { "Spine",    { m (2), m (3), m (4), 0, m (6), 0 },                  m (1, 5) },
+    { "Diamond",  { m (2, 3), m (4), m (4), m (5), m (6), 0 },           m (1) },
+    { "Claws",    { m (2, 3), 0, 0, m (5, 6), 0, 0 },                    m (1, 4) },
+    { "Trident",  { m (4), m (4), m (4), m (5), m (6), 0 },              m (1, 2, 3) },
+    { "Fork",     { m (3), m (3), m (4), m (5), m (6), 0 },              m (1, 2) },
+};
+const Algorithm& algorithm (int i) { return algos[std::clamp (i, 0, kAlgorithms - 1)]; }
+
+static std::string quote (const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o + "\""; }
+static std::string num (float v) { char b[32]; std::snprintf (b, sizeof b, "%.7g", (double) v); return b; }
+std::string describeJson() {
+    std::string s = "{\"params\":["; const auto& t = paramTable(); const char* const curves[] { "lin", "sq", "log", "list" };
+    for (size_t i = 0; i < t.size(); ++i) {
+        const auto& p = t[i]; s += (i ? ",{" : "{"); s += "\"id\":" + quote (p.id) + ",\"group\":" + quote (p.group) + ",\"name\":" + quote (p.name) + ",\"min\":" + num (p.min) + ",\"max\":" + num (p.max) + ",\"def\":" + num (p.def) + ",\"curve\":\"" + curves[(int) p.curve] + "\",\"unit\":" + quote (p.unit);
+        if (! p.choices.empty()) { s += ",\"choices\":["; for (size_t k = 0; k < p.choices.size(); ++k) s += (k ? "," : "") + quote (p.choices[k]); s += "]"; } s += "}";
+    }
+    s += "],\"algos\":[";
+    for (int a = 0; a < kAlgorithms; ++a) { const auto& g = algorithm (a); s += (a ? ",{" : "{") + std::string ("\"name\":") + quote (g.name) + ",\"carriers\":" + std::to_string (g.carriers) + ",\"mod\":["; for (int o = 0; o < kOps; ++o) s += (o ? "," : "") + std::to_string (g.mod[o]); s += "]}"; }
+    s += "],\"presets\":["; const auto& all = demoPresets();
+    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
+    return s + "]}";
+}
+void presetState (int index, float* v) {
+    const auto& t = paramTable(); for (size_t i = 0; i < t.size(); ++i) v[i] = t[i].def;
+    const auto& all = demoPresets(); if (index >= 0 && index < (int) all.size()) for (auto [i, x] : all[(size_t) index].values) v[i] = sanitise (i, x);
+}
+}

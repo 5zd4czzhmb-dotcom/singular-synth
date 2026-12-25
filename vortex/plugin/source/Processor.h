@@ -1,0 +1,61 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <vortex/Engine.h>
+#include <atomic>
+#include <bitset>
+
+class HostParam;
+
+/** Connects the engine to the host: MIDI, automation, project recall. Values live in `real`, in real units; any thread may write them. */
+class VortexProcessor final : public juce::AudioProcessor {
+public:
+    VortexProcessor();
+    void prepareToPlay (double, int) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlock (juce::AudioBuffer<double>&, juce::MidiBuffer&) override { jassertfalse; }
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "VORTEX"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 12.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return "VORTEX"; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // ---- message thread, used by the editor
+    float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
+    void editParam (int index, float real);                    // a control moved in the interface
+    void endGestures();
+    void loadPreset (const std::array<float, vortex::P_COUNT>&, const juce::String& name);
+    void event (const juce::var&);                             // the keyboard and wheels of the interface
+    const juce::AudioProcessorParameter* hostParameter (int i) const;
+    std::vector<int> takeChangesForUi();
+    bool takeFullRefresh() { return fullRefresh.exchange (false); }
+    juce::String presetName() const { const juce::ScopedLock l (infoLock); return name; }
+    bool isDirty() const { return dirty; }
+    const vortex::Engine& audioEngine() const { return engine; }
+    int editorWidth = 0, editorHeight = 0;                     // 0: never opened
+
+private:
+    friend class HostParam;
+    void hostSetParam (int index, float real);                 // any thread
+    void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
+
+    vortex::Engine engine;
+    std::array<std::atomic<float>, vortex::P_COUNT> real;
+    static constexpr int kWords = (vortex::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
+    static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
+    template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits & (1u << b)) use (w * 32 + b); }
+    Flags audioDirty {}, uiDirty {};
+    std::array<HostParam*, vortex::P_COUNT> hostParams {}; std::bitset<vortex::P_COUNT> inGesture;
+    struct UiEvent { char type; int note; float value; }; juce::AbstractFifo eventFifo { 256 }; std::array<UiEvent, 256> events {};
+    juce::CriticalSection infoLock; juce::String name { "Init" }; std::atomic<bool> dirty { false }, fullRefresh { false };
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VortexProcessor)
+};

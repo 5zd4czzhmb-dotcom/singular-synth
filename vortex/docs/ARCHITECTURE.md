@@ -1,0 +1,32 @@
+# Architecture de VORTEX
+
+Un seul moteur en C++20 sans dépendance (`core/`), utilisé par le plugin VST3 (`plugin/`, JUCE 9) et par la version navigateur (`wasm/`). Une seule interface (`web/`), affichée dans la fenêtre du plugin et sur le téléphone.
+
+```
+piano roll, automation ─► Processor ─► Engine ─► voix (6 opérateurs ─► fold ─► drive ─► filtre) ─► décimation ─► sortie
+interface ◄─ messages ─► Editor          └─► niveaux et forme d'onde, lus par l'interface
+```
+
+## Modules prévus
+| Module | Où | État |
+|---|---|---|
+| Audio Engine, voix, MIDI | `core/src/Engine.cpp` | Fait (phase 1) |
+| FM Engine | `Engine.cpp`, `Dsp.h` | Première version |
+| Parameter System | `core/src/Params.cpp` | Fait |
+| Sample Engine | `core/src/Sample*` | Phase 2 |
+| Mutation Engine | après le mélange des moteurs, avant les effets | Phase 3 |
+| Spectral Engine | après Mutation, FFT à latence déclarée | Phase 4 |
+| Modulation Engine, FX Engine | entre paramètres et voix ; fin de chaîne | Phase 5 |
+| Generate / Mutate | agit sur la table des paramètres, hors du thread audio | Phase 6 |
+| Preset Manager | `plugin/`, format JSON par identifiants | Format fait, navigateur en phase 7 |
+
+Un moteur de plus s'ajoute dans `Impl::chunk`, au même endroit que les voix : il remplit les mêmes tampons suréchantillonnés ou s'insère après la décimation.
+
+## Décisions
+- **Identifiants** : chaque paramètre a un texte fixe (`op3_ratio`). Projets et automations s'y réfèrent. On n'en renomme et n'en réutilise aucun ; un nouveau s'ajoute.
+- **Thread audio** : ni allocation, ni verrou, ni fichier après `prepare()`. Un test compte les allocations. Les valeurs passent par des atomiques et des drapeaux.
+- **Lissage** : les réglages continus glissent en 5 ms. Les choix qui claqueraient (algorithme, forme d'onde, filtre) attendent un creux de 3 ms du volume.
+- **Repliement** : ondes à bande limitée, niveau choisi selon la largeur de la modulation, puis suréchantillonnage 1x à 8x (4x par défaut). La latence déclarée reste de 21 échantillons à tous les réglages.
+- **Sortie** : transparente sous 0,8, courbe douce au-dessus, jamais plus de 0,99.
+- **Interface** : page web locale dans le plugin (WebView2, WKWebView). Le son ne dépend pas d'elle. Les contrôles sont créés depuis la table des paramètres : aucun ne peut exister sans fonction.
+- **Opérateur 1** : il est toujours une sortie, donc son *Mod amount* sert de modulation croisée vers l'opérateur 2, un échantillon plus tard.

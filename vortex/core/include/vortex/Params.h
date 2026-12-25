@@ -1,0 +1,50 @@
+#pragma once
+// Every parameter of VORTEX, once. The plugin, the web version, presets and projects all use this table.
+// The text id is what projects and automation refer to: never rename or reuse one. New parameters go at the end of their enum.
+#include <string>
+#include <vector>
+
+namespace vortex {
+constexpr int kOps = 6;
+
+namespace op { enum { On, Wave, Ratio, Fine, Phase, Level, Pan, Feedback, Mode, Mod, A, D, S, R, Count }; }
+
+enum Param {
+    P_ALGO = kOps * op::Count, P_FM,
+    P_SUB, P_SUBWAVE, P_SUBOCT, P_NOISE, P_NOISECOL,
+    P_FOLD, P_DRIVE,
+    P_FTYPE, P_CUT, P_RES, P_FENV, P_FKEY, P_FA, P_FD, P_FS, P_FR,
+    P_PENV, P_PDEC,
+    P_PLAY, P_VOICES, P_GLIDE, P_BEND, P_VELAMP, P_VELFM, P_WHEELFM, P_TOUCHCUT,
+    P_QUALITY, P_VOLUME,
+    P_COUNT
+};
+constexpr int opParam (int o, int field) { return o * op::Count + field; }
+
+enum class Curve { Linear, Square, Log, List };     // List: choices, switches and whole numbers
+struct ParamInfo {
+    std::string id, group, name; float min, max, def; Curve curve; std::string unit; std::vector<std::string> choices;
+    bool smoothed() const { return curve != Curve::List; }
+};
+const std::vector<ParamInfo>& paramTable();
+float toReal (int index, float norm);
+float toNorm (int index, float real);
+float sanitise (int index, float real);              // in range, whole when it must be, never NaN
+std::string formatValue (int index, float real);
+int findParam (const std::string& id);               // -1: unknown
+
+enum PlayMode { Poly, Mono, Legato };
+enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
+enum ModMode { PM, FM, AM, Ring };
+enum WaveShape { Sine, Triangle, Saw, Square };
+
+struct Algorithm { const char* name; unsigned char mod[kOps]; unsigned char carriers; };   // mod[i]: bit k set when operator k+1 modulates operator i+1
+constexpr int kAlgorithms = 12;
+const Algorithm& algorithm (int index);
+
+struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; };   // differences from Init
+const std::vector<Preset>& demoPresets();
+void presetState (int index, float* values);         // -1 or out of range: Init
+
+std::string describeJson();                          // table, algorithms and presets for the interface
+}

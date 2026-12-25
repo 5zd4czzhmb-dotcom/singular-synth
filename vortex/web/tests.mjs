@@ -1,0 +1,26 @@
+// The web version in a real browser: every control moves its parameter, the engine sounds, phones fit. Usage: node tests.mjs <index.html> [pictures folder]
+import { createRequire } from "module"; import path from "path"; const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright");
+let bad = 0; const check = (ok, what) => { if (!ok) bad++; console.log(ok ? "ok  " : "FAIL", what); };
+const url = /^http/.test(process.argv[2]) ? process.argv[2] : "file://" + path.resolve(process.argv[2]), shots = process.argv[3]; const b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--autoplay-policy=no-user-gesture-required"] });
+for (const [label, o] of [["desk", { viewport: { width: 1240, height: 780 } }], ["phone", { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }], ["small", { viewport: { width: 360, height: 600 }, hasTouch: true, isMobile: true }], ["side", { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
+  const c = await b.newContext(o), p = await c.newPage(), errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text())); await p.goto(url); await p.waitForTimeout(300);
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth + 1), `${label}: nothing wider than the screen`);
+  const key = await p.locator('#keys .white').first().boundingBox(); await p.mouse.move(key.x + key.width / 2, key.y + key.height * 0.8); await p.mouse.down(); await p.waitForTimeout(700);
+  const s = await p.evaluate(() => ({ level: display ? Math.max(display[0], display[1]) : 0, voices: display?.[2], how: document.body.dataset.audio })); check(s.level > 0.02 && s.voices >= 1, `${label}: a key sounds (level ${s.level.toFixed(2)}, ${s.how})`);
+  if (shots) await p.screenshot({ path: `${shots}/${label}.png` }); await p.mouse.up(); await p.waitForTimeout(900); check(await p.evaluate(() => display[2]) === 0, `${label}: silent after release`);
+  if (label === "phone") { await p.locator("#tabs [data-tab=tone]").tap(); if (shots) await p.screenshot({ path: `${shots}/phone-tone.png` }); }
+  if (label === "desk") {
+    const r = await p.evaluate(async () => { // every parameter has one control, and it moves it
+      const lost = [], sent = new Set(), real = send; send = (m) => { if (m.t === "p") sent.add(m.i); real(m); }; choose(-1);
+      P.forEach((q, i) => { const input = document.getElementById("v-" + q.id), list = document.getElementById("c-" + q.id); if (input) { input.value = show(i, toReal(i, 0.37)); input.dispatchEvent(new Event("change")); } else if (list) { list.value = (val[i] + 1) % q.choices.length; list.dispatchEvent(new Event("change")); } });
+      for (let k = 0; k < 6; k++) { select(k); document.querySelectorAll(".led")[k].click(); document.querySelectorAll(".editor")[k].querySelectorAll(".waves button")[2].click(); } P.forEach((q, i) => { if (!sent.has(i)) lost.push(q.id); });
+      const range = P.every((q, i) => Math.abs(toReal(i, toNorm(i, toReal(i, 0.37))) - toReal(i, 0.37)) < 1e-6 * q.max + 1e-9); send = real; return { lost, n: P.length, range };
+    }); check(!r.lost.length && r.range, `${r.n} parameters, each with a working control ${r.lost}`);
+    await p.evaluate(() => choose(0)); const dial = await p.locator(".editor:not([hidden]) .knob svg").nth(3).boundingBox(); const was = await p.evaluate(() => val[o(sel, "level")]); await p.mouse.move(dial.x + 20, dial.y + 20); await p.mouse.down(); await p.mouse.move(dial.x + 20, dial.y + 80, { steps: 5 }); await p.mouse.up(); check(await p.evaluate(() => val[o(sel, "level")]) < was, "dragging a knob");
+    await p.locator("#riff").click(); await p.waitForTimeout(1500); check(await p.evaluate(() => display[0]) > 0.02, "riff plays"); const a = await p.evaluate(() => angle); await p.waitForTimeout(300); check(await p.evaluate(() => angle) !== a, "the turbine turns with the sound"); await p.locator("#riff").click(); await p.waitForTimeout(1200); check(await p.evaluate(() => display[2]) === 0, "riff stops");
+    for (let k = 0; k < 12; k++) { await p.evaluate((k) => set(id.algo, k), k); const box = await p.evaluate(() => { const t = [...document.querySelectorAll(".node")].map((n) => n.getAttribute("transform").match(/[\d.-]+/g).map(Number)); let near = 99; t.forEach((a, i) => t.forEach((b, j) => { if (i < j) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1])); })); return { near, out: t.some(([x, y]) => x < 12 || x > 288 || y < 12 || y > 196) }; }); if (box.near < 27 || box.out) check(false, `algorithm ${k + 1} drawing: ${JSON.stringify(box)}`); }
+    await p.locator("#preset").click(); if (shots) await p.screenshot({ path: `${shots}/list.png` }); await p.locator("#list button").nth(4).click(); await p.waitForTimeout(500); await p.reload(); check((await p.locator("#preset").textContent()) === "Acid Filament", "the sound is kept after a reload");
+  }
+  check(!errors.length, `${label}: no error ${errors}`); await c.close();
+}
+await b.close(); console.log(bad ? `${bad} failure(s)` : "all good"); process.exit(bad ? 1 : 0);

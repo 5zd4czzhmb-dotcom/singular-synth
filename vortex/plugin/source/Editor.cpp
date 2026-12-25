@@ -1,0 +1,53 @@
+#include "Editor.h"
+#include "BinaryData.h"
+#include "Focus.h"
+using namespace vortex;
+using juce::String; using juce::var;
+static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
+
+VortexEditor::VortexEditor (VortexProcessor& p) : AudioProcessorEditor (p), processor (p) {
+    using Web = juce::WebBrowserComponent; const juce::Colour black (0xff070708); auto data = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    data = data.getChildFile ("Application Support");
+   #endif
+    const auto options = Web::Options()
+       #if JUCE_WINDOWS
+        .withBackend (Web::Options::Backend::webview2)
+       #endif
+        .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (data.getChildFile ("VORTEX").getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (black))
+        .withNativeIntegrationEnabled().withKeepPageLoadedWhenBrowserIsHidden().withEventListener ("msg", [this] (var v) { receive (v); })
+        .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> { if (path != "/" && path != "/index.html") return std::nullopt; const auto* d = reinterpret_cast<const std::byte*> (BinaryData::plugin_html); return Web::Resource { { d, d + BinaryData::plugin_htmlSize }, "text/html; charset=utf-8" }; });
+    if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
+    else { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffeceae4)); addAndMakeVisible (help); }
+    int w = processor.editorWidth, h = processor.editorHeight;       // read first: setting the limits already calls resized()
+    if (w == 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900); const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1240.f, .86f * (float) area.getHeight() / 780.f); w = juce::roundToInt (1240 * k); h = juce::roundToInt (780 * k); }
+    setResizable (true, true); setResizeLimits (940, 620, 2880, 1800); setSize (w, h); startTimerHz (40);
+}
+VortexEditor::~VortexEditor() { stopTimer(); processor.endGestures(); const var off (object ({ { "t", "alloff" } })); processor.event (off); }
+void VortexEditor::resized() { processor.editorWidth = getWidth(); processor.editorHeight = getHeight(); if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60)); }
+void VortexEditor::paint (juce::Graphics& g) {
+    g.fillAll (juce::Colour (0xff070708)); if (web) return; g.setColour (juce::Colour (0xffeceae4)); g.setFont (juce::FontOptions (18.f));
+    g.drawFittedText ("VORTEX is playing, but its interface needs the free Microsoft Edge WebView2 component.\nInstall it, then reopen this window.", getLocalBounds().withSizeKeepingCentre (getWidth() - 60, 80), juce::Justification::centred, 3);
+}
+void VortexEditor::sendInit() {
+    juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
+}
+void VortexEditor::receive (const var& m) {
+    const auto t = m["t"].toString();
+    if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
+    else if (t == "end") processor.endGestures();
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); }
+    else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
+    else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }
+    else if (t == "menu") {                                         // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
+        if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (m["i"])) if (auto menu = c->getContextMenuForParameter (h)) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
+    }
+    else processor.event (m);
+}
+void VortexEditor::timerCallback() {
+    if (! web || ! ready) return; if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
+    if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
+    const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + Engine::kScope> f {}; e.meters (f.data()); const int at = e.scopePos(); for (int i = 0; i < Engine::kScope; ++i) f[(size_t) (Engine::kMeters + i)] = e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed);
+    web->emitEventIfBrowserIsVisible ("snap", object ({ { "d", juce::Base64::toBase64 (f.data(), sizeof f) } }));
+}

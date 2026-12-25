@@ -1,0 +1,94 @@
+#include "Processor.h"
+#include "Editor.h"
+using namespace vortex;
+
+/** One automatable parameter, as the host sees it: 0 to 1, with a text id that never changes. */
+class HostParam final : public juce::AudioProcessorParameterWithID {
+public:
+    HostParam (VortexProcessor& o, int i) : AudioProcessorParameterWithID (juce::ParameterID (info (i).id, 1), juce::String (info (i).group + " " + info (i).name)), owner (o), index (i) {}
+    float getValue() const override { return toNorm (index, owner.value (index)); }
+    void setValue (float n) override { if (std::abs (n - getValue()) > 2e-6f) owner.hostSetParam (index, toReal (index, n)); }
+    float getDefaultValue() const override { return toNorm (index, info (index).def); }
+    int getNumSteps() const override { return isDiscrete() ? (int) info (index).choices.size() : juce::AudioProcessor::getDefaultNumParameterSteps(); }
+    bool isDiscrete() const override { return ! info (index).smoothed(); }
+    bool isBoolean() const override { return info (index).choices.size() == 2 && info (index).choices[1] == "On"; }
+    juce::String getText (float n, int max) const override { return juce::String::fromUTF8 (formatValue (index, toReal (index, n)).c_str()).substring (0, max > 0 ? max : 64); }
+    float getValueForText (const juce::String& t) const override {
+        const auto& p = info (index); for (size_t i = 0; i < p.choices.size(); ++i) if (t.trim().equalsIgnoreCase (juce::String (p.choices[i]))) return toNorm (index, (float) i);
+        auto v = t.retainCharacters ("0123456789.-").getFloatValue(); if (p.unit == "%") v /= 100; else if (p.unit == "s" && t.containsIgnoreCase ("ms")) v /= 1000; else if (p.unit == "Hz" && t.containsIgnoreCase ("k")) v *= 1000; else if (p.unit == "pan") v *= t.trim().startsWithIgnoreCase ("L") ? -.01f : .01f; return toNorm (index, v);
+    }
+private:
+    static const ParamInfo& info (int i) { return paramTable()[(size_t) i]; }
+    VortexProcessor& owner; const int index;
+};
+
+VortexProcessor::VortexProcessor() : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)) {
+    const auto& t = paramTable(); std::unique_ptr<juce::AudioProcessorParameterGroup> group; juce::String current;
+    for (int i = 0; i < P_COUNT; ++i) {
+        store (i, t[(size_t) i].def);
+        if (const juce::String g (t[(size_t) i].group); group == nullptr || g != current) { if (group) addParameterGroup (std::move (group)); current = g; group = std::make_unique<juce::AudioProcessorParameterGroup> (g.retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"), g, " "); }
+        auto p = std::make_unique<HostParam> (*this, i); hostParams[(size_t) i] = p.get(); group->addChild (std::move (p));
+    }
+    addParameterGroup (std::move (group));
+}
+
+void VortexProcessor::prepareToPlay (double sr, int) {
+    std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i);
+    engine.loadState (v.data()); engine.prepare (sr); setLatencySamples (engine.latencySamples());
+}
+
+void VortexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    juce::ScopedNoDenormals noDenormals; const int n = buffer.getNumSamples(); if (buffer.getNumChannels() < 2) { buffer.clear(); return; }
+    take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); });
+    eventFifo.read (eventFifo.getNumReady()).forEach ([this] (int i) { const auto& e = events[(size_t) i]; switch (e.type) { case 'n': engine.noteOn (e.note, e.value); break; case 'f': engine.noteOff (e.note); break; case 'b': engine.pitchBend (e.value); break; case 'w': engine.modWheel (e.value); break; case 'p': engine.panic(); break; default: engine.allNotesOff(); } });
+    auto* L = buffer.getWritePointer (0); auto* R = buffer.getWritePointer (1); int pos = 0; const auto renderTo = [&] (int end) { if (end > pos) { engine.render (L + pos, R + pos, end - pos); pos = end; } };
+    for (const auto meta : midi) {                                                      // each event on its own sample
+        const auto m = meta.getMessage(); renderTo (juce::jlimit (pos, n, meta.samplePosition));
+        if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
+        else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber());
+        else if (m.isPitchWheel()) engine.pitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.f);
+        else if (m.isControllerOfType (1)) engine.modWheel ((float) m.getControllerValue() / 127.f);
+        else if (m.isSustainPedalOn()) engine.sustain (true); else if (m.isSustainPedalOff()) engine.sustain (false);
+        else if (m.isChannelPressure()) engine.pressure ((float) m.getChannelPressureValue() / 127.f);
+        else if (m.isAftertouch()) engine.pressure ((float) m.getAfterTouchValue() / 127.f);
+        else if (m.isAllSoundOff()) engine.panic(); else if (m.isAllNotesOff() || m.isResetAllControllers()) engine.allNotesOff();
+    }
+    renderTo (n); midi.clear(); for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
+}
+
+// ---------------------------------------------------------------- parameters
+void VortexProcessor::hostSetParam (int i, float v) { store (i, sanitise (i, v)); dirty = true; mark (audioDirty, i); mark (uiDirty, i); }
+void VortexProcessor::editParam (int i, float v) {
+    if (i < 0 || i >= P_COUNT || ! std::isfinite (v)) return; v = sanitise (i, v); store (i, v); dirty = true; mark (audioDirty, i); auto* h = hostParams[(size_t) i];
+    if (! inGesture[(size_t) i]) { inGesture.set ((size_t) i); h->beginChangeGesture(); } h->sendValueChangedMessageToListeners (toNorm (i, v));
+}
+void VortexProcessor::endGestures() { for (int i = 0; i < P_COUNT; ++i) if (inGesture[(size_t) i]) hostParams[(size_t) i]->endChangeGesture(); inGesture.reset(); }
+const juce::AudioProcessorParameter* VortexProcessor::hostParameter (int i) const { return i >= 0 && i < P_COUNT ? hostParams[(size_t) i] : nullptr; }
+std::vector<int> VortexProcessor::takeChangesForUi() { std::vector<int> out; take (uiDirty, [&] (int i) { out.push_back (i); }); return out; }
+
+void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juce::String& n) {     // the parameters stay the same objects, so the host's links and clips stay too
+    for (int i = 0; i < P_COUNT; ++i) if (const float x = sanitise (i, v[(size_t) i]); x != value (i)) { store (i, x); mark (audioDirty, i); hostParams[(size_t) i]->sendValueChangedMessageToListeners (toNorm (i, x)); }
+    { const juce::ScopedLock l (infoLock); name = n.substring (0, 60); } dirty = false; updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+// ---------------------------------------------------------------- project: JSON, parameters by text id. Unknown ids are skipped, missing ones take their default.
+void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
+    auto* values = new juce::DynamicObject(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) values->setProperty (juce::Identifier (t[(size_t) i].id.c_str()), (double) value (i));
+    auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
+    const auto text = juce::JSON::toString (root, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
+}
+void VortexProcessor::setStateInformation (const void* data, int size) {
+    const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); const auto* p = v["params"].getDynamicObject(); if (v["format"].toString() != "vortex" || p == nullptr) return;
+    const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); store (i, p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def); mark (audioDirty, i); }
+    { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); } dirty = v["dirty"];
+    if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (940, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (620, 1800, (int) e->getReference (1)); }
+    fullRefresh = true;
+}
+
+void VortexProcessor::event (const juce::var& m) {
+    const auto t = m["t"].toString(); const auto v = (float) (double) m["v"]; UiEvent e { 0, m["n"], v };
+    if (t == "on") e.type = 'n'; else if (t == "off") e.type = 'f'; else if (t == "bend") e.type = 'b'; else if (t == "wheel") e.type = 'w'; else if (t == "panic") e.type = 'p'; else if (t == "alloff") e.type = 'a'; else return;
+    if (e.note < 0 || e.note > 127 || ! std::isfinite (v)) return; eventFifo.write (1).forEach ([&] (int i) { events[(size_t) i] = e; });
+}
+juce::AudioProcessorEditor* VortexProcessor::createEditor() { return new VortexEditor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new VortexProcessor(); }

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>VORTEX synthesizer</title>
+<meta name="claude:search" content="A playable FM synthesizer for hi-tech psytrance and hi-tech core, called VORTEX. Six operators, twelve routings, folding, drive, filter and a touch keyboard, driven by the engine of the VST3 plugin. Black industrial look with a mechanical turbine that turns with the sound. Similar to an FM synth or a virtual instrument.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a0a0b">
+<style>/*STYLE*/</style></head>
+<body data-tab="fm">
+<header>
+  <svg id="logo" viewBox="0 0 252 40" role="img" aria-label="VORTEX"><!--LOGO--></svg>
+  <div id="presets"><button id="prev" type="button" aria-label="Son précédent">‹</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Sons de démonstration de la phase 1">Init</button><button id="next" type="button" aria-label="Son suivant">›</button><div id="list" hidden></div></div>
+  <div class="acts"><button id="riff" type="button" aria-pressed="false" title="Joue une courte séquence à 190 BPM avec le son choisi">Riff</button><button id="init" type="button" title="Son neutre : un seul opérateur, une onde sinus">Init</button><button id="panic" type="button" title="Coupe immédiatement toutes les notes">Panic</button></div>
+  <div class="out" title="Niveau de sortie. Le voyant s'allume quand le limiteur de sécurité agit."><i><b id="ml"></b></i><i><b id="mr"></b></i><span id="count">0 voices</span><em id="limit">Limit</em></div>
+</header>
+<nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="fm" aria-selected="true">Operators</button><button role="tab" type="button" data-tab="tone" aria-selected="false">Tone and voice</button></nav>
+<main>
+  <section id="stage"><img id="rotor" alt=""><canvas id="scope" aria-hidden="true"></canvas></section>
+  <section id="fm" class="panel"></section>
+  <section id="opsbox" class="panel"><div id="ops"></div><div id="edit"></div></section>
+  <div id="tone"></div>
+</main>
+<footer><div class="wheels"><div id="bend" title="Pitch bend"><span>Bend</span></div><div id="wheel" title="Molette de modulation"><span>Mod</span></div></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C3</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div></footer>
+<p id="notice" role="alert" hidden></p>
+<!--DATA-->
+<script>/*APP*/</script>
+</body></html>

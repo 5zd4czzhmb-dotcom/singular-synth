@@ -1,0 +1,77 @@
+# VORTEX: engine tests, interface, then the Windows and macOS VST3. The finished plugins are attached to each run as artifacts.
+name: vortex
+on:
+  push: { branches: [vortex], paths: ["vortex/**", ".github/workflows/vortex.yml"] }
+  workflow_dispatch:
+concurrency: { group: "vortex-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+defaults: { run: { shell: bash, working-directory: vortex } }
+jobs:
+  engine-and-interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine
+        run: cmake -B ../b/core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build ../b/core -j4 && ../b/core/vortex_tests
+      - name: WebAssembly engine and pages
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk ../emsdk && ../emsdk/emsdk install 7.0.5 >/dev/null && ../emsdk/emsdk activate 7.0.5 >/dev/null && source ../emsdk/emsdk_env.sh
+          bash wasm/build.sh ../b/web && ../b/core/vortex_table > ../b/web/table.json && python3 web/build.py ../b/web ../b/web/table.json
+      - name: Interface in a real browser
+        run: |
+          mkdir ../t && (cd ../t && npm init -y >/dev/null && npm i --silent playwright@1.66.1); python3 -m http.server 8123 -d ../b/web >/dev/null 2>&1 & sleep 8
+          PLAYWRIGHT=$PWD/../t/node_modules/playwright/index.js CHROME=$(which google-chrome) node web/tests.mjs http://127.0.0.1:8123/index.html
+      - uses: actions/upload-artifact@v4
+        with: { name: VORTEX-web, path: "b/web/*.html" }
+  plugin:
+    needs: engine-and-interface
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows, args: "-G Ninja" }
+          - { os: macos-15-intel, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: VORTEX-web, path: b/web }
+      - name: Visual C++ and WebView2 SDK
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.1901.177 -OutputDirectory ..\packages
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          for %%v in (PATH INCLUDE LIB LIBPATH) do call echo %%v=%%%%v%%>> "%GITHUB_ENV%"
+          echo CC=cl>> "%GITHUB_ENV%"
+          echo CXX=cl>> "%GITHUB_ENV%"
+      - name: Configure
+        run: |
+          W="$GITHUB_WORKSPACE"; if [ "$RUNNER_OS" = Windows ]; then W=$(cygpath -m "$W"); extra="-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$W/packages"; fi
+          cmake -B "$W/b/plugin" -S plugin -DCMAKE_BUILD_TYPE=Release -DVORTEX_UI="$W/b/web/plugin.html" ${{ matrix.args }} $extra
+      - name: Build
+        run: cmake --build ../b/plugin --config Release --parallel 4 --target Vortex_VST3 vortex_host_test
+      - name: Find the results
+        run: |
+          cd "$GITHUB_WORKSPACE"; V=$(find "$PWD/b/plugin" -maxdepth 6 -name VORTEX.vst3 | head -1); T=$(find "$PWD/b/plugin" -name "vortex_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -m "$V"); T=$(cygpath -m "$T"); fi
+          echo "V=$V" >> "$GITHUB_ENV"; echo "T=$T" >> "$GITHUB_ENV"
+      - name: Loaded like a DAW does
+        run: '"$T" "$V"'
+      - name: Window, with a picture
+        run: |
+          "$T" "$V" 20 & test=$!; sleep 17
+          if [ "$RUNNER_OS" = Windows ]; then powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save("$PWD\window.png")'; else screencapture -x window.png; fi
+          wait $test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "window-${{ matrix.name }}", path: vortex/window.png, if-no-files-found: ignore }
+      - name: pluginval, strictness 8
+        run: |
+          curl -fsSLo pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_${{ matrix.name }}.zip
+          if [ "$RUNNER_OS" = Windows ]; then powershell -Command "Expand-Archive pv.zip ."; ./pluginval.exe --strictness-level 8 --validate-in-process --validate "$V"; else unzip -q pv.zip; ./pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process --validate "$V"; fi
+      - name: Package
+        run: |
+          mkdir out; cp -R "$V" out/; cp docs/INSTALLATION.md out/
+          if [ "$RUNNER_OS" = macOS ]; then codesign --force --deep -s - out/VORTEX.vst3; lipo -archs out/VORTEX.vst3/Contents/MacOS/VORTEX; (cd out && ditto -c -k . ../VORTEX-macOS.zip); else (cd out && "/c/Program Files/7-Zip/7z.exe" a -tzip ../VORTEX-Windows.zip . >/dev/null); fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "VORTEX-${{ matrix.name }}", path: "vortex/VORTEX-*.zip" }
