@@ -5,6 +5,7 @@ import { idx } from "../engine/core";
 import { store, useParam } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Pod, Row } from "../ui/controls";
+import { Portal, usePortal } from "../ui/Portal";
 import { COLORS, reducedMotion, useCanvas, useWide } from "../ui/frame";
 import { Activate, Characters } from "./Psyche";
 
@@ -14,7 +15,20 @@ const SHAPE = [[0.5, 0.75], [0.2, 0.15], [0.35, 0.35], [0.3, 1], [0.6, 0.5], [0.
 const wave = (x: number, s: number, rough: number) => Math.sin(x * 2.1 + s) * 0.5 + Math.sin(x * 4.7 + s * 2.3) * 0.28 + Math.sin(x * 11.3 + s * 5.1) * 0.22 * rough;
 const live = (id: string) => { const i = idx(id), v = audio.meta(2) > 0 ? audio.live(i) : null; return v ?? store.get(i); };
 
-/** Ridges in the mist: the light follows the level of the engine, each spark is a grain at work, the two moons are the filters. */
+/** The portal; each spark above it is a grain at work. */
+function Place() {
+  const [on] = useParam("atmos.on"), [mood] = useParam("atmos.character"), [ok, missing] = usePortal(), was = useRef(0), sparks = useRef<{ x: number; y: number; life: number; v: number }[]>([]), clean = useRef(false);
+  const ref = useCanvas((c, w, h, t) => {
+    const dt = Math.min(0.1, (t - was.current) / 1000), s = sparks.current, alive = on > 0.5 && !reducedMotion() ? Math.min(40, audio.meta(20)) : 0; was.current = t;
+    while (s.length < alive) s.push({ x: Math.random(), y: 0.2 + Math.random() * 0.75, life: 1, v: 0.35 + Math.random() }); if (!s.length && clean.current) return;
+    c.clearRect(0, 0, w, h); clean.current = !s.length; const move = live("atmos.movement");
+    for (const q of s) { q.life -= dt * q.v * 1.1; q.x += dt * 0.05 * (0.5 - q.x) * -(1 + 3 * move); q.y -= dt * 0.05 * q.v; const a = Math.sin(Math.PI * Math.max(0, q.life)), col = q.v > 1.05 ? COLORS.violet : q.v > 0.7 ? COLORS.alt : COLORS.osc, r = 1 + 1.3 * a, g = c.createRadialGradient(q.x * w, q.y * h, 0, q.x * w, q.y * h, r * 5); g.addColorStop(0, "#d6fff0"); g.addColorStop(0.2, col); g.addColorStop(1, "transparent"); c.globalAlpha = a * 0.9; c.fillStyle = g; c.fillRect(q.x * w - r * 5, q.y * h - r * 5, r * 10, r * 10); }
+    c.globalAlpha = 1; sparks.current = s.filter((q) => q.life > 0);
+  }, true, [on]);
+  return ok ? <div className="mandala place"><Portal on={on > 0.5} mood={mood} onMissing={missing} /><canvas ref={ref} aria-hidden="true" /></div> : <Landscape />;
+}
+
+/** Without WebGL. Ridges in the mist: the light follows the level of the engine, each spark is a grain at work, the two moons are the filters. */
 function Landscape() {
   const [on] = useParam("atmos.on"), [mood] = useParam("atmos.character"), heat = useRef(0), drift = useRef(0), was = useRef(0), sparks = useRef<{ x: number; y: number; life: number; v: number }[]>([]);
   const ref = useCanvas((c, w, h, t) => {
@@ -41,7 +55,7 @@ function Landscape() {
 const K = ({ id, label, size, title }: { id: string; label: string; size?: "m" | "l" | "xl"; title: string }) => <Knob id={"atmos." + id} label={label} size={size} title={title} />;
 export function AtmosView() {
   const wide = useWide();
-  const look = <Pod className="psy-look"><Landscape /><Activate id="atmos.on" name="Atmospheric Engine" level={() => audio.meta(17)} /></Pod>;
+  const look = <Pod className="psy-look"><Place /><Activate id="atmos.on" name="Atmospheric Engine" level={() => audio.meta(17)} /></Pod>;
   const main = (s: "l" | "xl") => <><K id="intensity" label="Intensity" size={s} title="How much of the environment is grown from the sound" /><K id="mix" label="Mix" size={s} title="From the dry sound to the environment alone" /></>;
   const matter = <><K id="density" label="Density" title="How many layers and events there are at once" /><K id="texture" label="Texture" title="Wind, noise and surface detail" /><K id="granular" label="Granular" title="Grains cut from the sound being played" /><K id="harmonic" label="Harmonics" title="Harmonic complexity: how rich the drones are" /><K id="organic" label="Organic" title="Living irregularity: small creatures, unsteady pitch and time" /></>;
   const place = <><K id="space" label="Space" title="Size of the place and distance" /><K id="reverb" label="Reverb" title="How much of the sound comes back from it" /><K id="darkness" label="Darkness" title="Closes the light: lower, duller, heavier" /><K id="width" label="Width" title="Stereo width. The lows stay in the centre" /><K id="keep" label="Keep Lows" title="Everything below this frequency stays untouched, so a kick or a bass remains solid" /></>;

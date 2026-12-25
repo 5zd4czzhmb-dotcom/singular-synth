@@ -36,6 +36,7 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 `engine/` (table, audio, liaison plugin), `state/` (valeurs, annulation, presets), `ui/` (boutons, clavier, affichages), `views/` (les 8 onglets), `styles/`. Si l'AudioWorklet manque, le même moteur tourne sur le thread principal.
 
 - **Animation** (`ui/alive.ts`, `ui/art.tsx`, `ui/Keyboard.tsx`) : le moteur donne le niveau entendu, les graves, les aigus et une valeur par note MIDI ; l'interface les lisse à chaque image. La mâchoire est découpée dans l'image d'origine par `art-src/jaw.py` ; bouche fermée, rien n'est dessiné par-dessus.
+- **Décor de l'Atmospheric Engine** (`ui/Portal.tsx`, WebGL) : un lieu par caractère ; les boutons (densité, espace, obscurité, harmoniques…), le niveau du moteur, les graves, les aigus et ses deux filtres le transforment. Moteur éteint : une seule image. Sans WebGL, l'ancien paysage dessiné prend sa place.
 - **Lumière des branches** (`ui/Flow.tsx`, WebGL) : `art-src/branches.py` décrit chaque branche visible (distance depuis le crâne le long de son tracé, numéro, relief) sans toucher aux images. Le moteur signale les huit derniers débuts de note ; chaque note lance une vague qui suit son enveloppe. Sans son, rien n'est dessiné. L'effet mesure son coût réel à l'ouverture : sans carte graphique, il prend moins de pixels, puis moins d'images par seconde, pour que la fenêtre reste rapide. Sans WebGL, cet effet seul est absent.
 
 ## Format de preset
