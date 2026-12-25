@@ -3,7 +3,9 @@
 .wide * { scrollbar-width: thin; scrollbar-color: #3a474d transparent; }
 
 /* ---- header */
-.wide .top { height: 112px; flex: none; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; overflow: hidden; }
+.wide .top { height: 112px; flex: none; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; overflow: hidden; } 
+/* only the open mouth may come down over the line of the tabs, in the middle */
+.wide:not(.compact) > .top { overflow-x: clip; overflow-y: visible; clip-path: polygon(0 0, 100% 0, 100% 100%, calc(50% + 40px) 100%, calc(50% + 40px) calc(100% + 16px), calc(50% - 40px) calc(100% + 16px), calc(50% - 40px) 100%, 0 100%); }
 .banner { position: absolute; left: 50%; top: 0; translate: -50%; height: 112px; width: 100%; min-width: 1867px; pointer-events: none; --glow: .2; } .banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .banner > div { position: absolute; left: 50%; top: 0; height: 100%; aspect-ratio: 1370 / 406; translate: -50%; } .banner .l { left: 45.1%; top: 40.9%; } .banner .r { left: 54.6%; top: 40.9%; } .banner .third { left: 49.9%; top: 18.7%; }
 .wide .left, .wide .right { position: relative; } .wide .left { width: 322px; display: grid; gap: 5px; } .tools-row { background: #141b1fcc; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; }

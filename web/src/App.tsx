@@ -1,3 +1,4 @@
+import { alive, aliveDefaults } from "./ui/alive";
 import { useEffect, useRef, useState } from "react";
 import { audio, plugin } from "./engine/audio";
 import { idx } from "./engine/core";
@@ -32,6 +33,15 @@ function Tempo() {
 }
 function Transport() { useTopic("transport"); return <button className={"icon transport" + (store.playing ? " on" : "")} aria-label={store.playing ? "Stop" : "Play"} onClick={() => store.setPlaying(!store.playing)}><Icon name={store.playing ? "stop" : "play"} /></button>; }
 function History() { useTopic("history"); return <><button className="icon" aria-label="Undo" disabled={!store.canUndo} onClick={() => store.undo()}><Icon name="undo" /></button><button className="icon" aria-label="Redo" disabled={!store.canRedo} onClick={() => store.redo()}><Icon name="redo" /></button></>; }
+/** What the skull and the piano do with the sound: kept with the other choices of the window, not in the presets. */
+function Animation() {
+  useTopic("ui"); const s = alive.set, on = s.on;
+  const flip = (k: "on" | "skull" | "piano", label: string) => <button className="toggle" role="switch" aria-checked={s[k]} disabled={k !== "on" && !on} onClick={() => store.setAlive({ [k]: !s[k] })}><i />{label}</button>;
+  const amount = (k: "sensitivity" | "jaw" | "eyes" | "keys" | "colour" | "smooth", label: string, live: boolean) => <label className="slide"><span>{label}</span><output>{Math.round(s[k] * 100)}%</output><input className="fader" type="range" min={0} max={1} step={0.01} value={s[k]} disabled={!live} style={{ "--n": s[k] } as React.CSSProperties} onChange={(e) => store.setAlive({ [k]: +e.target.value })} /></label>;
+  return <details className="animation"><summary>Animation</summary><div className="switches">{flip("on", "Audio Reactive Animation")}{flip("skull", "Skull Animation")}{flip("piano", "Piano Lighting")}</div>
+    <div className="amounts">{amount("sensitivity", "Jaw Sensitivity", on && s.skull)}{amount("jaw", "Jaw Movement Intensity", on && s.skull)}{amount("eyes", "Eye Glow Intensity", on && s.skull)}{amount("keys", "Piano Glow Intensity", on && s.piano)}{amount("colour", "Psychedelic Color Intensity", on)}{amount("smooth", "Animation Smoothing", on)}</div>
+    <button className="soft" onClick={() => store.setAlive(aliveDefaults())}>Default animation</button></details>;
+}
 function Settings({ onClose, onSave }: { onClose: () => void; onSave: () => void }) {
   useTopic("install");
   return <Sheet title="Settings" onClose={onClose}>
@@ -39,6 +49,7 @@ function Settings({ onClose, onSave }: { onClose: () => void; onSave: () => void
     <Row><Segments id="master.quality" /><Toggle id="master.limiter" /></Row>
     <Row><Choice id="voice.mode" label="Voice mode" /></Row>
     <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}><Icon name="init" />Init preset</button>{store.lastSession && <button onClick={() => { store.reopen(); onClose(); }}>Reopen the last sound</button>}<button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button>{store.install && <button onClick={() => { store.install!(); store.setInstall(null); }}><Icon name="save" />Install as an app</button>}</div>
+    <Animation />
     <p className="hint">Drag a knob up or down to set it, tap its value to type one, double-tap it to reset. Hold Shift for fine steps. On a computer keyboard, A to L play notes, Z and X change octave.</p>
   </Sheet>;
 }

@@ -12,7 +12,7 @@ class SingularCore {
     this.x.sg_prepare(rate);
     this.post = post;
     this.since = 0;
-    this.interval = rate / 30;
+    this.interval = rate / 60;
     this.size = this.x.sg_snapshot_size();
     this.count = this.x.sg_count();
     this.load = 0;

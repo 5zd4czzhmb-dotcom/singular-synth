@@ -7,7 +7,7 @@ using namespace singular;
 #define API extern "C" EMSCRIPTEN_KEEPALIVE
 
 static Engine engine;
-static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + Engine::kMeters];
+static float outL[4096], outR[4096], state[P_COUNT], scratch[4096], snapshot[P_COUNT + SrcCount + Engine::kMeters + 128];
 static std::unique_ptr<Wavetable> user[kUserTables], incoming;
 static std::vector<float> import_, frames_;
 static std::string json;
@@ -29,10 +29,10 @@ API void sg_wheel (float w) { engine.modWheel (w); }
 API void sg_pressure (float w) { engine.pressure (w); }
 API void sg_transport (double bpm, int playing) { engine.setTransport (bpm, playing != 0, playing ? engine.beatPosition() : 0); }
 API int sg_count() { return P_COUNT; }
-API int sg_snapshot_size() { return P_COUNT + SrcCount + Engine::kMeters; }
+API int sg_snapshot_size() { return P_COUNT + SrcCount + Engine::kMeters + 128; }
 API float* sg_snapshot() {
     std::memcpy (snapshot, engine.liveNorms(), sizeof (float) * P_COUNT); std::memcpy (snapshot + P_COUNT, engine.liveSources(), sizeof (float) * SrcCount);
-    engine.meters (snapshot + P_COUNT + SrcCount); return snapshot;
+    engine.meters (snapshot + P_COUNT + SrcCount); std::memcpy (snapshot + P_COUNT + SrcCount + Engine::kMeters, engine.noteLights(), sizeof (float) * 128); return snapshot;
 }
 API const char* sg_table() { json = paramTableJson(); return json.c_str(); }
 

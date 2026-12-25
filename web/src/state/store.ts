@@ -1,6 +1,7 @@
 // Single source of truth for the interface: values, undo history, library, transport.
 import { useSyncExternalStore } from "react";
 import { audio, plugin } from "../engine/audio";
+import { alive, aliveDefaults, type AliveSettings } from "../ui/alive";
 import type { HostInit } from "../engine/plugin";
 import { P, find, idx, installTable, isStepped, toNorm, toReal, type UserTable } from "../engine/core";
 import { CATEGORIES, INIT, MOD_SLOTS, category, slots, decodeTable, defaults, encodeTable, factory, presetToState, stateToPreset, type Preset } from "./presets";
@@ -26,6 +27,9 @@ class Store {
   bpm = 148;
   playing = false;
   compact = false; // header height
+  setAlive(p: Partial<AliveSettings>) { Object.assign(alive.set, p); this.saveUi(); }
+  private saveUi() { write("ui", { compact: this.compact, alive: alive.set }); this.bump("ui"); }
+  private readUi() { const u = read<{ compact: boolean; alive?: Partial<AliveSettings> }>("ui", { compact: false }); this.compact = u.compact; Object.assign(alive.set, aliveDefaults(), u.alive); }
   patterns: SavedPattern[] = []; // the user's own Time & Volume patterns
   armed = 0; // modulation source being assigned (0: none)
   toast = "";
@@ -40,7 +44,7 @@ class Store {
   init() {
     this.user = read<Preset[]>("user", []);
     this.favourites = new Set(read<string[]>("favourites", []));
-    this.bpm = read("bpm", 148); this.compact = read("ui", { compact: false }).compact; this.patterns = read<SavedPattern[]>("patterns", []);
+    this.bpm = read("bpm", 148); this.readUi(); this.patterns = read<SavedPattern[]>("patterns", []);
     this.library(); this.apply(INIT);
     const last = read<{ preset: Preset; dirty: boolean } | null>("session", null); // every start is neutral; the sound of last time stays within reach
     if (last && !(last.preset.name === "Init" && !last.dirty)) this.lastSession = last;
@@ -62,7 +66,7 @@ class Store {
 
   /** Inside the plugin, the plugin owns the state: it survives closing the window and is saved with the project. */
   initFromHost(h: HostInit) {
-    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", [])); this.compact = read("ui", { compact: false }).compact; this.patterns = read<SavedPattern[]>("patterns", []); this.library();
+    hostStore = h.store; this.user = read<Preset[]>("user", []); this.favourites = new Set(read<string[]>("favourites", [])); this.readUi(); this.patterns = read<SavedPattern[]>("patterns", []); this.library();
     const first = !this.values;
     const known = this.all().find((p) => p.name === h.preset.name && p.category === h.preset.category), preset: Preset = known ?? h.preset;
     this.tables = slots.map((k) => { let t: UserTable | null = null; try { t = decodeTable(h.preset.userTables?.[k]); } catch { /* unreadable */ } installTable(k, t); return t; });
@@ -189,7 +193,7 @@ class Store {
   setPlaying(p: boolean) {
     if (p) for (const [id, v] of [["seq.on", 1], ["seq.mode", 0]] as const) { this.values[idx(id)] = v; audio.param(idx(id), v); this.bump("p" + idx(id)); }
     this.playing = p; audio.transport(this.bpm, p); this.bump("transport"); }
-  setCompact(c: boolean) { this.compact = c; write("ui", { compact: c }); this.bump("ui"); }
+  setCompact(c: boolean) { this.compact = c; this.saveUi(); }
   setPatterns(l: SavedPattern[]) { this.patterns = l; write("patterns", l); this.bump("patterns"); }
   /** Chrome offers to install the app: kept until the button in the settings is pressed */
   install: (() => void) | null = null;

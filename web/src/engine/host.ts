@@ -10,7 +10,8 @@ export class AudioHost {
   analyser: AnalyserNode | null = null;
   mode: "off" | "worklet" | "compat" = "off";
   /** last engine snapshot: modulated norms, mod sources, then peakL, peakR, voices, step, beat, stereo and low-end correlation, limiter reduction,
-   *  then (8..16) Psychedelic Engine activity, its filter left and right, pattern cell, delay in cells, level, clock in beats, free clock, bit mask of the triggers at work */
+   *  then (8..16) Psychedelic Engine activity, its filter left and right, pattern cell, delay in cells, level, clock in beats, free clock, bit mask of the triggers at work,
+   *  (17..20) Atmospheric Engine, (21..23) level heard now, below 120 Hz, above 3 kHz; then one light per MIDI note */
   snapshot: Float32Array | null = null;
   protected send: ((m: Msg) => void) | null = null;
   private queue: Msg[] = [];
@@ -102,5 +103,6 @@ export class AudioHost {
 
   live(i: number) { return this.snapshot && this.running ? this.snapshot[i] : null; }
   meta(k: number) { const s = this.snapshot; return s && this.running ? s[P.length + table.sources.length + k] : k === 3 || k === 11 ? -1 : k === 5 || k === 6 ? 1 : 0; }
+  note(n: number) { return this.snapshot && this.running ? this.snapshot[P.length + table.sources.length + 24 + n] ?? 0 : 0; }
   source(k: number) { return this.snapshot ? this.snapshot[P.length + k] : 0; }
 }

@@ -56,7 +56,7 @@ struct Engine::Impl {
     // master
     Limiter lim; Ramp vol; OnePole tiltLo[2], dcb[2]; float fade = 1; int fadeState = 0;  // 0 idle, 1 fading out, 2 fading in
     float outBuf[2][kTick] {}; int outPos = kTick;
-    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
+    float pkL = 0, pkR = 0; OnePole lowL[2], lowR[2]; float corr[2][3] {}, reduction = 0; float lights[128] {}, level = 0, lowLevel = 0, highLevel = 0; OnePole highSplit; float scopeBuf[Engine::kScopeSize] {}; int scopeW = 0; int voiceCount = 0;
 
     void prepare (double sr) {
         fs = (float) sr; dt = kTick / fs;
@@ -268,6 +268,11 @@ struct Engine::Impl {
         breathe (vl, vr, n);
         voiceCount = 0;
         for (auto& v : voices) if (v.active()) { v.process (c, vl, vr, n); ++voiceCount; }
+        {   // the piano on screen: up at once, down in about 90 ms, so that even the shortest note is seen between two pictures
+            const float fall = std::exp (-dt / .09f);
+            for (auto& x : lights) x = x > .002f ? x * fall : 0.f;
+            for (auto& v : voices) if (v.active()) { auto& x = lights[std::clamp (v.note(), 0, 127)]; x = std::max (x, v.light()); }
+        }
         if (c.os == 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
         else { std::copy (vl, vl + kTick, L); std::copy (vr, vr + kTick, R); }
 
@@ -314,6 +319,7 @@ struct Engine::Impl {
         for (int c2 = 0; c2 < 2; ++c2) { tiltLo[c2].hz (700, fs); dcb[c2].hz (6, fs); }
         const bool limiting = target[P_GLOB + glob::Limiter] > .5f; const float rel = 1 - std::exp (-1.f / (.09f * fs));
         const float follow = 1 - std::exp (-1.f / (.12f * fs)); for (int s = 0; s < 2; ++s) { lowL[s].hz (120, fs); lowR[s].hz (120, fs); }
+        const float rise = 1 - std::exp (-1.f / (.004f * fs)), drop = 1 - std::exp (-1.f / (.07f * fs)); highSplit.hz (3000, fs);   // what is really heard, for the display
         const float kickLevel = target[P_GLOB + glob::KickLevel];
         if (playing && kickLevel > 0 && std::floor (b1 - 1e-9) != std::floor (b0 - 1e-9)) { kickT = 0; kickPh = 0; }
         breathe (L, R, kTick);
@@ -331,6 +337,8 @@ struct Engine::Impl {
             outBuf[0][i] = l; outBuf[1][i] = r;
             pkL = std::max (std::fabs (l), pkL * .99994f); pkR = std::max (std::fabs (r), pkR * .99994f);
             const float a0 = lowL[1].lp (lowL[0].lp (l)), b0_ = lowR[1].lp (lowR[0].lp (r)), pairs[2][2] { { l, r }, { a0, b0_ } };
+            const float mid = .5f * (l + r), now[3] { std::max (std::fabs (l), std::fabs (r)), std::fabs (.5f * (a0 + b0_)), std::fabs (highSplit.hp (mid)) };
+            level += (now[0] > level ? rise : drop) * (now[0] - level); lowLevel += (now[1] > lowLevel ? rise : drop) * (now[1] - lowLevel); highLevel += (now[2] > highLevel ? rise : drop) * (now[2] - highLevel);
             for (int s = 0; s < 2; ++s) { const float x = pairs[s][0], y = pairs[s][1]; corr[s][0] += follow * (x * y - corr[s][0]); corr[s][1] += follow * (x * x - corr[s][1]); corr[s][2] += follow * (y * y - corr[s][2]); }
             reduction = std::max (1.f - lim.gain, reduction * .9998f);
             scopeBuf[scopeW] = .5f * (l + r); scopeW = (scopeW + 1) & (Engine::kScopeSize - 1);
@@ -411,9 +419,10 @@ void Engine::meters (float* o) const {
     const auto& w = d->warpStage; const auto& p = d->psyStage; const auto* g = d->stageGate;
     const float v[] { peakL(), peakR(), (float) activeVoices(), (float) currentStep(), (float) beatPosition(), correlation(), lowCorrelation(), gainReduction(),
                       g[0] > 0 ? p.activity : 0.f, p.cutoff[0], p.cutoff[1], g[1] > 0 ? w.cell : -1.f, w.delay, w.level, d->clockNow[0], d->clockNow[1], g[2] > 0 ? (float) d->trigStage.active : 0.f,
-                      g[3] > 0 ? d->airStage.activity : 0.f, d->airStage.drift[0], d->airStage.drift[1], g[3] > 0 ? (float) d->airStage.grainsAlive : 0.f };
+                      g[3] > 0 ? d->airStage.activity : 0.f, d->airStage.drift[0], d->airStage.drift[1], g[3] > 0 ? (float) d->airStage.grainsAlive : 0.f, d->level, d->lowLevel, d->highLevel };
     static_assert (std::size (v) == kMeters); std::copy (v, v + kMeters, o);
 }
+const float* Engine::noteLights() const { return d->lights; }
 int Engine::activeVoices() const { return d->voiceCount; }
 int Engine::currentStep() const { return d->seqStep; }
 double Engine::beatPosition() const { return d->beats; }

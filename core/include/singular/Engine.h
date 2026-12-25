@@ -49,8 +49,9 @@ public:
     double beatPosition() const;
     const float* liveNorms() const;                         // P_COUNT modulated, normalised values for the display
     const float* liveSources() const;                       // SrcCount
-    static constexpr int kMeters = 21;
+    static constexpr int kMeters = 24;
     void meters (float* out) const;                         // everything above plus the state of the last three stages, in the order of web/src/engine/host.ts
+    const float* noteLights() const;                        // 128 values, 0 .. 1: velocity and amplitude envelope of the notes sounding on each key
     const float* scope() const; int scopePos() const;       // mono ring of kScopeSize samples
     static constexpr int kScopeSize = 4096;
 
