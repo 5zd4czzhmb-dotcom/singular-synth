@@ -3,7 +3,7 @@ name: vortex
 on:
   push: { branches: [vortex], paths: ["vortex/**", ".github/workflows/vortex.yml"] }
   workflow_dispatch:
-concurrency: { group: "vortex-${{ github.ref }}", cancel-in-progress: false }
+concurrency: { group: "vortex-${{ github.sha }}", cancel-in-progress: false }
 permissions: { contents: read }
 defaults: { run: { shell: bash, working-directory: vortex } }
 jobs:
@@ -30,7 +30,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: Windows, args: "-G Ninja" }
-          - { os: macos-15-intel, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          - { os: macos-15, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
