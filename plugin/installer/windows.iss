@@ -35,3 +35,11 @@ Type: files; Name: "{commoncf64}\VST3\SINGULAR.vst3"
 
 [Files]
 Source: "{#Bundle}\SINGULAR.vst3\*"; DestDir: "{commoncf64}\VST3\SINGULAR.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Code]
+{ There is nothing to choose, so the only page before the copy presses its own Install button (Windows has already asked for permission). }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpReady) and not WizardSilent then
+    PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0);
+end;
