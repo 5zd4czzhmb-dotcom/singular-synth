@@ -131,7 +131,7 @@ void SingularProcessor::getStateInformation (juce::MemoryBlock& out) {
 void SingularProcessor::setStateInformation (const void* data, int size) {
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); PresetState s;
     if (! PresetFormat::fromVar (v, s)) return;
-    s.info.dirty = v["dirty"]; if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2) { editorWidth = juce::jlimit (900, 2400, (int) e->getReference (0)); editorHeight = juce::jlimit (600, 1500, (int) e->getReference (1)); }
+    s.info.dirty = v["dirty"]; if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (900, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (560, 1800, (int) e->getReference (1)); }
     loadPreset (s, false);
 }
 

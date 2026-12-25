@@ -15,6 +15,7 @@ TABLE = json.loads(subprocess.run([RENDER, "table"], capture_output=True, text=T
 INDEX = {p["id"]: i for i, p in enumerate(TABLE["params"])}
 FX = TABLE["fxIds"]
 import dsl, basses, leads, spaces, strange  # noqa: E402,F401  (register the presets)
+import voicing  # noqa: E402
 
 BASS = ("Forest Bass", "Darkpsy Bass", "Acid Sounds")
 HOLD = {"Atmospheres": 4, "Drones": 5, "Risers": 5.6, "Dark FX": 3}
@@ -50,7 +51,7 @@ def job(p, wav="-"):
         vals[INDEX[f"mod{n}.amt"]] = m["amt"]
     pv = p["preview"]
     secs = pv["seconds"] + (1.5 if pv["seconds"] > 1.5 else 1.0)
-    return f"{wav} {secs} {pv['seconds']} 148 {pv['note']} {int(pv['sequence'])} " + " ".join(f"{k}={v}" for k, v in vals.items())
+    return f"{wav} {secs} {pv['seconds']} {p.get('bpm', 148)} {pv['note']} {int(pv['sequence'])} " + " ".join(f"{k}={v}" for k, v in vals.items())
 
 
 def render(ps, wav=False):
@@ -79,6 +80,8 @@ for p in presets:
         p["fxOrder"] = order + [f for f in FX if f not in order]
     if len(p["mods"]) > 24:
         raise SystemExit(p["name"] + ": too many modulations")
+
+voicing.apply(presets, TABLE)
 
 # loudness matching: iterate because drive stages react to level. Results are cached per engine build and preset.
 import hashlib, tempfile  # noqa: E402
@@ -129,7 +132,7 @@ cats = {}
 for p in presets:
     cats.setdefault(p["category"], []).append(p["name"])
 print(f"{len(presets)} presets, {len(cats)} categories:", {k: len(v) for k, v in cats.items()})
-out = [{"format": "singular-preset", "version": 1, "name": p["name"], "category": p["category"], "tags": p["tags"], "author": "SINGULAR", "description": p["description"],
+out = [{"format": "singular-preset", "version": 1, "name": p["name"], "category": p["category"], "tags": p["tags"], "author": "SINGULAR", "description": p["description"], "bpm": p["bpm"],
         "params": p["params"], "mods": p["mods"], **({"fxOrder": p["fxOrder"]} if "fxOrder" in p else {}), "preview": p["preview"]} for p in presets]
 with open(os.path.join(HERE, "..", "factory.json"), "w", encoding="utf-8") as f:
     f.write("[\n" + ",\n".join(json.dumps(p, ensure_ascii=False) for p in out) + "\n]\n")

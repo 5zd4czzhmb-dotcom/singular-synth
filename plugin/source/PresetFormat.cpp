@@ -39,6 +39,7 @@ var toVar (const PresetState& s) {
     o->setProperty ("format", "singular-preset"); o->setProperty ("version", 1);
     o->setProperty ("name", s.info.name); o->setProperty ("category", s.info.category); o->setProperty ("description", s.info.description);
     juce::Array<var> tags; for (auto& t : s.info.tags) tags.add (t); o->setProperty ("tags", tags);
+    if (s.info.bpm > 0) o->setProperty ("bpm", s.info.bpm);
     if (s.info.preview.isObject()) o->setProperty ("preview", s.info.preview);
     auto* params = new juce::DynamicObject(); o->setProperty ("params", var (params));
     for (int i = 0; i < P_COUNT; ++i) {
@@ -79,7 +80,7 @@ bool fromVar (const var& j, PresetState& out) {
     if (const auto* order = j["fxOrder"].getArray(); order != nullptr && order->size() == kNumFx) for (int k = 0; k < kNumFx; ++k) s.values[(size_t) (P_ORDER + k)] = (float) juce::jmax (0, fxIds().indexOf (order->getReference (k).toString()));
     if (const auto* t = j["userTables"].getArray()) for (int k = 0; k < juce::jmin (2, t->size()); ++k) s.tables[(size_t) k] = tableFromVar (t->getReference (k));
     sanitise (s.values.data());
-    s.info.name = j["name"].toString().substring (0, 60); s.info.category = j["category"].toString(); s.info.description = j["description"].toString(); s.info.preview = j["preview"];
+    s.info.name = j["name"].toString().substring (0, 60); s.info.category = j["category"].toString(); s.info.description = j["description"].toString(); s.info.preview = j["preview"]; s.info.bpm = juce::jlimit (0.0, 400.0, (double) j["bpm"]);
     if (const auto* t = j["tags"].getArray()) for (auto& x : *t) s.info.tags.add (x.toString());
     out = std::move (s); return true;
 }

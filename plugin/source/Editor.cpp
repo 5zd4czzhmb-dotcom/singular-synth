@@ -30,8 +30,13 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
         });
     if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
     else { help.setButtonText (juce::CharPointer_UTF8 ("Install Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }
-    const int w = processor.editorWidth, h = processor.editorHeight; // read first: setting the limits already calls resized()
-    setResizable (true, true); setResizeLimits (900, 600, 2400, 1500); setSize (w, h);
+    int w = processor.editorWidth, h = processor.editorHeight; // read first: setting the limits already calls resized()
+    if (w == 0) {                                              // first opening: as large as is comfortable on this screen
+        const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900);
+        const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1360.f, .86f * (float) area.getHeight() / 850.f);
+        w = juce::roundToInt (1360 * k); h = juce::roundToInt (850 * k);
+    }
+    setResizable (true, true); setResizeLimits (900, 560, 2880, 1800); setSize (w, h);
     startTimerHz (40);
 }
 SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); processor.localPlay = false; }

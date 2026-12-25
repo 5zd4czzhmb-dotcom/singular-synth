@@ -436,7 +436,9 @@ std::string paramTableJson() {
     list ("sources", modSourceNames());
     list ("sourceIds", modSourceIds());
     list ("fxIds", kFxIds());
-    return s + "}";
+    s += ",\"macroLinks\":[";                                // [macro, source (0: the macro itself), destination, amount]
+    for (const auto& l : macroLinks()) { std::snprintf (buf, sizeof buf, "%s[%d,%d,%d,%g]", &l == &macroLinks().front() ? "" : ",", l.macro, l.src, l.dst, (double) l.amt); s += buf; }
+    return s + "]}";
 }
 
 } // namespace singular

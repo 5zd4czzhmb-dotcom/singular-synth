@@ -5,7 +5,7 @@
 core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interface web embarquée (WebView)
                                 └─ wasm/   : WebAssembly dans un AudioWorklet ⇄ même interface dans le navigateur
 ```
-`core/include/singular/Params.h` décrit les 559 valeurs du synthé (identifiant, plage, courbe, unité). Moteur, plugin, interface et presets lisent cette même table.
+`core/include/singular/Params.h` décrit les 562 valeurs du synthé (identifiant, plage, courbe, unité). Moteur, plugin, interface et presets lisent cette même table.
 
 ## Moteur (`core/src`)
 - **Chaîne d'une voix** : 3 oscillateurs + sub + bruit → mixage → 2 filtres (série ou parallèle) → amplitude. Puis 12 effets dans l'ordre choisi → correction de tonalité → volume → limiteur.

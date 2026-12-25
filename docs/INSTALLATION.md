@@ -17,8 +17,10 @@ Le plugin n'est pas signé : si Windows bloque le zip, clic droit dessus, **Prop
 
 ## Utiliser le plugin
 - **Automatiser** : bouge un bouton, puis dans FL Studio **Tools > Last tweaked > Create automation clip**.
-- **Bassline** : onglet BASSLINE, active le séquenceur ; il suit le tempo et la lecture de FL Studio. En mode *Touche tenue*, le motif joue tant qu'une note est tenue et suit sa hauteur.
-- **Jouer** dans l'onglet BASSLINE écoute le motif sans lancer FL Studio.
+- **Bassline** : onglet BASSLINE, active le séquenceur ; il suit le tempo et la lecture de FL Studio.
+- **Clavier** : une touche joue une seule note. Avec le bouton *Pattern* à côté du piano, une touche tenue joue le motif à sa hauteur ; *Notes* revient au jeu normal.
+- **Play** dans l'onglet BASSLINE écoute le motif sans lancer FL Studio.
 - **Moduler** : touche une source (LFO 1, Env 2...) puis tourne un bouton, ou glisse la source sur le bouton.
-- **Presets** : tes sons et favoris sont gardés pour tous tes projets. Exporter crée un fichier que la version web sait importer, et inversement.
+- **Fenêtre** : tire un coin pour l'agrandir, tout le rack suit. L'icône sous le menu, en haut à droite, réduit le bandeau.
+- **Presets** : tes sons et favoris sont gardés pour tous tes projets. *Export* crée un fichier que la version web sait importer, et inversement.
 - **CPU** : dans MASTER, *Eco* désactive le suréchantillonnage des oscillateurs. Baisse *Voices* pour les nappes.

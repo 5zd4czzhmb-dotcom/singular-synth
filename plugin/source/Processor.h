@@ -47,7 +47,7 @@ public:
 
     const singular::Engine& audioEngine() const { return engine; }
     std::atomic<double> hostBpm { 0 }; std::atomic<bool> hostPlaying { false }, localPlay { false };
-    int editorWidth = 1240, editorHeight = 800;
+    int editorWidth = 0, editorHeight = 0;               // 0: never opened
 
 private:
     friend class HostParam;
