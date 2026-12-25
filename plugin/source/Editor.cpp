@@ -30,7 +30,8 @@ SingularEditor::SingularEditor (SingularProcessor& p) : AudioProcessorEditor (p)
         });
     if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
     else { help.setButtonText (juce::CharPointer_UTF8 ("Installer Microsoft Edge WebView2")); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xff5ff0b6)); addAndMakeVisible (help); }
-    setResizable (true, true); setResizeLimits (900, 600, 2400, 1500); setSize (processor.editorWidth, processor.editorHeight);
+    const int w = processor.editorWidth, h = processor.editorHeight; // read first: setting the limits already calls resized()
+    setResizable (true, true); setResizeLimits (900, 600, 2400, 1500); setSize (w, h);
     startTimerHz (40);
 }
 SingularEditor::~SingularEditor() { stopTimer(); processor.endGestures(); processor.localPlay = false; }
