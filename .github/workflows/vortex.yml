@@ -3,7 +3,7 @@ name: vortex
 on:
   push: { branches: [vortex], paths: ["vortex/**", ".github/workflows/vortex.yml"] }
   workflow_dispatch:
-concurrency: { group: "vortex-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "vortex-${{ github.ref }}", cancel-in-progress: false }
 permissions: { contents: read }
 defaults: { run: { shell: bash, working-directory: vortex } }
 jobs:

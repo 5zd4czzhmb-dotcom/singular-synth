@@ -21,6 +21,7 @@ header{display:flex;align-items:center;gap:20px;padding:10px 16px;background:lin
 .out{display:grid;grid-template-columns:130px auto;gap:4px 12px;align-items:center;font-size:13px;color:var(--dim)}
 .out i{display:block;height:6px;background:#050505;border:1px solid #242526;grid-column:1;overflow:hidden}.out b{display:block;height:100%;background:var(--steel);transform:scaleX(0);transform-origin:left}
 .out span{grid-column:2;grid-row:1;line-height:1;min-width:52px}.out em{grid-column:2;grid-row:2;font-style:normal;line-height:1;color:#454547}.out em.on{color:#e0a45a}
+#tone .voice select{padding:0 16px 0 5px;background-position:right 5px center}
 #tabs{display:none}header{grid-row:1}#tabs{grid-row:2}main{grid-row:3}footer{grid-row:4}
 main{display:grid;grid-template-columns:minmax(250px,27%) minmax(250px,25%) minmax(0,1fr);grid-template-rows:minmax(0,1.12fr) minmax(0,1fr);gap:8px;padding:8px;overflow:auto;background:#040405}
 .panel{background:linear-gradient(#17181a,#101112 70%);border:1px solid var(--edge);border-top-color:#3a3b3d;border-radius:3px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-evenly;gap:6px}
@@ -51,6 +52,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--white)}
 .rim{fill:#0a0a0b;stroke:#3b3c3e;stroke-width:1.4;stroke-dasharray:2.2 1.1}.cap{fill:#242527;stroke:#47484a;stroke-width:1}.hand{stroke:var(--white);stroke-width:2.6;fill:none}
 .held .cap{fill:#303134}
 .read{width:100%;max-width:74px;background:none;border:0;border-radius:2px;text-align:center;font-size:13px;padding:1px 0;color:var(--white);user-select:text;-webkit-user-select:text}.read:focus{background:#000;outline:1px solid var(--steel)}
+#tone .voice .choice{flex:1.25 1 0}
 .choice{display:grid;gap:5px;justify-items:center;flex:1 1 0;max-width:120px}
 select{appearance:none;width:100%;height:32px;background:#0a0a0b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%2385837e'/%3E%3C/svg%3E") no-repeat right 8px center;border:1px solid var(--edge);border-radius:2px;padding:0 18px 0 8px;color:var(--white);font-size:14px;cursor:pointer}
 #fm .choice{max-width:none;flex:1}#fm .row{align-items:end}#fm .choice,#fm .step{margin-bottom:18px}.step{font-size:20px;padding:0;width:32px;flex:none;align-self:end}

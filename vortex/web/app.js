@@ -184,7 +184,7 @@ function build() {
     panel("filter", "Filter", row(C("flt_type", "Type"), K("flt_cut"), K("flt_res"), K("flt_env"), K("flt_key")), row(envelope(["flt_a", "flt_d", "flt_s", "flt_r"].map(I), "Enveloppe du filtre"), K("flt_a", null, { small: true }), K("flt_d", null, { small: true }), K("flt_s", null, { small: true }), K("flt_r", null, { small: true }))),
     panel("pitch", "Pitch", row(K("pitch_env"), K("pitch_dec", "Time"))),
     panel("subn", "Sub and noise", row(K("sub"), C("sub_wave", "Sub wave"), C("sub_oct", "Octave")), row(K("noise"), K("noise_col", "Colour"))),
-    panel("voice", "Voice", row(C("play", "Mode"), C("voices", "Voices"), C("bend", "Bend range"), K("glide")), row(K("vel_amp", "Vel > vol"), K("vel_fm", "Vel > FM"), K("wheel_fm", "Mod > FM"), K("touch_cut", "Touch > cut"))),
+    panel("voice", "Voice", row(C("play", "Mode"), C("voices", "Voices"), C("bend", "Bend"), K("glide")), row(K("vel_amp", "Vel > vol"), K("vel_fm", "Vel > FM"), K("wheel_fm", "Mod > FM"), K("touch_cut", "Touch > cut"))),
     panel("master", "Master", row(C("quality", "Oversampling"), K("volume"))));
   const list = $("#list"); const item = (t, k, c) => { const b = el("button", "", t); b.type = "button"; if (c) b.append(el("span", "", c)); b.onclick = () => { choose(k); list.hidden = true; if (riffOn) riff(true); }; return b; }; list.append(item("Init", -1, "Neutral"), ...PRESETS.map((p, k) => item(p.name, k, p.category)));
   const open = (yes) => { list.hidden = !yes; $("#preset").setAttribute("aria-expanded", yes); }; $("#preset").onclick = () => open(list.hidden); addEventListener("pointerdown", (e) => { if (!e.target.closest("#presets")) open(false); }); addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
