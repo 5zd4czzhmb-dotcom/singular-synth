@@ -88,6 +88,19 @@ struct Svf {
     }
 };
 
+/** 24-point windowed-sinc reading between samples. */
+struct Sinc {
+    static constexpr int kTaps = 24, kPhases = 256; std::array<float, (kPhases + 1) * kTaps> t {};
+    static const Sinc& get() { static const Sinc s; return s; }
+    void weights (float frac, float* w) const { const float p = frac * kPhases; const int i = std::min ((int) p, kPhases - 1); const float f = p - (float) i; const float* a = t.data() + i * kTaps; for (int k = 0; k < kTaps; ++k) w[k] = a[k] + f * (a[k + kTaps] - a[k]); }
+    static float run (const float* x, const float* w) { float y = 0; for (int k = 0; k < kTaps; ++k) y += x[k - (kTaps / 2 - 1)] * w[k]; return y; }
+private:
+    Sinc() {
+        const auto bessel = [] (double x) { double s = 1, u = 1; for (int k = 1; k < 40; ++k) { u *= (x / 2 / k) * (x / 2 / k); s += u; } return s; };
+        for (int p = 0; p <= kPhases; ++p) { double sum = 0, c[kTaps]; for (int k = 0; k < kTaps; ++k) { const double d = k - (kTaps / 2 - 1) - (double) p / kPhases, r = d / (kTaps / 2); c[k] = (std::abs (d) < 1e-9 ? 1 : std::sin (3.14159265358979 * d) / (3.14159265358979 * d)) * bessel (6.0 * std::sqrt (std::max (0., 1 - r * r))) / bessel (6.0); sum += c[k]; } for (int k = 0; k < kTaps; ++k) t[(size_t) (p * kTaps + k)] = (float) (c[k] / sum); }
+    }
+};
+
 inline float softTanh (float x) { x = std::clamp (x, -3.f, 3.f); return x * (27 + x * x) / (27 + 9 * x * x); }
 inline float semis (float st) { return std::exp2 (st / 12); }
 }

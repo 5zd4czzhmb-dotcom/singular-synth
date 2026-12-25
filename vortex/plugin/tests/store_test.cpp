@@ -1,0 +1,27 @@
+// Imports real files the way the plugin does, plays them, saves them in a project and reads them back.
+#include "../source/SampleStore.h"
+#include <cstdio>
+using namespace vortex; static int failures = 0;
+static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); }
+static std::vector<float> play (Engine& e, SampleStore& s, int note) { std::vector<float> L (24000), R (24000); s.service (e); e.render (L.data(), R.data(), 256); s.service (e); e.noteOn (note, 1); for (int i = 0; i + 256 <= 24000; i += 256) { s.service (e); e.render (L.data() + i, R.data() + i, 256); } e.noteOff (note); std::vector<float> x (4800), y (4800); for (int i = 0; i < 40; ++i) { s.service (e); e.render (x.data(), y.data(), 256); } return L; }
+static double hz (const std::vector<float>& x) { double first = -1, last = 0; int n = 0; for (size_t i = 6001; i < x.size() - 256; ++i) if (x[i - 1] < 0 && x[i] >= 0) { last = (double) (i - 1) + x[i - 1] / (x[i - 1] - x[i]); if (first < 0) first = last; else ++n; } return n > 0 ? n * 48000. / (last - first) : 0; }
+static void wait (SampleStore& s) { while (s.busy()) juce::Thread::sleep (5); }
+
+int main (int argc, char** argv) {
+    Engine e; e.prepare (48000); e.setParam (P_SON, 1); e.setParam (opParam (0, op::On), 0); auto store = std::make_unique<SampleStore>(); auto& s = *store;
+    const auto folder = juce::File::createTempFile ("vortex"); folder.createDirectory(); juce::WavAudioFormat wav; juce::AiffAudioFormat aiff; juce::FlacAudioFormat flac; juce::AudioFormat* const all[] { &wav, &aiff, &flac };
+    for (auto* f : all) for (int channels : { 1, 2 }) for (double rate : { 22050., 44100., 48000. }) {
+        const int n = (int) rate; juce::AudioBuffer<float> b (channels, n); for (int c = 0; c < channels; ++c) for (int i = 0; i < n; ++i) b.setSample (c, i, .5f * (float) std::sin (2 * juce::MathConstants<double>::pi * 600 * i / rate));
+        const auto file = folder.getChildFile ("tone " + juce::String (channels) + "-" + juce::String ((int) rate) + f->getFileExtensions()[0]); { std::unique_ptr<juce::OutputStream> out = file.createOutputStream(); auto w = f->createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (channels).withBitsPerSample (16)); w->writeFromAudioSampleBuffer (b, 0, n); }
+        s.loadFile (file); wait (s); const auto x = play (e, s, 60); const auto d = s.describe(); check (std::abs (hz (x) - 600) < 1 && (int) d["frames"] == n && (int) d["channels"] == channels, file.getFileName() + ": " + juce::String (hz (x), 1) + " Hz, " + d["frames"].toString() + " frames");
+    }
+    { // project
+        const auto saved = juce::JSON::toString (s.toVar()); SampleStore other; Engine f; f.prepare (48000); f.setParam (P_SON, 1); f.setParam (opParam (0, op::On), 0); other.fromVar (juce::JSON::parse (saved)); const auto x = play (f, other, 72); check (std::abs (hz (x) - 1200) < 1 && other.describe()["name"] == s.describe()["name"], "sample kept in the project, " + juce::String (saved.length() / 1024) + " KB for a second of stereo"); check (juce::JSON::toString (other.toVar()) == saved, "saved again: identical");
+        s.setSlices ({ 0, 9000, 4000, 9000000 }); s.service (e); check (s.describe()["slices"].size() == 3, "slices moved by hand"); other.release (f); }
+    { const auto junk = folder.getChildFile ("junk.wav"); junk.replaceWithText ("this is not audio"); s.takeError(); s.loadFile (junk); wait (s); check (s.takeError().isNotEmpty() && (int) s.describe()["frames"] > 0, "a file that is not audio gives a message and keeps the current sample"); auto* o = new juce::DynamicObject(); const juce::var bad (o); o->setProperty ("audio", "%%%"); s.fromVar (bad); check (s.takeError().isNotEmpty(), "a damaged project sample gives a message"); }
+    { for (int i = 0; i < 30; ++i) { s.loadDemo(); if (i % 3 == 0) wait (s); s.service (e); std::vector<float> L (256), R (256); e.noteOn (60, 1); e.render (L.data(), R.data(), 256); } wait (s); check (play (e, s, 60).size() > 0 && (int) s.describe()["slices"].size() == 8, "30 changes in a row while playing"); }
+    { juce::AudioBuffer<float> b (1, 8000 * 70); b.clear(); juce::MemoryBlock m; { std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::MemoryOutputStream> (m, false); wav.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (8000).withNumChannels (1).withBitsPerSample (16))->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); } s.loadMemory (m, "long.wav"); wait (s); const auto d = s.describe(); check ((int) d["frames"] == 8000 * 60 && (bool) d["cut"], "dropped file, cut at 60 seconds and said so"); check (s.peaks (0, 100, 50).toString().isNotEmpty(), "waveform"); }
+    s.clear(); wait (s); const auto quiet = play (e, s, 60); float p = 0; for (size_t i = 2000; i < quiet.size(); ++i) p = std::max (p, std::abs (quiet[i])); check (p < 1e-4f && s.toVar().isVoid(), "sample removed (" + juce::String (p, 7) + ")");
+    for (int i = 1; i < argc; ++i) { const juce::File f (juce::File::getCurrentWorkingDirectory().getChildFile (argv[i])); s.takeError(); s.loadFile (f); wait (s); const auto x = play (e, s, 60); check (std::abs (hz (x) - 600) < 1, f.getFileName() + ": " + juce::String (hz (x), 1) + " Hz " + s.takeError()); }
+    folder.deleteRecursively(); s.release (e); store.reset(); std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures != 0;
+}

@@ -13,6 +13,7 @@ private:
     void timerCallback() override;
     void receive (const juce::var&);
     void sendInit();
-    VortexProcessor& processor; std::unique_ptr<juce::WebBrowserComponent> web; juce::HyperlinkButton help; bool ready = false;
+    void sendSample();
+    VortexProcessor& processor; std::unique_ptr<juce::WebBrowserComponent> web; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VortexEditor)
 };

@@ -6,15 +6,23 @@
 <body data-tab="fm">
 <header>
   <svg id="logo" viewBox="0 0 252 40" role="img" aria-label="VORTEX"><!--LOGO--></svg>
+  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="fm" aria-selected="true">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="tone" aria-selected="false">Tone</button></nav>
   <div id="presets"><button id="prev" type="button" aria-label="Son précédent">‹</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Sons de démonstration de la phase 1">Init</button><button id="next" type="button" aria-label="Son suivant">›</button><div id="list" hidden></div></div>
   <div class="acts"><button id="riff" type="button" aria-pressed="false" title="Joue une courte séquence à 190 BPM avec le son choisi">Riff</button><button id="init" type="button" title="Son neutre : un seul opérateur, une onde sinus">Init</button><button id="panic" type="button" title="Coupe immédiatement toutes les notes">Panic</button></div>
   <div class="out" title="Niveau de sortie. Le voyant s'allume quand le limiteur de sécurité agit."><i><b id="ml"></b></i><i><b id="mr"></b></i><span id="count">0 voices</span><em id="limit">Limit</em></div>
 </header>
-<nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="fm" aria-selected="true">Operators</button><button role="tab" type="button" data-tab="tone" aria-selected="false">Tone and voice</button></nav>
 <main>
   <section id="stage"><img id="rotor" alt=""><canvas id="scope" aria-hidden="true"></canvas></section>
   <section id="fm" class="panel"></section>
   <section id="opsbox" class="panel"><div id="ops"></div><div id="edit"></div></section>
+  <section id="sample" class="panel">
+    <div class="bar"><span id="s-on"></span><button id="s-load" type="button">Load</button><input id="s-file" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac" hidden><button id="s-demo" type="button" title="Une mesure de voix et de percussions synthétiques, pour essayer">Demo</button><button id="s-clear" type="button">Remove</button><p id="s-name">No sample</p>
+      <button id="z-out" type="button" aria-label="Zoom arrière">−</button><button id="z-in" type="button" aria-label="Zoom avant">+</button><button id="z-all" type="button" title="Tout voir, ou voir la sélection">All</button></div>
+    <div id="wave"><canvas id="w-main" role="img" aria-label="Forme d'onde"></canvas><canvas id="w-map" aria-hidden="true"></canvas><p id="s-drop">Drop a WAV, AIFF, MP3 or FLAC here</p></div>
+    <div class="bar"><button id="r-range" type="button" title="Ne joue que la sélection">Play range</button><button id="r-loop" type="button" title="Boucle la sélection">Loop range</button><button id="r-cut" type="button" title="Ajoute un point de découpe au curseur, ou aux deux bords de la sélection">Cut</button><button id="r-del" type="button" title="Supprime les points de découpe sélectionnés">Delete cut</button>
+      <label class="tool" title="Découpe en parties égales"><span>Grid</span><select id="s-grid"><option value="0">-</option><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label><label class="tool wide" title="Trouve les attaques. Plus à droite : plus de points."><span>Detect</span><input id="s-sens" type="range" min="0" max="1" step="0.05" value="0.5"></label><span id="s-count"></span></div>
+    <div id="s-knobs"></div>
+  </section>
   <div id="tone"></div>
 </main>
 <footer><div class="wheels"><div id="bend" title="Pitch bend"><span>Bend</span></div><div id="wheel" title="Molette de modulation"><span>Mod</span></div></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div></footer>

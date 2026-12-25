@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "SampleStore.h"
 #include <vortex/Engine.h>
 #include <atomic>
 #include <bitset>
@@ -9,7 +10,7 @@ class HostParam;
 /** Connects the engine to the host: MIDI, automation, project recall. Values live in `real`, in real units; any thread may write them. */
 class VortexProcessor final : public juce::AudioProcessor {
 public:
-    VortexProcessor();
+    VortexProcessor(); ~VortexProcessor() override;
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
@@ -38,6 +39,7 @@ public:
     const juce::AudioProcessorParameter* hostParameter (int i) const;
     std::vector<int> takeChangesForUi();
     bool takeFullRefresh() { return fullRefresh.exchange (false); }
+    SampleStore samples;                                       // the imported audio: decoding, waveform, slices, project data
     juce::String presetName() const { const juce::ScopedLock l (infoLock); return name; }
     bool isDirty() const { return dirty; }
     const vortex::Engine& audioEngine() const { return engine; }

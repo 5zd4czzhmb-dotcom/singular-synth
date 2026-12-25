@@ -57,6 +57,27 @@ static std::vector<ParamInfo> build() {
     set (P_TOUCHCUT, "touch_cut", "VOICE", "Aftertouch > Cutoff", -48, 48, 0, Linear, "st");
     list (P_QUALITY, "quality", "MASTER", "Oversampling", { "1x", "2x", "4x", "8x" }, 2);
     set (P_VOLUME, "volume", "MASTER", "Volume", -60, 6, -9, Linear, "dB");
+    set (P_FMOUT, "fm_out", "FM", "FM Level", 0, 1, 1, Linear, "%");
+    list (P_SON, "smp_on", "SAMPLE", "On", { "Off", "On" }, 0);
+    set (P_SLEVEL, "smp_level", "SAMPLE", "Level", 0, 1, .8f, Linear, "%");
+    set (P_SPAN, "smp_pan", "SAMPLE", "Pan", -1, 1, 0, Linear, "pan");
+    list (P_SMODE, "smp_mode", "SAMPLE", "Mode", { "Keys", "Slices", "One shot" }, Keys);
+    { std::vector<std::string> n; const char* const names[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }; for (int i = 0; i < 128; ++i) n.push_back (names[i % 12] + std::to_string (i / 12)); list (P_SROOT, "smp_root", "SAMPLE", "Root", n, 60); }     // named as in FL Studio: 60 is C5
+    set (P_STUNE, "smp_tune", "SAMPLE", "Pitch", -36, 36, 0, Linear, "st");
+    set (P_SFINE, "smp_fine", "SAMPLE", "Fine", -100, 100, 0, Linear, "ct");
+    list (P_STRACK, "smp_track", "SAMPLE", "Key Track", { "Off", "On" }, 1);
+    set (P_SSTART, "smp_start", "SAMPLE", "Start", 0, 1, 0, Linear, "%");
+    set (P_SEND, "smp_end", "SAMPLE", "End", 0, 1, 1, Linear, "%");
+    list (P_SREV, "smp_rev", "SAMPLE", "Reverse", { "Off", "On" }, 0);
+    list (P_SLOOP, "smp_loop", "SAMPLE", "Loop", { "Off", "Forward", "Ping-pong" }, 0);
+    set (P_SLSTART, "smp_lstart", "SAMPLE", "Loop Start", 0, 1, 0, Linear, "%");
+    set (P_SLEND, "smp_lend", "SAMPLE", "Loop End", 0, 1, 1, Linear, "%");
+    set (P_SLFADE, "smp_lfade", "SAMPLE", "Loop Fade", 0, 1, .1f, Linear, "%");
+    set (P_SA, "smp_a", "SAMPLE", "Attack", .0002f, 8, .001f, Log, "s");
+    set (P_SD, "smp_d", "SAMPLE", "Decay", .002f, 12, .4f, Log, "s");
+    set (P_SS, "smp_s", "SAMPLE", "Sustain", 0, 1, 1, Linear, "%");
+    set (P_SR, "smp_r", "SAMPLE", "Release", .003f, 12, .03f, Log, "s");
+    list (P_SROUTE, "smp_route", "SAMPLE", "Output", { "Shape + filter", "Direct" }, 0);
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
@@ -126,7 +147,7 @@ std::string describeJson() {
     s += "],\"algos\":[";
     for (int a = 0; a < kAlgorithms; ++a) { const auto& g = algorithm (a); s += (a ? ",{" : "{") + std::string ("\"name\":") + quote (g.name) + ",\"carriers\":" + std::to_string (g.carriers) + ",\"mod\":["; for (int o = 0; o < kOps; ++o) s += (o ? "," : "") + std::to_string (g.mod[o]); s += "]}"; }
     s += "],\"presets\":["; const auto& all = demoPresets();
-    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
+    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
     return s + "]}";
 }
 void presetState (int index, float* v) {

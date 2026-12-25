@@ -31,6 +31,7 @@ VortexProcessor::VortexProcessor() : AudioProcessor (BusesProperties().withOutpu
     }
     addParameterGroup (std::move (group));
 }
+VortexProcessor::~VortexProcessor() { samples.release (engine); }
 
 void VortexProcessor::prepareToPlay (double sr, int) {
     std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i);
@@ -39,6 +40,7 @@ void VortexProcessor::prepareToPlay (double sr, int) {
 
 void VortexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals; const int n = buffer.getNumSamples(); if (buffer.getNumChannels() < 2) { buffer.clear(); return; }
+    samples.service (engine);
     take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); });
     eventFifo.read (eventFifo.getNumReady()).forEach ([this] (int i) { const auto& e = events[(size_t) i]; switch (e.type) { case 'n': engine.noteOn (e.note, e.value); break; case 'f': engine.noteOff (e.note); break; case 'b': engine.pitchBend (e.value); break; case 'w': engine.modWheel (e.value); break; case 'p': engine.panic(); break; default: engine.allNotesOff(); } });
     auto* L = buffer.getWritePointer (0); auto* R = buffer.getWritePointer (1); int pos = 0; const auto renderTo = [&] (int end) { if (end > pos) { engine.render (L + pos, R + pos, end - pos); pos = end; } };
@@ -75,12 +77,14 @@ void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juc
 void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
     auto* values = new juce::DynamicObject(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) values->setProperty (juce::Identifier (t[(size_t) i].id.c_str()), (double) value (i));
     auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
+    if (const auto s = samples.toVar(); ! s.isVoid()) o->setProperty ("sample", s);
     const auto text = juce::JSON::toString (root, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
 void VortexProcessor::setStateInformation (const void* data, int size) {
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); const auto* p = v["params"].getDynamicObject(); if (v["format"].toString() != "vortex" || p == nullptr) return;
     const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); store (i, p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def); mark (audioDirty, i); }
     { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); } dirty = v["dirty"];
+    samples.fromVar (v["sample"]);                              // the audio is in the project itself
     if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (940, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (620, 1800, (int) e->getReference (1)); }
     fullRefresh = true;
 }

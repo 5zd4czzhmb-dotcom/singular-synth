@@ -17,6 +17,8 @@ enum Param {
     P_PENV, P_PDEC,
     P_PLAY, P_VOICES, P_GLIDE, P_BEND, P_VELAMP, P_VELFM, P_WHEELFM, P_TOUCHCUT,
     P_QUALITY, P_VOLUME,
+    // phase 2: sample engine
+    P_FMOUT, P_SON, P_SLEVEL, P_SPAN, P_SMODE, P_SROOT, P_STUNE, P_SFINE, P_STRACK, P_SSTART, P_SEND, P_SREV, P_SLOOP, P_SLSTART, P_SLEND, P_SLFADE, P_SA, P_SD, P_SS, P_SR, P_SROUTE,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
@@ -35,6 +37,8 @@ int findParam (const std::string& id);               // -1: unknown
 
 enum PlayMode { Poly, Mono, Legato };
 enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
+enum SampleMode { Keys, Slices, OneShot };
+enum LoopMode { NoLoop, Forward, PingPong };
 enum ModMode { PM, FM, AM, Ring };
 enum WaveShape { Sine, Triangle, Saw, Square };
 
@@ -42,7 +46,7 @@ struct Algorithm { const char* name; unsigned char mod[kOps]; unsigned char carr
 constexpr int kAlgorithms = 12;
 const Algorithm& algorithm (int index);
 
-struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; };   // differences from Init
+struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; bool sample = false; };   // differences from Init
 const std::vector<Preset>& demoPresets();
 void presetState (int index, float* values);         // -1 or out of range: Init
 

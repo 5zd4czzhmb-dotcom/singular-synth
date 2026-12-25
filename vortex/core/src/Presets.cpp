@@ -32,6 +32,9 @@ const std::vector<Preset>& demoPresets() {
             { { P_NOISE, .3f }, { P_NOISECOL, .45f }, { P_FTYPE, LP12 }, { P_CUT, 3200 }, { P_VOLUME, -6 } }) },
         { "Chaos Coupler", "Experimental FX", make (0, { { 1, 1, 1, 2.8f, .001f, .6f, .7f, .08f }, { 2, 1.41f, .95f, 6, .001f, .8f, .7f, .08f, Sine, .3f }, { 3, .25f, 1, 5, .001f, 1, .8f, .08f, Triangle, 0, FM } },
             { { P_FOLD, .35f }, { P_FTYPE, LP12 }, { P_CUT, 7000 }, { P_PLAY, Mono }, { P_VOLUME, -8 } }) },
+        { "Cut Voices", "Vocal Mutation", { { opParam (0, op::On), 0 }, { P_SON, 1 }, { P_SMODE, Slices }, { P_SROOT, 41 }, { P_DRIVE, .3f }, { P_FTYPE, HP }, { P_CUT, 140 }, { P_VOLUME, -6 } }, true },
+        { "Reversed Throat", "Vocal Mutation", make (2, { { 1, .5f, .55f, 0, .01f, .5f, .7f, .1f }, { 2, 3, .8f, 3, .02f, .2f, .2f, .1f } }, { { P_SON, 1 }, { P_SREV, 1 }, { P_SLOOP, PingPong }, { P_SEND, .12f }, { P_SROOT, 45 }, { P_FOLD, .25f }, { P_DRIVE, .3f }, { P_VOLUME, -8 } }), true },
+        { "Micro Loop Lead", "Glitch", make (2, { { 1, 1, .5f, 0, .001f, .3f, .6f, .05f }, { 2, 5, .8f, 3, .001f, .1f, .2f, .05f } }, { { P_SON, 1 }, { P_SLOOP, Forward }, { P_SSTART, .255f }, { P_SEND, .37f }, { P_SLSTART, .29f }, { P_SLEND, .335f }, { P_SLFADE, .2f }, { P_SROOT, 41 }, { P_DRIVE, .4f }, { P_FTYPE, LP24 }, { P_CUT, 6000 }, { P_RES, .4f }, { P_PLAY, Mono }, { P_VOLUME, -8 } }), true },
     };
     return all;
 }

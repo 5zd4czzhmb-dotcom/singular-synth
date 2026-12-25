@@ -33,20 +33,32 @@ void VortexEditor::sendInit() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
     web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
 }
+void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
 void VortexEditor::receive (const var& m) {
     const auto t = m["t"].toString();
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }
     else if (t == "menu") {                                         // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
         if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (m["i"])) if (auto menu = c->getContextMenuForParameter (h)) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
     }
+    else if (t == "browse") {
+        chooser = std::make_unique<juce::FileChooser> ("Import a sample", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) processor.samples.loadFile (c.getResult()); });
+    }
+    else if (t == "file") { juce::MemoryOutputStream d; if (juce::Base64::convertFromBase64 (d, m["data"].toString())) processor.samples.loadMemory (d.getMemoryBlock(), m["name"].toString().substring (0, 120)); }
+    else if (t == "demo") processor.samples.loadDemo();
+    else if (t == "clear") processor.samples.clear();
+    else if (t == "slices") { std::vector<int> v; if (const auto* a = m["slices"].getArray()) for (auto& x : *a) v.push_back ((int) x); processor.samples.setSlices (std::move (v)); }
+    else if (t == "detect") processor.samples.detect ((float) (double) m["s"]);
+    else if (t == "peaks") web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "peaks" }, { "a", m["a"] }, { "b", m["b"] }, { "d", processor.samples.peaks (m["a"], m["b"], m["n"]) } }));
     else processor.event (m);
 }
 void VortexEditor::timerCallback() {
     if (! web || ! ready) return; if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
+    if (processor.samples.takeChanged()) { if (const auto e = processor.samples.takeError(); e.isNotEmpty()) web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", e } })); else sendSample(); }
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
     const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + Engine::kScope> f {}; e.meters (f.data()); const int at = e.scopePos(); for (int i = 0; i < Engine::kScope; ++i) f[(size_t) (Engine::kMeters + i)] = e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed);
     web->emitEventIfBrowserIsVisible ("snap", object ({ { "d", juce::Base64::toBase64 (f.data(), sizeof f) } }));

@@ -17,12 +17,17 @@ class VortexCore {
       case "panic": this.riff = null; x.vx_panic(); break;
       case "bend": x.vx_bend(m.v); break;
       case "wheel": x.vx_wheel(m.v); break;
+      case "sample": {                                            // left and right samples, or none; ints: where the slices start
+        const n = m.left ? m.left.length : 0, ch = m.right ? 2 : 1, at = x.vx_room(n, ch); if (n) { const all = new Float32Array(x.memory.buffer, at, n * ch); all.set(m.left); if (m.right) all.set(m.right, n); }
+        new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_commit(ch, m.rate, m.slices.length, 0); this.waiting = 200; break;
+      }
+      case "slices": new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_slices(m.slices.length); break;
       case "riff": if (this.riff?.last >= 0) x.vx_off(this.riff.last); this.riff = m.notes ? { ...m, step: 0, at: 0, last: -1 } : null; break;   // notes: [note, velocity, length in steps] or 0
     }
   }
   /** plays the riff on exact samples, whatever the size of the block */
   render(L, R) {
-    const n = L.length, x = this.x; let pos = 0;
+    const n = L.length, x = this.x; let pos = 0; if (this.waiting > 0) { this.waiting--; x.vx_service(); }      // hands over the new sample, frees the old one
     while (pos < n) {
       let len = n - pos; const f = this.riff;
       if (f) {

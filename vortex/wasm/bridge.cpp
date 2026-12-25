@@ -21,4 +21,19 @@ API void vx_wheel (float v) { engine.modWheel (v); }
 API int vx_count() { return P_COUNT; }
 API int vx_display_size() { return Engine::kMeters + Engine::kScope; }
 API float* vx_display() { engine.meters (display); const int at = engine.scopePos(); for (int i = 0; i < Engine::kScope; ++i) display[Engine::kMeters + i] = engine.scope()[(at + i) % Engine::kScope]; return display; }
+// Sample: ask for room, write left then right, then commit. The markers go through vx_ints.
+static std::vector<float> room; static int roomFrames = 0, ints[kMaxSlices + 1]; static const SampleRef* waiting = nullptr; static std::shared_ptr<const SampleData> here;
+API float* vx_room (int frames, int channels) { roomFrames = frames; room.assign ((size_t) (frames * channels), 0.f); return room.data(); }
+API int* vx_ints() { return ints; }
+static std::vector<int> given (int n) { return { ints, ints + n }; }
+static int give (const std::vector<int>& v) { std::copy (v.begin(), v.end(), ints); return (int) v.size(); }
+API void vx_service() { delete engine.takeRetired(); if (waiting && engine.readyForSample()) { engine.setSample (waiting); waiting = nullptr; } }
+API void vx_commit (int channels, double rate, int slices, int analyse) {
+    auto s = SampleData::make (room.data(), channels > 1 ? room.data() + roomFrames : nullptr, roomFrames, rate); room = {}; if (analyse) { here = std::move (s); return; }
+    delete waiting; waiting = new SampleRef { std::move (s), given (slices) }; vx_service();
+}
+API void vx_slices (int n) { engine.setSlices (ints, n); }
+API int vx_detect (float sensitivity) { return here ? give (transientSlices (*here, sensitivity)) : 0; }
+API int vx_demo() { const auto s = demoSample(); room.assign (s->read (0), s->read (0) + s->frames); return s->frames; }        // read it at vx_room_data, 44100 Hz, mono
+API float* vx_room_data() { return room.data(); }
 API const char* vx_describe() { json = describeJson(); return json.c_str(); }

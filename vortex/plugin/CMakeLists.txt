@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Vortex VERSION 0.1.0 LANGUAGES C CXX)
+project(Vortex VERSION 0.2.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -38,16 +38,22 @@ juce_add_plugin(Vortex
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth
   NEEDS_WEBVIEW2 TRUE NEEDS_WEB_BROWSER TRUE)
 juce_add_binary_data(VortexAssets SOURCES ${VORTEX_UI})
-target_sources(Vortex PRIVATE source/Processor.cpp source/Editor.cpp source/Focus.cpp)
+target_sources(Vortex PRIVATE source/Processor.cpp source/Editor.cpp source/SampleStore.cpp source/Focus.cpp)
 if(APPLE)
   target_sources(Vortex PRIVATE source/Focus.mm)
   set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
 endif()
-target_compile_definitions(Vortex PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
-target_link_libraries(Vortex PRIVATE vortex_core VortexAssets juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_compile_definitions(Vortex PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1 JUCE_USE_MP3AUDIOFORMAT=1)
+target_link_libraries(Vortex PRIVATE vortex_core VortexAssets juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)
 
 # Loads the finished .vst3 the way a host does
 juce_add_console_app(vortex_host_test PRODUCT_NAME "vortex_host_test")
 target_sources(vortex_host_test PRIVATE tests/host_test.cpp)
 target_compile_definitions(vortex_host_test PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(vortex_host_test PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+target_link_libraries(vortex_host_test PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
+
+# Imports real files: WAV, AIFF, MP3, FLAC
+juce_add_console_app(vortex_store_test PRODUCT_NAME "vortex_store_test")
+target_sources(vortex_store_test PRIVATE tests/store_test.cpp source/SampleStore.cpp)
+target_compile_definitions(vortex_store_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
+target_link_libraries(vortex_store_test PRIVATE vortex_core juce::juce_audio_formats juce::juce_recommended_config_flags)

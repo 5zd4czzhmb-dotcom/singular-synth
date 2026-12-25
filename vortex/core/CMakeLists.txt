@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(VortexCore LANGUAGES CXX)
-add_library(vortex_core STATIC src/Params.cpp src/Presets.cpp src/Engine.cpp)
+add_library(vortex_core STATIC src/Params.cpp src/Presets.cpp src/Sample.cpp src/Engine.cpp)
 target_include_directories(vortex_core PUBLIC include)
 target_compile_features(vortex_core PUBLIC cxx_std_20)
 set_target_properties(vortex_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
