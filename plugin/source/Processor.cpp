@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Processor.h"
 #include "Editor.h"
 #include "../../core/src/Wavetable.h"
@@ -40,7 +41,7 @@ void SingularProcessor::Loader::run() { while (! threadShouldExit()) { if (owner
 static bool choosesTable (int i) { if (i >= P_SUB) return false; const int f = i % osc::Count; return f == osc::TableA || f == osc::TableB || f == osc::Wave || f == osc::On; }
 SingularProcessor::~SingularProcessor() {
     loader.stopThread (4000);
-    for (int s = 0; s < kUserTables; ++s) delete engine.swapUserTable (s, nullptr);
+    for (int s = 0; s < ::kUserTables; ++s) delete engine.swapUserTable (s, nullptr);
     for (auto* f : { &inFifo, &outFifo }) { auto& m = f == &inFifo ? inMoves : outMoves; f->read (f->getNumReady()).forEach ([&] (int i) { delete m[(size_t) i].table; }); }
 }
 
@@ -94,7 +95,10 @@ void SingularProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 }
 
 // ---------------------------------------------------------------- parameters
-void SingularProcessor::hostSetParam (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); if (choosesTable (i)) tableWanted = true; mark (audioDirty, i); mark (uiDirty, i); }
+void SingularProcessor::hostSetParam (int i, float v) {
+    if (! paramTable()[(size_t) i].smoothed()) v = std::round (v);        // lists, switches and steps: a clip passing between two choices picks the nearest
+    real[(size_t) i].store (v, std::memory_order_relaxed); if (choosesTable (i)) tableWanted = true; mark (audioDirty, i); mark (uiDirty, i);
+}
 void SingularProcessor::editParam (int i, float v) {
     if (i < 0 || i >= P_COUNT || ! std::isfinite (v)) return;
     const auto& p = paramTable()[(size_t) i]; v = juce::jlimit (p.min, p.max, v);
@@ -111,7 +115,7 @@ std::vector<int> SingularProcessor::takeChangesForUi() {
 // ---------------------------------------------------------------- presets
 void SingularProcessor::loadPreset (const PresetState& s, bool tellHost) {
     { const juce::ScopedLock l (infoLock); info = s.info; tables = s.tables; }
-    for (int k = 0; k < kUserTables; ++k) queueTable (k, s.tables[(size_t) k]);
+    for (int k = 0; k < ::kUserTables; ++k) queueTable (k, s.tables[(size_t) k]);
     needTables (s.values.data()); std::bitset<P_COUNT> changed; for (int i = 0; i < P_COUNT; ++i) changed[(size_t) i] = value (i) != s.values[(size_t) i];
     for (int i = 0; i < P_COUNT; ++i) real[(size_t) i].store (s.values[(size_t) i], std::memory_order_relaxed);
     for (auto& w : audioDirty) w = 0;

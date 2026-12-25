@@ -64,13 +64,16 @@ jobs:
           args='${{ matrix.args }}'; args="${args/=packages/=$PWD/packages}"
           cmake -B build -S plugin -DCMAKE_BUILD_TYPE=Release $args
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test
+        run: cmake --build build --config Release --parallel 4 --target Singular_VST3 singular_host_test singular_update_test
       - name: Host test
         shell: bash
         run: |
           V=$(find "$PWD/build" -name "SINGULAR.vst3" -maxdepth 6 | head -1); T=$(find build -name "singular_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
           if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -w "$V"); fi
           "$T" "$V" || { [ "$RUNNER_OS" = macOS ] && lldb -b -o run -k "bt all" -k quit -- "$T" "$V"; exit 1; }
+      - name: Update notice test
+        shell: bash
+        run: $(find build -name "singular_update_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
       - name: Picture of the plugin window
         shell: bash
         continue-on-error: true

@@ -8,7 +8,7 @@ export interface StoredTable { name: string; frames: number; size: number; data:
 export interface Preset {
   format: "singular-preset"; version: 1; name: string; category: string; tags: string[]; author?: string; description?: string;
   params: Record<string, number | string>;
-  mods: { src: string; dst: string; amt: number }[];
+  mods: { src: string; dst: string; amt: number; slot?: number }[]; // slot: its line in the matrix, when it is not its place in this list
   fxOrder?: string[];
   userTables?: (StoredTable | null)[];
   bpm?: number; // tempo the sound was written for
@@ -45,8 +45,8 @@ export function presetToState(p: Preset): Float32Array {
     s[i] = Math.min(info.max, Math.max(info.min, v));
   }
   for (let m = 0; m < MOD_SLOTS; m++) { s[idx(`mod${m + 1}.src`)] = 0; s[idx(`mod${m + 1}.dst`)] = -1; s[idx(`mod${m + 1}.amt`)] = 0; }
-  (p.mods ?? []).slice(0, MOD_SLOTS).forEach((m, k) => {
-    const src = table.sourceIds.indexOf(m.src), dst = find(m.dst);
+  (p.mods ?? []).slice(0, MOD_SLOTS).forEach((m, at) => {
+    const k = m.slot && m.slot >= 1 && m.slot <= MOD_SLOTS ? Math.round(m.slot) - 1 : at, src = table.sourceIds.indexOf(m.src), dst = find(m.dst);
     if (src < 1 || dst < 0) return;
     s[idx(`mod${k + 1}.src`)] = src; s[idx(`mod${k + 1}.dst`)] = dst; s[idx(`mod${k + 1}.amt`)] = Math.max(-1, Math.min(1, m.amt));
   });
@@ -65,7 +65,7 @@ export function stateToPreset(s: Float32Array, info: Pick<Preset, "name" | "cate
   const mods: Preset["mods"] = [];
   for (let m = 1; m <= MOD_SLOTS; m++) {
     const src = s[idx(`mod${m}.src`)], dst = s[idx(`mod${m}.dst`)];
-    if (src > 0 && dst >= 0) mods.push({ src: table.sourceIds[src], dst: P[dst].id, amt: Number(s[idx(`mod${m}.amt`)].toPrecision(4)) });
+    if (src > 0 && dst >= 0) mods.push({ src: table.sourceIds[src], dst: P[dst].id, amt: Number(s[idx(`mod${m}.amt`)].toPrecision(4)), ...(m !== mods.length + 1 ? { slot: m } : {}) });
   }
   const used = (slot: number) => [1, 2, 3].some((o) => ["tableA", "tableB"].some((t) => s[idx(`osc${o}.${t}`)] === FIRST_USER + slot));
   const saved = tables.map((t, k) => (t && used(k) ? encodeTable(t) : null));
