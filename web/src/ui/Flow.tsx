@@ -68,6 +68,7 @@ export function Flow({ kind }: { kind: keyof typeof MAPS }) {
       for (let i = 0; i < n; i++) { const a = i * 4, b = (i + n) * 4; way[a] = s[a]; way[a + 1] = s[a + 1]; way[a + 2] = s[b]; way[a + 3] = 255; body[a] = s[a + 2]; body[a + 1] = s[b + 1]; body[a + 2] = s[b + 2]; body[a + 3] = 255; }
       [way, body].forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, t); const f = k ? gl.LINEAR : gl.NEAREST; for (const [q, v] of [[gl.TEXTURE_MIN_FILTER, f], [gl.TEXTURE_MAG_FILTER, f], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, q, v); });
       u = Object.fromEntries(["way", "body", "wave", "look", "move"].map((k) => [k, gl.getUniformLocation(program, k)])); gl.uniform1i(u.way, 0); gl.uniform1i(u.body, 1); gl.disable(gl.BLEND); ready = true; blank = false;
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);   // no wave yet, so nothing shows: the graphics card prepares the shader now instead of on the first note
     };
     const load = new Image(); load.onload = () => { const c = document.createElement("canvas"); c.width = load.naturalWidth; c.height = load.naturalHeight; const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(load, 0, 0); img = x.getImageData(0, 0, c.width, c.height); setup(); }; load.src = map.src;
     const lost = (e: Event) => { e.preventDefault(); ready = false; }; el.addEventListener("webglcontextlost", lost); el.addEventListener("webglcontextrestored", setup);
@@ -101,7 +102,7 @@ export function Flow({ kind }: { kind: keyof typeof MAPS }) {
       if (!ready || !w) return;
       if (!waves.length) { if (!blank) { gl.viewport(0, 0, el.width, el.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); blank = true; } slow = 0; return; }
       // a graphics card that cannot follow gets fewer pixels, not fewer pictures
-      slow = late > 26 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 24 && quality > 0.35) { quality *= 0.7; slow = 0; fit(); }
+      slow = late > 26 ? slow + Math.min(8, late / 26) : Math.max(0, slow - 0.5); if (slow > 14 && quality > 0.25) { quality *= 0.7; slow = 0; fit(); }
       drift = (drift + dt * (24 + 90 * s.bFlow)) % 65536; blank = false; data.fill(0);
       waves.forEach((v, i) => data.set([v.head, v.gain, v.seed, Math.max(0, Math.min(1, (v.note - 28) / 48))], i * 4));
       gl.viewport(0, 0, el.width, el.height); gl.uniform4fv(u.wave, data); gl.uniform4f(u.look, s.colours ? Math.min(1, s.bColour * 1.45) : 0, s.bVariety, 0.2 + 1.6 * s.bGlow, s.bGrains); gl.uniform4f(u.move, map.unit, drift, (t / 1000) % 1000, 0);
