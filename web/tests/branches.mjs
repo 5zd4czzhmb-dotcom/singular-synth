@@ -16,10 +16,10 @@ const open = async (ui, phone) => {
 /** what changed between two pictures: how much in five zones from the skull to the sides, mean colour of the change, over the face, brightest new white */
 const diff = (a, c) => lab.evaluate(async ([a, c]) => {
   const get = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const k = document.createElement("canvas"); k.width = i.width; k.height = i.height; const x = k.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, k.width, k.height); };
-  const A = await get(a), B = await get(c), W = A.width, H = A.height, zones = [0, 0, 0, 0, 0], col = [0, 0, 0]; let face = 0, white = 0, total = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, d = [0, 1, 2].map((k) => B.data[i + k] - A.data[i + k]), m = Math.max(...d.map(Math.abs)), r = Math.abs(x / W - 0.5) * 2;
-    if (m < 5) continue; total += m; zones[Math.min(4, Math.floor(r * 5))] += m; for (let k = 0; k < 3; k++) col[k] += Math.max(0, d[k]); if (Math.abs(x / W - 0.5) * W < 0.13 * H * 2 && y > H * 0.25) face += m; if (Math.min(B.data[i], B.data[i + 1], B.data[i + 2]) > 235 && Math.min(A.data[i], A.data[i + 1], A.data[i + 2]) < 225) white++; }
-  return { total, zones, col, face, white };
+  const A = await get(a), B = await get(c), W = A.width, H = A.height, zones = [0, 0, 0, 0, 0], col = [0, 0, 0]; let face = 0, white = 0, total = 0, area = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, d = [0, 1, 2].map((k) => B.data[i + k] - A.data[i + k]), m = Math.max(...d.map(Math.abs)), r = Math.abs(x / W - 0.5) * 2, on = Math.abs(x / W - 0.5) * W < 0.13 * H * 2 && y > H * 0.25; if (on) area++;
+    if (m < 5) continue; total += m; zones[Math.min(4, Math.floor(r * 5))] += m; for (let k = 0; k < 3; k++) col[k] += Math.max(0, d[k]); if (on) face += m; if (Math.min(B.data[i], B.data[i + 1], B.data[i + 2]) > 235 && Math.min(A.data[i], A.data[i + 1], A.data[i + 2]) < 225) white++; }
+  return { total, zones, col, face, white, skin: face / area };   // skin: mean change over the face, in levels out of 255
 }, [a, c]);
 const only = { on: true, skull: false, piano: true };                                                          // the light alone, without the jaw and the eyes
 const parts = {
@@ -27,7 +27,7 @@ const parts = {
     const o = await open(only), { p } = o; console.log("     cost of the light:", await p.locator(".flow").getAttribute("data-cost")); const back = await diff(o.rest, await o.shot()); ok("silent: the picture is the original, pixel for pixel", back.total === 0 && !(await o.state()).off, back.total);
     await p.keyboard.down("a"); const seen = []; for (let i = 0; i < 5; i++) { await p.waitForTimeout(260); seen.push(await diff(o.rest, await o.shot())); }
     const far = seen.map((s) => s.zones[3] + s.zones[4]), near = seen.map((s) => s.zones[0] + s.zones[1]); ok("the light leaves the skull and reaches the sides later", near[0] > 200 && far[0] < near[0] * 0.5 && Math.max(...far.slice(2)) > far[0] * 3, `near ${near} | sides ${far}`);
-    ok("the face stays as it is, nothing turns white", seen.every((s) => s.face < s.total * 0.02 && s.white < 12), seen.map((s) => `${s.face}/${s.white}`).join());
+    ok("the face stays as it is, nothing turns white", seen.every((s) => s.skin < 0.5 && s.white < 12), seen.map((s) => `${s.skin.toFixed(2)}/${s.white}`).join());
     await p.keyboard.up("a"); const g = []; for (let i = 0; i < 10; i++) { g.push((await o.state()).gain); await p.waitForTimeout(150); } ok("it fades little by little", g.every((v, i) => !i || v <= g[i - 1] + 0.01) && g[1] > g[0] * 0.35 && g.at(-1) < g[0] * 0.15, g.join());
     await p.waitForTimeout(2500); ok("then the original again", (await diff(o.rest, await o.shot())).total === 0);
   },
