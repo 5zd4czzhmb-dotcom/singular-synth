@@ -15,11 +15,19 @@ Le plugin n'est pas signé : si Windows bloque le zip, clic droit dessus, **Prop
 2. Le plugin n'est pas notarié par Apple. Dans Terminal : `sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/SINGULAR.vst3`
 3. Dans FL Studio : **Options > Manage plugins > Find installed plugins**.
 
+## Mettre à jour
+Ferme FL Studio, télécharge de nouveau `SINGULAR-Setup.exe` avec le même lien et ouvre-le : il remplace l'ancienne version. Les projets et les presets personnels restent. À partir de la version 3, le plugin affiche *Update available* quand une nouvelle version existe ; rien n'est téléchargé sans clic.
+
+Après le passage de la 2.1 à la 3, vérifie les clips d'automation posés sur *Unison* ou sur le choix d'une wavetable : ces deux réglages ont plus de choix qu'avant, donc un ancien clip n'y désigne plus la même valeur. Tous les autres sont inchangés.
+
 ## Utiliser le plugin
-- **Automatiser** : bouge un bouton, puis dans FL Studio **Tools > Last tweaked > Create automation clip**.
-- **Bassline** : onglet BASSLINE, active le séquenceur ; il suit le tempo et la lecture de FL Studio.
+- **Départ** : l'instrument s'ouvre sur un son neutre (*Init*). Le bouton *INIT* y ramène à tout moment.
+- **Automatiser** : clic droit sur un bouton pour le menu de FL Studio (*Create automation clip*, *Link to controller*). Autre chemin : bouge le bouton, puis **Tools > Last tweaked**.
+- **Séquenceur** : onglet MODULATION, page *Sequencer* ; il suit le tempo et la lecture de FL Studio.
+- **Onglet ATMOSPHERIC** : allume le moteur, choisis un des 8 caractères, puis règle *Mix* et *Intensity*. Il s'ajoute à n'importe quel son.
+- **Wavetables** : le nom de la table, sur un oscillateur, ouvre la bibliothèque ; *Studio* sert à créer les tiennes.
 - **Clavier** : une touche joue une seule note. Avec le bouton *Pattern* à côté du piano, une touche tenue joue le motif à sa hauteur ; *Notes* revient au jeu normal.
-- **Play** dans l'onglet BASSLINE écoute le motif sans lancer FL Studio.
+- **Play** dans la page *Sequencer* écoute le motif sans lancer FL Studio.
 - **Onglet PSYCHEDELIC** : *Psychedelic Engine*, *Time & Volume* (dessine tes courbes, ou choisis un motif) et *Random Trigger* (la frise montre les prochains effets).
 - **Sample en wavetable** : dépose un WAV, AIFF ou MP3 sur un oscillateur, ou clique *Sample*.
 - **Moduler** : touche une source (LFO 1, Env 2...) puis tourne un bouton, ou glisse la source sur le bouton.

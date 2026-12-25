@@ -5,16 +5,19 @@
 core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interface web embarquée (WebView)
                                 └─ wasm/   : WebAssembly dans un AudioWorklet ⇄ même interface dans le navigateur
 ```
-`core/include/singular/Params.h` décrit les 562 valeurs du synthé (identifiant, plage, courbe, unité). Moteur, plugin, interface et presets lisent cette même table.
+`core/include/singular/Params.h` décrit toutes les valeurs du synthé (identifiant, plage, courbe, unité). Moteur, plugin, interface et presets lisent cette même table.
 
 ## Moteur (`core/src`)
-- **Chaîne d'une voix** : 3 oscillateurs + sub + bruit → mixage → 2 filtres (série ou parallèle) → amplitude. Puis 12 effets dans l'ordre choisi → Psychedelic Engine → Time & Volume → Random Trigger → correction de tonalité → volume → limiteur.
-- **Oscillateurs** (`Oscillator.h`, `Wavetable.cpp`) : tables limitées en bande, une par octave, avec interpolation ; 16 wavetables d'usine et 2 personnelles ; unison 1 à 7 ; FM, PM, AM, ring et sync entre sources ; shaper et wavefold. Suréchantillonnage 2x des voix et 4x des distorsions.
+- **Chaîne d'une voix** : 3 oscillateurs + sub + bruit → mixage → 2 filtres (série ou parallèle) → amplitude. Puis 12 effets dans l'ordre choisi → Atmospheric Engine → Psychedelic Engine → Time & Volume → Random Trigger → correction de tonalité → volume → limiteur.
+- **Oscillateurs** (`Oscillator.h`, `Wavetable.cpp`) : tables limitées en bande, une par octave, avec interpolation ; 226 wavetables d'usine en 15 familles (`Recipes.cpp`, `Library.cpp`) et 6 personnelles ; unison 1 à 16 ; FM, PM, AM, ring et sync entre sources ; shaper et wavefold. Suréchantillonnage 2x des voix et 4x des distorsions.
 - **Filtres** (`Filter.h`) : 13 types. La courbe affichée est calculée avec le code du filtre lui-même.
 - **Modulation** : mise à jour toutes les 16 échantillons ; 4 LFO, 4 enveloppes, aléatoire, S&H, 16 pas, vélocité, note, molette, pression ; 24 liaisons libres ; 8 macros, chacune câblée sur plusieurs paramètres dans `Params.cpp`.
 - **Temps réel** : `render()` n'alloue pas et ne verrouille pas. Un changement de preset fait un fondu de quelques millisecondes ; les notes reçues pendant ce fondu sont rejouées ensuite.
 - **Latence** : 63 échantillons (anticipation du limiteur), annoncée à l'hôte.
 
+- **Atmospheric Engine** (`Atmosphere.cpp`), éteint par défaut : voix de synthèse accordées sur la note, nuages de grains pris dans le son, filtres mobiles, résonances et espace, dosés par le caractère choisi.
+- **Silences** : un bruit de fond de -200 dB (`breathe` dans `Engine.cpp`) évite les nombres dénormalisés, que le navigateur ne sait pas désactiver et qui rendaient les fins de note 10 à 20 fois plus lourdes.
+- **Contrôles de qualité** : `singular_quality` mesure le repliement et la justesse, `singular_library` compare les wavetables entre elles, `presets/src/build.py` mesure chaque preset (sonie, crêtes, mono, graves, charge) et règle son volume.
 - **Trois derniers étages** (`Mutation.cpp`), éteints par défaut, donc sans effet sur les anciens sons :
   - *Psychedelic Engine* : modulation de phase à la hauteur de la note, peigne accordé, saturation et repli, deux filtres dont la coupure suit des mouvements calés au BPM, anneau, panoramique, écho. Un caractère est une ligne du tableau `kRecipes`. Les graves sous *Keep Lows* restent intacts et le niveau est compensé.
   - *Time & Volume* : 32 cases sur 1 temps à 4 mesures ; chaque case garde la valeur de son bord gauche et droit. Le temps est un retard en cases (0 = maintenant), lu dans un tampon de 8 s, avec fondu à chaque saut. *Tape* déplace la hauteur, *Stretch* la garde (grains de 70 ms).
@@ -25,9 +28,12 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 - `Processor` : les valeurs sont des atomiques ; un preset complet passe par une zone d'échange protégée par un verrou que le thread audio n'attend jamais ; les wavetables passent par des files sans verrou et sont libérées hors du thread audio. Les événements MIDI et la synchro sont précis à l'échantillon près.
 - `Editor` : affiche `web/dist-single/index.html`. Messages décrits dans `web/src/engine/plugin.ts`.
 - `PresetFormat` : lecture et écriture des presets. L'état sauvegardé dans le projet est un preset.
+- `Updater` : cherche une version plus récente dans les publications du dépôt, une fois par jour au plus. Téléchargement au clic seulement, empreinte SHA-256 vérifiée.
+- `Focus` : après un clic dans la fenêtre, rend le clavier de l'ordinateur à l'hôte.
+- `tests/projects-2.1.0` : projets écrits par la vraie version 2.1.0 ; chaque version doit les rouvrir à l'identique.
 
 ## Application web (`web/src`)
-`engine/` (table, audio, liaison plugin), `state/` (valeurs, annulation, presets), `ui/` (boutons, clavier, affichages), `views/` (les 7 onglets), `styles/`. Si l'AudioWorklet manque, le même moteur tourne sur le thread principal.
+`engine/` (table, audio, liaison plugin), `state/` (valeurs, annulation, presets), `ui/` (boutons, clavier, affichages), `views/` (les 8 onglets), `styles/`. Si l'AudioWorklet manque, le même moteur tourne sur le thread principal.
 
 ## Format de preset
 ```json
@@ -39,5 +45,6 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 Seules les valeurs différentes du réglage de départ sont écrites, en unités réelles (Hz, secondes, dB). Un identifiant inconnu est ignoré. Une banque est un tableau de presets.
 
 ## Limites connues
+- L'ordre des effets, et la source et la destination des lignes de la matrice, ne sont pas automatisables ; tout le reste l'est.
 - Les noms de paramètres vus par le DAW sont en anglais.
 - Pas de MPE. Le MIDI matériel dans la version web dépend du navigateur (Safari ne le propose pas).
