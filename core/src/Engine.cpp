@@ -60,7 +60,7 @@ struct Engine::Impl {
     void prepare (double sr) {
         fs = (float) sr; dt = kTick / fs;
         if (! bank) bank = TableBank::shared();
-        tables.bank = bank.get();
+        tables.bank = bank.get(); if (buildHere) needTables (target);
         int size = 1024; while ((float) size < 2.f * fs / 24.f) size <<= 1;
         combMem.assign ((size_t) (kVoicePool * kNumFilters * 2 * size), 0.f);
         for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
@@ -91,11 +91,15 @@ struct Engine::Impl {
         const auto& p = paramTable()[(size_t) i];
         v = clampf (v, p.min, p.max);
         if (target[i] == v) return;
-        target[i] = v;
+        target[i] = v; if (buildHere && (isTable (i) || isWave (i))) needTables (target);
         if (i >= P_MOD && i < P_MOD + kNumModSlots * 3) routesDirty = true;
         if (i >= P_MACRO && i < P_MACRO + kNumMacros) routesDirty = true;
         if (i == P_GLOB + glob::SeqOn && v < .5f) seqStop();
     }
+
+    static bool isTable (int i) { return i < P_SUB && (i % osc::Count == osc::TableA || i % osc::Count == osc::TableB); }
+    static bool isWave (int i) { return i < P_SUB && (i % osc::Count == osc::Wave || i % osc::Count == osc::On); }
+    bool buildHere = true;
 
     void applyPending() {
         for (auto& v : voices) v.hardStop();
@@ -353,7 +357,17 @@ void Engine::render (float* L, float* R, int n) {
     }
 }
 void Engine::setParam (int i, float v) { if (d->fadeState == 1) { if (i >= 0 && i < P_COUNT) d->pending[i] = v; } else d->set (i, v); }
-void Engine::loadState (const float* v) { std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
+void needTables (const float* v) {
+    const auto bank = TableBank::shared();
+    for (int o = 0; o < kNumOsc; ++o) if (v[oscp (o, osc::On)] > .5f && (int) v[oscp (o, osc::Wave)] == WTable) for (int f : { osc::TableA, osc::TableB }) bank->need ((int) v[oscp (o, f)]);
+}
+void Engine::buildTablesHere (bool b) { d->buildHere = b; }
+int Engine::missingTable() const {
+    const auto* v = d->target; if (! d->bank) return -1;
+    for (int o = 0; o < kNumOsc; ++o) if (v[oscp (o, osc::On)] > .5f && (int) v[oscp (o, osc::Wave)] == WTable) for (int f : { osc::TableA, osc::TableB }) { const int t = (int) v[oscp (o, f)]; if ((t < kFirstUser || t >= kFirstLibrary) && ! d->bank->get (t)) return t; }
+    return -1;
+}
+void Engine::loadState (const float* v) { if (d->buildHere && d->bank) needTables (v); std::copy (v, v + P_COUNT, d->pending); d->fadeState = 1; }
 float Engine::getParam (int i) const { return i >= 0 && i < P_COUNT ? d->target[i] : 0.f; }
 void Engine::noteOn (int n, float v) { if (v <= 0) { noteOff (n); return; } d->pendingPreview = -1; d->endPreview(); d->event (n, std::min (v, 1.f));   /* a played key takes over from an audition */ }
 void Engine::noteOff (int n) { d->event (n, 0); }
@@ -402,16 +416,19 @@ int triggerPreview (const float* v, int slot, double from, double to, float* out
     }
     return n;
 }
-void tablePreview (int table, float pos, const Wavetable* const user[2], float* out, int n) {
+void tablePreview (int table, float pos, const Wavetable* const user[], float* out, int n) {
     static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
-    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < kUserTables; ++i) t.user[i] = user[i];
+    if (! (table >= kFirstUser && table < kFirstLibrary)) {
+        constexpr int N = 1024; static float c[N]; if (tableCycle (table, clampf (pos, 0, 1), c, N)) { double m = 0, e = 0; float pk = 0; for (float x : c) m += x; m /= N; for (float& x : c) { x -= (float) m; e += x * x; pk = std::max (pk, std::fabs (x)); }
+            const float g = (float) std::min (.55 / std::sqrt (e / N + 1e-12), 1.25 / std::max (pk, 1e-6f)); for (int i = 0; i < n; ++i) { const float p = (float) i * (float) N / (float) n; const int k = (int) p; out[i] = g * lerp (c[k], c[(k + 1) & (N - 1)], p - (float) k); } return; } }
     const auto* w = t.get (table); const float x = clampf (pos, 0, 1) * (float) (w->frames - 1); const int f = std::min ((int) x, std::max (0, w->frames - 2)); const float fr = x - (float) f;
     for (int i = 0; i < n; ++i) { const float p = (float) i / (float) n; const float a = Wavetable::sample (w->read (2, f), w->size[2], p); out[i] = fr > 0 ? lerp (a, Wavetable::sample (w->read (2, f + 1), w->size[2], p), fr) : a; }
 }
-void oscillatorPreview (const float* v, int o, const Wavetable* const user[2], float* out, int n) {
+void oscillatorPreview (const float* v, int o, const Wavetable* const user[], float* out, int n) {
     static const auto bank = TableBank::shared();              // kept: rebuilding it takes most of a second
-    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < 2; ++i) t.user[i] = user[i];
-    float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p);
+    Tables t; t.bank = bank.get(); if (user) for (int i = 0; i < kUserTables; ++i) t.user[i] = user[i];
+    float p[osc::Count]; std::copy (v + oscp (o, 0), v + oscp (o, 0) + osc::Count, p); if ((int) p[osc::Wave] == WTable) { bank->need ((int) p[osc::TableA]); bank->need ((int) p[osc::TableB]); }
     // a clean single cycle: keep the wave and its shaping, drop everything that moves
     p[osc::On] = 1; p[osc::Octave] = p[osc::Semi] = p[osc::Fine] = p[osc::PhaseRand] = p[osc::Pan] = 0; p[osc::Unison] = 1; p[osc::Level] = 1; p[osc::Sync] = 0; p[osc::RM] = p[osc::AM] = 0;
     Oscillator x; Rng r (42); x.start (p, r, true);

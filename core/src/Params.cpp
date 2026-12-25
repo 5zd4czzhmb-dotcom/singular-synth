@@ -1,4 +1,5 @@
 #include "singular/Params.h"
+#include "Recipes.h"
 #include "Wavetable.h"
 #include <algorithm>
 #include <cmath>
@@ -80,7 +81,7 @@ std::vector<ParamInfo> build() {
         b.choice (P (osc::Shape), "shape", "Shape", shapes, 0);
         b.pct (P (osc::ShapeAmt), "shapeamt", "Shape Amt", 0);
         b.pct (P (osc::Fold), "fold", "Wavefold", 0);
-        b.choice (P (osc::TableA), "tableA", "Table A", tables, o);
+        b.choice (P (osc::TableA), "tableA", "Table A", tables, o);   // 0-15, users, library: see Wavetable.h
         b.choice (P (osc::TableB), "tableB", "Table B", tables, o + 1);
         b.pct (P (osc::TableMix), "tablemix", "A / B Mix", 0);
         b.pct (P (osc::Position), "position", "Position", 0);
@@ -481,6 +482,7 @@ std::string paramTableJson() {
     s += "]";
     list ("sources", modSourceNames());
     list ("sourceIds", modSourceIds());
+    { std::vector<S> c; for (int i = 0; i < (int) tableNames().size(); ++i) c.push_back (tableCategory (i)); list ("tableCategories", c); list ("categories", tableCategories()); }
     list ("fxIds", kFxIds());
     s += ",\"macroLinks\":[";                                // [macro, source (0: the macro itself), destination, amount]
     for (const auto& l : macroLinks()) { std::snprintf (buf, sizeof buf, "%s[%d,%d,%d,%g]", &l == &macroLinks().front() ? "" : ",", l.macro, l.src, l.dst, (double) l.amt); s += buf; }

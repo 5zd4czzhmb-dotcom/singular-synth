@@ -8,8 +8,7 @@ namespace singular {
 
 struct Tables { const TableBank* bank = nullptr; const Wavetable* user[kUserTables] {};
     const Wavetable* get (int i) const {
-        if (i < kFactoryTables) return &bank->factory[i];
-        const auto* u = user[std::min (i - kFactoryTables, kUserTables - 1)];
+        const auto* u = i >= kFirstUser && i < kFirstLibrary ? user[i - kFirstUser] : bank->get (i);
         return u != nullptr ? u : &bank->silentUser;
     } };
 
