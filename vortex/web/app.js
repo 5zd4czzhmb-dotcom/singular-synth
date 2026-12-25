@@ -141,12 +141,13 @@ function operatorEditor(k) {
 }
 
 // ---------------------------------------------------------------- keyboard
-let octave = 3; const downKeys = new Map(), keyEls = new Map();
+let octave = 3;                                                 // notes are named as in FL Studio: MIDI 60 is C5
+ const downKeys = new Map(), keyEls = new Map();
 function noteOn(n, v) { start(); post({ t: "on", n, v }); keyEls.get(n)?.classList.add("down"); }
 function noteOff(n) { post({ t: "off", n }); keyEls.get(n)?.classList.remove("down"); }
 function keyboard() {
-  const k = $("#keys"); k.replaceChildren(); keyEls.clear(); const octs = k.clientWidth > 1000 ? 4 : k.clientWidth > 620 ? 3 : k.clientWidth > 460 ? 2 : 1, whites = octs * 7 + 1, w = 100 / whites; let at = 0; $("#oct").textContent = `C${octave}`;
-  for (let i = 0; i <= octs * 12; i++) { const n = (octave + 1) * 12 + i; if (n > 127) break; const black = [1, 3, 6, 8, 10].includes(i % 12), key = el("div", black ? "black" : "white"); key.dataset.n = n; if (black) key.style.cssText = `left:${at * w - w * 0.31}%;width:${w * 0.62}%`; else { key.style.cssText = `left:${at * w}%;width:${w}%`; at++; if (i % 12 === 0) key.append(el("span", "", `C${octave + i / 12}`)); } keyEls.set(n, key); k.append(key); }
+  const k = $("#keys"); k.replaceChildren(); keyEls.clear(); const octs = k.clientWidth > 1000 ? 4 : k.clientWidth > 620 ? 3 : k.clientWidth > 460 ? 2 : 1, whites = octs * 7 + 1, w = 100 / whites; let at = 0; $("#oct").textContent = `C${octave + 1}`;
+  for (let i = 0; i <= octs * 12; i++) { const n = (octave + 1) * 12 + i; if (n > 127) break; const black = [1, 3, 6, 8, 10].includes(i % 12), key = el("div", black ? "black" : "white"); key.dataset.n = n; if (black) key.style.cssText = `left:${at * w - w * 0.31}%;width:${w * 0.62}%`; else { key.style.cssText = `left:${at * w}%;width:${w}%`; at++; if (i % 12 === 0) key.append(el("span", "", `C${octave + 1 + i / 12}`)); } keyEls.set(n, key); k.append(key); }
 }
 function bindKeyboard() {
   const k = $("#keys"), find = (e) => { const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("[data-n]"); return t && k.contains(t) ? t : null; }, vel = (e, t) => { const b = t.getBoundingClientRect(); return clamp(0.45 + 0.55 * ((e.clientY - b.top) / b.height), 0.2, 1); };
@@ -183,7 +184,7 @@ function build() {
     panel("filter", "Filter", row(C("flt_type", "Type"), K("flt_cut"), K("flt_res"), K("flt_env"), K("flt_key")), row(envelope(["flt_a", "flt_d", "flt_s", "flt_r"].map(I), "Enveloppe du filtre"), K("flt_a", null, { small: true }), K("flt_d", null, { small: true }), K("flt_s", null, { small: true }), K("flt_r", null, { small: true }))),
     panel("pitch", "Pitch", row(K("pitch_env"), K("pitch_dec", "Time"))),
     panel("subn", "Sub and noise", row(K("sub"), C("sub_wave", "Sub wave"), C("sub_oct", "Octave")), row(K("noise"), K("noise_col", "Colour"))),
-    panel("voice", "Voice", row(C("play", "Mode"), C("voices", "Voices"), C("bend", "Bend range"), K("glide")), row(K("vel_amp", "Vel > volume"), K("vel_fm", "Vel > FM"), K("wheel_fm", "Wheel > FM"), K("touch_cut", "Touch > cutoff"))),
+    panel("voice", "Voice", row(C("play", "Mode"), C("voices", "Voices"), C("bend", "Bend range"), K("glide")), row(K("vel_amp", "Vel > vol"), K("vel_fm", "Vel > FM"), K("wheel_fm", "Mod > FM"), K("touch_cut", "Touch > cut"))),
     panel("master", "Master", row(C("quality", "Oversampling"), K("volume"))));
   const list = $("#list"); const item = (t, k, c) => { const b = el("button", "", t); b.type = "button"; if (c) b.append(el("span", "", c)); b.onclick = () => { choose(k); list.hidden = true; if (riffOn) riff(true); }; return b; }; list.append(item("Init", -1, "Neutral"), ...PRESETS.map((p, k) => item(p.name, k, p.category)));
   const open = (yes) => { list.hidden = !yes; $("#preset").setAttribute("aria-expanded", yes); }; $("#preset").onclick = () => open(list.hidden); addEventListener("pointerdown", (e) => { if (!e.target.closest("#presets")) open(false); }); addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });

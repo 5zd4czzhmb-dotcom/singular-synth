@@ -8,7 +8,10 @@ css = read("style.css").replace("FONT500", uri("barlow-semi-condensed-latin-500-
 page = read("index.html").replace("/*STYLE*/", css).replace("<!--LOGO-->", read("art/logo.svgpart")).replace('id="rotor"', f'id="rotor" src="{uri("rotor.webp", "image/webp")}"')
 app = read("app.js"); worklet = read("worklet.js"); table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"), ensure_ascii=False)
 assert "</script" not in app + worklet + table
+# pure ASCII: some web views do not read the declared encoding
+script = lambda s: "".join(c if ord(c) < 128 else "".join(f"\\u{u:04x}" for u in ([ord(c)] if ord(c) < 65536 else [0xD800 + (ord(c) - 65536 >> 10), 0xDC00 + (ord(c) - 65536 & 1023)])) for c in s)
+markup = lambda s: s.encode("ascii", "xmlcharrefreplace").decode()
 def make(name, data):
-    text = page.replace("<!--DATA-->", data).replace("/*APP*/", app); (out / name).write_text(text, "utf-8"); print(name, len(text) // 1024, "KB")
+    text = markup(page).replace("<!--DATA-->", script(data)).replace("/*APP*/", script(app)); text.encode("ascii"); (out / name).write_text(text, "utf-8"); print(name, len(text) // 1024, "KB")
 make("plugin.html", "")
 if (out / "vortex.wasm").exists(): make("index.html", f'<script type="application/json" id="table">{table}</script>\n<script id="worklet">{worklet}</script>\n<script type="text/plain" id="wasm">{b64(out / "vortex.wasm")}</script>')
