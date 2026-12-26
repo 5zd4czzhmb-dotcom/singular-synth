@@ -30,18 +30,27 @@ VortexProcessor::VortexProcessor() : AudioProcessor (BusesProperties().withOutpu
         auto p = std::make_unique<HostParam> (*this, i); hostParams[(size_t) i] = p.get(); group->addChild (std::move (p));
     }
     addParameterGroup (std::move (group));
+    for (int i = 0; i < kSteps; ++i) storeStep (i, {}); for (int i = 0; i < kRoutes; ++i) storeRoute (i, defaultRoutes()[(size_t) i]);
 }
 VortexProcessor::~VortexProcessor() { samples.release (engine); }
 
 void VortexProcessor::prepareToPlay (double sr, int) {
     std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i);
-    engine.loadState (v.data()); engine.prepare (sr); setLatencySamples (engine.latencySamples());
+    engine.loadState (v.data()); passPatch(); engine.prepare (sr); setLatencySamples (engine.latencySamples());
 }
+
+void VortexProcessor::passPatch() {
+    for (int w = 0; w < 4; ++w) if (const auto bits = stepDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setStep (w * 32 + b, step (w * 32 + b));
+    for (int w = 0; w < 2; ++w) if (const auto bits = routeDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setRoute (w * 32 + b, route (w * 32 + b));
+}
+void VortexProcessor::editStep (int i, const Step& s) { if (i >= 0 && i < kSteps && ! (s == step (i))) { storeStep (i, s); dirty = true; } }
+void VortexProcessor::editRoute (int i, const Route& r) { if (i >= 0 && i < kRoutes && ! (r == route (i))) { storeRoute (i, r); dirty = true; } }
 
 void VortexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals; const int n = buffer.getNumSamples(); if (buffer.getNumChannels() < 2) { buffer.clear(); return; }
     samples.service (engine);
-    take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); });
+    take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); }); passPatch();
+    if (auto* head = getPlayHead()) if (const auto at = head->getPosition()) { const auto ppq = at->getPpqPosition(); engine.transport (at->getBpm().orFallback (0), ppq.orFallback (0), at->getIsPlaying() && ppq.hasValue()); }
     eventFifo.read (eventFifo.getNumReady()).forEach ([this] (int i) { const auto& e = events[(size_t) i]; switch (e.type) { case 'n': engine.noteOn (e.note, e.value); break; case 'f': engine.noteOff (e.note); break; case 'b': engine.pitchBend (e.value); break; case 'w': engine.modWheel (e.value); break; case 'p': engine.panic(); break; default: engine.allNotesOff(); } });
     auto* L = buffer.getWritePointer (0); auto* R = buffer.getWritePointer (1); int pos = 0; const auto renderTo = [&] (int end) { if (end > pos) { engine.render (L + pos, R + pos, end - pos); pos = end; } };
     for (const auto meta : midi) {                                                      // each event on its own sample
@@ -77,6 +86,8 @@ void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juc
 void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
     auto* values = new juce::DynamicObject(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) values->setProperty (juce::Identifier (t[(size_t) i].id.c_str()), (double) value (i));
     auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
+    { juce::Array<juce::var> all; int last = kSteps; while (last > 0 && step (last - 1) == Step {}) --last; for (int i = 0; i < last; ++i) { int f[kStepFields]; stepFields (step (i), f); juce::Array<juce::var> a; for (int x : f) a.add (x); all.add (a); } o->setProperty ("steps", all); }
+    { juce::Array<juce::var> all; for (int i = 0; i < kRoutes; ++i) if (const auto r = route (i); r.param >= 0) all.add (juce::Array<juce::var> { i, juce::String (t[(size_t) r.param].id), (double) r.depth }); o->setProperty ("macros", all); }
     if (const auto s = samples.toVar(); ! s.isVoid()) o->setProperty ("sample", s);
     const auto text = juce::JSON::toString (root, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
@@ -84,8 +95,10 @@ void VortexProcessor::setStateInformation (const void* data, int size) {
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); const auto* p = v["params"].getDynamicObject(); if (v["format"].toString() != "vortex" || p == nullptr) return;
     const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); store (i, p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def); mark (audioDirty, i); }
     { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); } dirty = v["dirty"];
+    { const auto* all = v["steps"].getArray(); for (int i = 0; i < kSteps; ++i) { Step s; if (all != nullptr && i < all->size()) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() >= kStepFields) { int f[kStepFields]; for (int k = 0; k < kStepFields; ++k) f[k] = (int) a->getReference (k); s = cleanStep (f); } storeStep (i, s); } }
+    { auto table = defaultRoutes(); if (const auto* all = v["macros"].getArray()) { table = {}; for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 3) if (const int i = (int) a->getReference (0); i >= 0 && i < kRoutes) table[(size_t) i] = cleanRoute (findParam (a->getReference (1).toString().toStdString()), (float) (double) a->getReference (2)); } for (int i = 0; i < kRoutes; ++i) storeRoute (i, table[(size_t) i]); }
     samples.fromVar (v["sample"]);                              // the audio is in the project itself
-    if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (940, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (620, 1800, (int) e->getReference (1)); }
+    if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (960, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (540, 1620, (int) e->getReference (1)); }
     fullRefresh = true;
 }
 

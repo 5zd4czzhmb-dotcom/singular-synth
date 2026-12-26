@@ -18,6 +18,8 @@ API void vx_alloff() { engine.allNotesOff(); }
 API void vx_panic() { engine.panic(); }
 API void vx_bend (float v) { engine.pitchBend (v); }
 API void vx_wheel (float v) { engine.modWheel (v); }
+API void vx_transport (double bpm, double quarters, int playing) { engine.transport (bpm, quarters, playing != 0); }
+API void vx_route (int i, int param, float depth) { engine.setRoute (i, cleanRoute (param, depth)); }
 API int vx_count() { return P_COUNT; }
 API int vx_display_size() { return Engine::kMeters + Engine::kScope; }
 API float* vx_display() { engine.meters (display); const int at = engine.scopePos(); for (int i = 0; i < Engine::kScope; ++i) display[Engine::kMeters + i] = engine.scope()[(at + i) % Engine::kScope]; return display; }
@@ -32,6 +34,7 @@ API void vx_commit (int channels, double rate, int slices, int analyse) {
     auto s = SampleData::make (room.data(), channels > 1 ? room.data() + roomFrames : nullptr, roomFrames, rate); room = {}; if (analyse) { here = std::move (s); return; }
     delete waiting; waiting = new SampleRef { std::move (s), given (slices) }; vx_service();
 }
+API void vx_step (int i) { engine.setStep (i, cleanStep (ints)); }      // the fields are in vx_ints
 API void vx_slices (int n) { engine.setSlices (ints, n); }
 API int vx_detect (float sensitivity) { return here ? give (transientSlices (*here, sensitivity)) : 0; }
 API int vx_demo() { const auto s = demoSample(); room.assign (s->read (0), s->read (0) + s->frames); return s->frames; }        // read it at vx_room_data, 44100 Hz, mono

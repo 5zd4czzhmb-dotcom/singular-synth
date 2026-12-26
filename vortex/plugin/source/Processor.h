@@ -3,6 +3,7 @@
 #include "SampleStore.h"
 #include <vortex/Engine.h>
 #include <atomic>
+#include <bit>
 #include <bitset>
 
 class HostParam;
@@ -34,6 +35,10 @@ public:
     float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
     void editParam (int index, float real);                    // a control moved in the interface
     void endGestures();
+    void editStep (int index, const vortex::Step&);            // the sequencer and the macro table: saved with the project, not automated
+    void editRoute (int index, const vortex::Route&);
+    vortex::Step step (int i) const { return std::bit_cast<vortex::Step> (steps[(size_t) i].load (std::memory_order_relaxed)); }
+    vortex::Route route (int i) const { return std::bit_cast<vortex::Route> (routes[(size_t) i].load (std::memory_order_relaxed)); }
     void loadPreset (const std::array<float, vortex::P_COUNT>&, const juce::String& name);
     void event (const juce::var&);                             // the keyboard and wheels of the interface
     const juce::AudioProcessorParameter* hostParameter (int i) const;
@@ -56,6 +61,10 @@ private:
     static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
     template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits & (1u << b)) use (w * 32 + b); }
     Flags audioDirty {}, uiDirty {};
+    std::array<std::atomic<juce::uint64>, vortex::kSteps> steps {}; std::array<std::atomic<juce::uint64>, vortex::kRoutes> routes {}; std::array<std::atomic<juce::uint32>, 4> stepDirty {}; std::array<std::atomic<juce::uint32>, 2> routeDirty {};
+    void storeStep (int i, const vortex::Step& s) { steps[(size_t) i].store (std::bit_cast<juce::uint64> (s), std::memory_order_relaxed); stepDirty[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
+    void storeRoute (int i, const vortex::Route& r) { routes[(size_t) i].store (std::bit_cast<juce::uint64> (r), std::memory_order_relaxed); routeDirty[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
+    void passPatch();                                          // audio thread
     std::array<HostParam*, vortex::P_COUNT> hostParams {}; std::bitset<vortex::P_COUNT> inGesture;
     struct UiEvent { char type; int note; float value; }; juce::AbstractFifo eventFifo { 256 }; std::array<UiEvent, 256> events {};
     juce::CriticalSection infoLock; juce::String name { "Init" }; std::atomic<bool> dirty { false }, fullRefresh { false };

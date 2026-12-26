@@ -31,13 +31,16 @@ void VortexEditor::paint (juce::Graphics& g) {
 }
 void VortexEditor::sendInit() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
-    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
+    juce::Array<var> steps, routes; for (int i = 0; i < kSteps; ++i) { int f[kStepFields]; stepFields (processor.step (i), f); juce::Array<var> a; for (int x : f) a.add (x); steps.add (a); } for (int i = 0; i < kRoutes; ++i) routes.add (juce::Array<var> { processor.route (i).param, (double) processor.route (i).depth });
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
 void VortexEditor::receive (const var& m) {
     const auto t = m["t"].toString();
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
+    else if (t == "steps") { if (const auto* all = m["list"].getArray()) for (int i = 0; i < all->size(); ++i) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() == kStepFields) { int f[kStepFields]; for (int k = 0; k < kStepFields; ++k) f[k] = (int) a->getReference (k); processor.editStep ((int) m["at"] + i, cleanStep (f)); } }
+    else if (t == "route") processor.editRoute (m["i"], cleanRoute (m["param"], (float) (double) m["depth"]));
     else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }

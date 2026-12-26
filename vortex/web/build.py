@@ -6,7 +6,7 @@ here = pathlib.Path(__file__).parent; out = pathlib.Path(sys.argv[1]); b64 = lam
 uri = lambda n, t: f"data:{t};base64,{b64(here / 'art' / n)}"
 css = read("style.css").replace("url(FONT500)", f"url({uri("barlow-semi-condensed-latin-500-normal.woff2", "font/woff2")})").replace("url(FONT600)", f"url({uri("barlow-semi-condensed-latin-600-normal.woff2", "font/woff2")})").replace("url(RIG)", f"url({uri("rig.webp", "image/webp")})").replace("url(DIAL)", f"url({uri("dial.webp", "image/webp")})").replace("url(LOGO)", f"url({uri("logo.webp", "image/webp")})").replace("url(METAL)", f"url({uri("metal.webp", "image/webp")})").replace("url(CAP)", f"url({uri("cap.webp", "image/webp")})")
 page = read("index.html").replace("/*STYLE*/", css)
-app = read("app.js"); worklet = read("worklet.js"); table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"), ensure_ascii=False)
+app = read("mutation.js") + read("app.js").replace('"use strict";\n', "", 1); worklet = read("worklet.js"); table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"), ensure_ascii=False)
 assert "</script" not in app + worklet + table
 # pure ASCII: some web views do not read the declared encoding
 script = lambda s: "".join(c if ord(c) < 128 else "".join(f"\\u{u:04x}" for u in ([ord(c)] if ord(c) < 65536 else [0xD800 + (ord(c) - 65536 >> 10), 0xDC00 + (ord(c) - 65536 & 1023)])) for c in s)

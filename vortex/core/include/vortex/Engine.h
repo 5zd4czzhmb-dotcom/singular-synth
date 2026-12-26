@@ -2,6 +2,7 @@
 // The VORTEX audio engine. No dependency, no allocation, lock or file access after prepare().
 // Everything here is called from the audio thread, except the display getters (values may be a block old).
 #include "Params.h"
+#include "Pattern.h"
 #include "Sample.h"
 #include <atomic>
 #include <memory>
@@ -9,13 +10,18 @@
 namespace vortex {
 class Engine {
 public:
-    static constexpr int kMaxVoices = 16, kScope = 2048, kMeters = 5 + kOps;   // left, right, voices, limiter, the envelope of each operator, then where the last note reads the sample (0 to 1, or -1)
+    static constexpr int kMaxVoices = 16, kScope = 2048, kMeters = 7 + kOps;   // left, right, voices, limiter, the envelope of each operator, where the last note reads the sample (0 to 1, or -1), the step being played plus how far into it (-1: off), what it does
     Engine(); ~Engine();
     void prepare (double sampleRate);
     int latencySamples() const;
     void setParam (int index, float real);
     void loadState (const float* real);
     float param (int index) const;
+    float effective (int index) const;                         // with what the macros add
+    void setStep (int index, const Step&);
+    void setRoute (int index, const Route&);                   // [macro * 8 + place]
+    /** Tempo and place in the song, in quarter notes, at the start of the next render(). */
+    void transport (double bpm, double quarters, bool playing);
     void noteOn (int note, float velocity);
     void noteOff (int note);
     void sustain (bool down);

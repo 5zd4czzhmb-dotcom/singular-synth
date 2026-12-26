@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>VORTEX synthesizer</title>
-<meta name="claude:search" content="A playable FM synthesizer for hi-tech psytrance and hi-tech core, called VORTEX. Six operators, twelve routings, folding, drive, filter and a touch keyboard, driven by the engine of the VST3 plugin. Worn black metal look with a sabre-toothed skull in a gear ring, live meters and spectrum. Similar to an FM synth or a virtual instrument.">
+<meta name="claude:search" content="A playable FM synthesizer for hi-tech psytrance and hi-tech core, called VORTEX. Six operators, a sampler, a 128-step glitch sequencer with stutter, reverse, tape stop and grains, eight macros and a touch keyboard, driven by the engine of the VST3 plugin. Worn black metal look with a sabre-toothed skull in a gear ring, live meters and spectrum. Similar to an FM synth or a virtual instrument.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,"><meta name="theme-color" content="#0a0a0b">
 <style>/*STYLE*/</style></head>
 <body data-tab="main">
@@ -10,7 +10,7 @@
   <div id="presets"><button id="prev" type="button" aria-label="Son précédent">&lt;</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Choisir un son">Init</button><button id="next" type="button" aria-label="Son suivant">&gt;</button><div id="cats" role="group" aria-label="Catégories"></div><div id="list" hidden></div></div>
   <div class="acts"><button id="riff" type="button" aria-pressed="false" title="Joue une courte séquence à 190 BPM avec le son choisi">Riff</button><button id="init" type="button" title="Son neutre : un seul opérateur, une onde sinus">Init</button><button id="panic" type="button" title="Coupe immédiatement toutes les notes">Panic</button></div>
   <div id="master"></div>
-  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="main" aria-selected="true">Main</button><button role="tab" type="button" data-tab="synth" aria-selected="false">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="presets" aria-selected="false">Presets</button></nav>
+  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="main" aria-selected="true">Main</button><button role="tab" type="button" data-tab="synth" aria-selected="false">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="mutation" aria-selected="false">Mutation</button><button role="tab" type="button" data-tab="modulation" aria-selected="false">Modulation</button><button role="tab" type="button" data-tab="presets" aria-selected="false">Presets</button></nav>
 </header>
 <main>
   <div id="skull" class="page-main"><canvas id="scope" aria-hidden="true"></canvas></div>
@@ -24,9 +24,11 @@
       <label class="tool" title="Découpe en parties égales"><span>Grid</span><select id="s-grid"><option value="0">-</option><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label><label class="tool wide" title="Trouve les attaques. Plus à droite : plus de points."><span>Detect</span><input id="s-sens" type="range" min="0" max="1" step="0.05" value="0.5"></label><span id="s-count"></span></div>
     <div id="s-knobs"></div>
   </section>
+  <section id="mutation" class="panel page-mutation"></section>
+  <div id="modulation" class="page-modulation"><section id="macro-edit" class="panel"></section></div>
   <section id="library" class="panel page-presets"><h2>Presets</h2><div id="cards"></div></section>
 </main>
-<footer><div class="wheels"><div id="bend" title="Pitch bend"></div><div id="wheel" title="Molette de modulation"></div><span>Pitch</span><span>Mod</span></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div><div id="macros"></div></footer>
+<footer><div class="wheels"><div id="bend" title="Pitch bend"></div><div id="wheel" title="Molette de modulation"></div><span>Pitch</span><span>Mod</span></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div><div id="macros"></div><div id="strip"></div></footer>
 </div>
 <p id="notice" role="alert" hidden></p>
 <!--DATA-->

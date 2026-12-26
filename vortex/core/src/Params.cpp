@@ -1,4 +1,5 @@
 #include "vortex/Params.h"
+#include "vortex/Pattern.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -78,6 +79,24 @@ static std::vector<ParamInfo> build() {
     set (P_SS, "smp_s", "SAMPLE", "Sustain", 0, 1, 1, Linear, "%");
     set (P_SR, "smp_r", "SAMPLE", "Release", .003f, 12, .03f, Log, "s");
     list (P_SROUTE, "smp_route", "SAMPLE", "Output", { "Shape + filter", "Direct" }, 0);
+    list (P_MON, "mut_on", "MUTATION", "On", { "Off", "On" }, 1);                       // with the clean pattern it leaves the sound alone
+    set (P_MMIX, "mut_mix", "MUTATION", "Mix", 0, 1, 1, Linear, "%");
+    set (P_MAMT, "mut_amount", "MUTATION", "Amount", 0, 2, 1, Linear, "%");
+    set (P_MCHANCE, "mut_chance", "MUTATION", "Chance", 0, 1, 1, Linear, "%");
+    set (P_MCHAOS, "mut_chaos", "MUTATION", "Chaos", 0, 1, 0, Linear, "%");
+    list (P_MLEN, "mut_len", "MUTATION", "Steps", { "16", "32", "64", "128" }, 0);
+    list (P_MRATE, "mut_rate", "MUTATION", "Step Size", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3);
+    set (P_MSWING, "mut_swing", "MUTATION", "Swing", 0, 1, 0, Linear, "%");
+    set (P_MHUMAN, "mut_human", "MUTATION", "Humanize", 0, 1, 0, Linear, "%");
+    set (P_MSMOOTH, "mut_smooth", "MUTATION", "Smooth", .0005f, .03f, .002f, Log, "s");
+    set (P_MLOW, "mut_low", "MUTATION", "Keep Bass", 20, 1000, 20, Log, "Hz");          // under this frequency the sound goes round the sequencer; 20 Hz: everything goes through it
+    list (P_MSTART, "mut_start", "MUTATION", "Follows", { "Song", "Note" }, WithSong);
+    set (P_MDECAY, "mut_decay", "MUTATION", "Repeat Fade", 0, 1, 0, Linear, "%");
+    set (P_MRISE, "mut_rise", "MUTATION", "Repeat Pitch", -12, 12, 0, Linear, "st");
+    set (P_MWIDTH, "mut_width", "MUTATION", "Width", 0, 1, 0, Linear, "%");
+    set (P_MSHIFT, "mut_shift", "MUTATION", "Shift", -1000, 1000, 0, Linear, "Hz");
+    { const char* const m[kMacros][2] { { "fm", "FM" }, { "mutation", "Mutation" }, { "glitch", "Glitch" }, { "filter", "Filter" }, { "drive", "Drive" }, { "length", "Length" }, { "chaos", "Chaos" }, { "space", "Space" } };
+      for (int k = 0; k < kMacros; ++k) set (P_MACRO + k, std::string ("mac_") + m[k][0], "MACRO", m[k][1], 0, 1, 0, Linear, "%"); }
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
@@ -108,7 +127,7 @@ std::string formatValue (int i, float v) {
     if (! p.choices.empty()) return p.choices[(size_t) std::clamp ((int) std::lround (v), 0, (int) p.choices.size() - 1)];
     if (u == "%") std::snprintf (b, sizeof b, "%.0f %%", v * 100.);
     else if (u == "s") { if (v < .01f) std::snprintf (b, sizeof b, "%.2f ms", v * 1000.); else if (v < 1) std::snprintf (b, sizeof b, "%.0f ms", v * 1000.); else std::snprintf (b, sizeof b, "%.2f s", (double) v); }
-    else if (u == "Hz") { if (v < 1000) std::snprintf (b, sizeof b, "%.0f Hz", (double) v); else std::snprintf (b, sizeof b, "%.2f kHz", v / 1000.); }
+    else if (u == "Hz") { if (std::abs (v) < 1000) std::snprintf (b, sizeof b, "%.0f Hz", (double) v); else std::snprintf (b, sizeof b, "%.2f kHz", v / 1000.); }
     else if (u == "pan") { const int k = (int) std::lround (v * 100); if (k == 0) return "C"; std::snprintf (b, sizeof b, "%c%d", k < 0 ? 'L' : 'R', std::abs (k)); }
     else if (u == "x") std::snprintf (b, sizeof b, "%.3f", (double) v);
     else if (u == "deg") std::snprintf (b, sizeof b, "%.0f\xc2\xb0", (double) v);
@@ -147,11 +166,14 @@ std::string describeJson() {
     s += "],\"algos\":[";
     for (int a = 0; a < kAlgorithms; ++a) { const auto& g = algorithm (a); s += (a ? ",{" : "{") + std::string ("\"name\":") + quote (g.name) + ",\"carriers\":" + std::to_string (g.carriers) + ",\"mod\":["; for (int o = 0; o < kOps; ++o) s += (o ? "," : "") + std::to_string (g.mod[o]); s += "]}"; }
     s += "],\"presets\":["; const auto& all = demoPresets();
-    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
+    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"pattern\":" + std::to_string (all[i].pattern) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
+    s += "],\"macro\":" + std::to_string ((int) P_MACRO) + ",\"actions\":["; for (int a = 0; a < kActions; ++a) { const auto& i = actionInfo (a); s += (a ? ",{" : "{") + std::string ("\"id\":") + quote (i.id) + ",\"name\":" + quote (i.name) + ",\"amount\":" + quote (i.amount) + "}"; }
+    s += "],\"routes\":["; for (int r = 0; r < kRoutes; ++r) { const auto& x = defaultRoutes()[(size_t) r]; s += (r ? ",[" : "[") + std::to_string (x.param) + "," + num (x.depth) + "]"; }
+    s += "],\"patterns\":["; for (size_t i = 0; i < patterns().size(); ++i) { const auto& p = patterns()[i]; s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (p.name) + ",\"length\":" + std::to_string (p.length) + ",\"rate\":" + std::to_string (p.rate) + ",\"steps\":["; for (int k = 0; k < 16 << p.length; ++k) { int f[kStepFields]; stepFields (p.steps[(size_t) k], f); s += k ? ",[" : "["; for (int j = 0; j < kStepFields; ++j) s += (j ? "," : "") + std::to_string (f[j]); s += "]"; } s += "]}"; }
     return s + "]}";
 }
 void presetState (int index, float* v) {
     const auto& t = paramTable(); for (size_t i = 0; i < t.size(); ++i) v[i] = t[i].def;
-    const auto& all = demoPresets(); if (index >= 0 && index < (int) all.size()) for (auto [i, x] : all[(size_t) index].values) v[i] = sanitise (i, x);
+    const auto& all = demoPresets(); if (index >= 0 && index < (int) all.size()) for (auto [i, x] : all[(size_t) index].values) v[i] = sanitise (i, x); if (index >= 0 && index < (int) all.size() && all[(size_t) index].pattern > 0) { const auto& p = patterns()[(size_t) all[(size_t) index].pattern]; v[P_MLEN] = (float) p.length; v[P_MRATE] = (float) p.rate; }
 }
 }

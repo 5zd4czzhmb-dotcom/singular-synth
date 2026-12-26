@@ -19,6 +19,9 @@ enum Param {
     P_QUALITY, P_VOLUME,
     // phase 2: sample engine
     P_FMOUT, P_SON, P_SLEVEL, P_SPAN, P_SMODE, P_SROOT, P_STUNE, P_SFINE, P_STRACK, P_SSTART, P_SEND, P_SREV, P_SLOOP, P_SLSTART, P_SLEND, P_SLFADE, P_SA, P_SD, P_SS, P_SR, P_SROUTE,
+    // phase 3: mutation engine, macros
+    P_MON, P_MMIX, P_MAMT, P_MCHANCE, P_MCHAOS, P_MLEN, P_MRATE, P_MSWING, P_MHUMAN, P_MSMOOTH, P_MLOW, P_MSTART, P_MDECAY, P_MRISE, P_MWIDTH, P_MSHIFT,
+    P_MACRO, P_MACRO_LAST = P_MACRO + 7,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
@@ -39,6 +42,7 @@ enum PlayMode { Poly, Mono, Legato };
 enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
 enum SampleMode { Keys, Slices, OneShot };
 enum LoopMode { NoLoop, Forward, PingPong };
+enum MutationStart { WithSong, WithNote };
 enum ModMode { PM, FM, AM, Ring };
 enum WaveShape { Sine, Triangle, Saw, Square };
 
@@ -46,7 +50,7 @@ struct Algorithm { const char* name; unsigned char mod[kOps]; unsigned char carr
 constexpr int kAlgorithms = 12;
 const Algorithm& algorithm (int index);
 
-struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; bool sample = false; };   // differences from Init
+struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; bool sample = false; int pattern = 0; };   // differences from Init
 const std::vector<Preset>& demoPresets();
 void presetState (int index, float* values);         // -1 or out of range: Init
 

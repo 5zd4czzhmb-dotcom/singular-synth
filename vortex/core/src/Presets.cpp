@@ -35,6 +35,18 @@ const std::vector<Preset>& demoPresets() {
         { "Cut Voices", "Vocal Mutation", { { opParam (0, op::On), 0 }, { P_SON, 1 }, { P_SMODE, Slices }, { P_SROOT, 41 }, { P_DRIVE, .3f }, { P_FTYPE, HP }, { P_CUT, 140 }, { P_VOLUME, -6 } }, true },
         { "Reversed Throat", "Vocal Mutation", make (2, { { 1, .5f, .55f, 0, .01f, .5f, .7f, .1f }, { 2, 3, .8f, 3, .02f, .2f, .2f, .1f } }, { { P_SON, 1 }, { P_SREV, 1 }, { P_SLOOP, PingPong }, { P_SEND, .12f }, { P_SROOT, 45 }, { P_FOLD, .25f }, { P_DRIVE, .3f }, { P_VOLUME, -8 } }), true },
         { "Micro Loop Lead", "Glitch", make (2, { { 1, 1, .5f, 0, .001f, .3f, .6f, .05f }, { 2, 5, .8f, 3, .001f, .1f, .2f, .05f } }, { { P_SON, 1 }, { P_SLOOP, Forward }, { P_SSTART, .255f }, { P_SEND, .37f }, { P_SLSTART, .29f }, { P_SLEND, .335f }, { P_SLFADE, .2f }, { P_SROOT, 41 }, { P_DRIVE, .4f }, { P_FTYPE, LP24 }, { P_CUT, 6000 }, { P_RES, .4f }, { P_PLAY, Mono }, { P_VOLUME, -8 } }), true },
+        // phase 3: they go through the glitch sequencer
+        { "Shredded Turbine", "FM Screech", make (0, { { 1, 1, 1, 0, .001f, .4f, .9f, .05f }, { 2, 2, .9f, 6, .001f, .3f, .6f, .05f, Sine, .4f }, { 3, 5, .8f, 3, .001f, .15f, .4f, .05f } },
+            { { P_FOLD, .3f }, { P_DRIVE, .4f }, { P_FTYPE, LP24 }, { P_CUT, 4200 }, { P_RES, .45f }, { P_FENV, 24 }, { P_FD, .2f }, { P_FS, .3f }, { P_PLAY, Mono }, { P_GLIDE, .03f }, { P_MRISE, 1 }, { P_VOLUME, -7 } }), false, 2 },
+        { "Zap Colony", "Alien", make (9, { { 1, 1, 1, 0, .001f, .3f, .7f, .08f }, { 2, 1.5f, .9f, 4, .001f, .2f, .4f, .08f }, { 3, 3, .7f, 2, .001f, .1f, .3f, .08f, Sine, .5f }, { 4, .5f, .8f, 0, .001f, .4f, .6f, .08f, Triangle }, { 5, 7.03f, .7f, 3, .001f, .12f, .2f, .08f } },
+            { { P_FTYPE, BP }, { P_CUT, 1600 }, { P_RES, .3f }, { P_FENV, 18 }, { P_MWIDTH, .5f }, { P_MDECAY, .3f }, { P_VOLUME, -1 } }), false, 8 },
+        { "Micro Surgeon", "Glitch", make (2, { { 1, 1, 1, 0, .001f, .3f, .8f, .04f, Saw }, { 2, 3, .8f, 3, .001f, .1f, .3f, .04f } },
+            { { P_DRIVE, .35f }, { P_FTYPE, LP24 }, { P_CUT, 2600 }, { P_RES, .4f }, { P_FENV, 20 }, { P_PLAY, Mono }, { P_MWIDTH, .3f }, { P_VOLUME, -7 } }), false, 6 },
+        { "Core Gate", "Glitch", make (2, { { 1, 1, 1, 0, .001f, .5f, .9f, .05f, Square }, { 2, .5f, .9f, 4, .001f, .4f, .7f, .05f }, { 3, 1.01f, .7f, 0, .001f, .5f, .9f, .05f, Saw }, { 4, 9, .6f, 1.5f, .001f, .1f, .3f, .05f } },
+            { { P_DRIVE, .55f }, { P_FTYPE, LP24 }, { P_CUT, 3400 }, { P_RES, .35f }, { P_VOLUME, -9 } }), false, 10 },
+        { "Relay Tongue", "Vocal Mutation", { { opParam (0, op::On), 0 }, { P_SON, 1 }, { P_SMODE, Slices }, { P_SROOT, 41 }, { P_DRIVE, .35f }, { P_FTYPE, HP }, { P_CUT, 130 }, { P_MWIDTH, .25f }, { P_VOLUME, -6 } }, true, 4 },
+        { "Grain Organism", "Texture", make (5, { { 1, 1, .8f, 0, .3f, 2, .8f, 1 }, { 2, 1.5f, .7f, 0, .5f, 2, .7f, 1, Sine, 0, PM, .5f, 7 }, { 3, 2.01f, .6f, 0, .3f, 2, .7f, 1, Sine, 0, PM, -.5f }, { 6, .5f, .9f, 3, .8f, 3, .5f, 1, Triangle, .3f } },
+            { { P_NOISE, .25f }, { P_FTYPE, LP12 }, { P_CUT, 4200 }, { P_MWIDTH, .8f }, { P_VOLUME, -9 } }), false, 7 },
     };
     return all;
 }

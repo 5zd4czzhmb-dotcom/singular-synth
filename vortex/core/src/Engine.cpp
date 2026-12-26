@@ -1,5 +1,6 @@
 #include "vortex/Engine.h"
 #include "Dsp.h"
+#include "Mutation.h"
 #include <utility>
 
 namespace vortex {
@@ -25,7 +26,8 @@ bool needsDip (int i) {                                      // choices that wou
 }
 
 struct Engine::Impl {
-    double rate = 48000; std::array<float, P_COUNT> target {}, now {}, before {};    // what was asked, the smoothed value, the value a chunk ago
+    double rate = 48000; std::array<float, P_COUNT> raw {}, target {}, now {}, before {};    // what was asked, the same with the macros, the smoothed value, the value a chunk ago
+    std::array<Route, kRoutes> routes = defaultRoutes(); Mutation mutation;
     std::array<Voice, kSlots> voices; uint64_t clock = 0;
     std::array<int, 128> stack {}; int stackSize = 0; bool pedal = false; float lastPitch = -1;
     float bendTo = 0, bend = 0, wheelTo = 0, wheel = 0, touchTo = 0, touch = 0;
@@ -43,9 +45,15 @@ struct Engine::Impl {
 
     void reset() {
         for (auto& v : voices) v = Voice {}; for (auto& ch : down) for (auto& h : ch) h.reset(); for (auto& x : pad) x.fill (0);
-        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; stackSize = 0; pedal = false; lastPitch = -1; dip = 1; hold = 0; peakL = peakR = limit = 0; count = 0;
+        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); stackSize = 0; pedal = false; lastPitch = -1; dip = 1; hold = 0; peakL = peakR = limit = 0; count = 0;
     }
     bool sounding() const { for (auto& v : voices) if (v.active()) return true; return false; }
+    /** the value of a parameter once the macros have moved it */
+    void aim (int i) {
+        float push = 0; for (int r = 0; r < kRoutes; ++r) if (routes[(size_t) r].param == i) push += raw[(size_t) (P_MACRO + r / 8)] * routes[(size_t) r].depth;
+        target[(size_t) i] = push == 0 ? raw[(size_t) i] : toReal (i, std::clamp (toNorm (i, raw[(size_t) i]) + push, 0.f, 1.f));
+    }
+    void put (int i, float v) { raw[(size_t) i] = sanitise (i, v); aim (i); if (i >= P_MACRO && i < P_MACRO + kMacros) for (int k = 0; k < 8; ++k) if (const int to = routes[(size_t) ((i - P_MACRO) * 8 + k)].param; to >= 0) aim (to); }
     void settle() { now = before = target; bend = bendTo; wheel = wheelTo; touch = touchTo; }
 
     // ------------------------------------------------------------ notes
@@ -67,7 +75,7 @@ struct Engine::Impl {
     void setSlices (const int* s, int n) { const auto* a = audio(); const int frames = a ? a->frames : 0; sliceCount = 1; slices[0] = 0; for (int i = 0; i < n && sliceCount < kMaxSlices; ++i) if (s[i] > slices[(size_t) sliceCount - 1] && s[i] < frames) slices[(size_t) sliceCount++] = s[i]; }
     void on (int note, float vel) {
         if (note < 0 || note > 127) return; if (vel <= 0) { off (note); return; }
-        if (! sounding()) settle();
+        if (! sounding()) { settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
         const float from = lastPitch; lastPitch = (float) note;
         if (choice (P_PLAY) != Poly) {
             for (int i = 0; i < stackSize; ++i) if (stack[(size_t) i] == note) { std::copy (stack.begin() + i + 1, stack.begin() + stackSize, stack.begin() + i); --stackSize; break; }
@@ -254,13 +262,20 @@ struct Engine::Impl {
         // master: volume, DC removal, alignment, and a limiter curve that leaves everything under -2 dB untouched
         static constexpr int early[4] { 21, 3, 1, 0 }; const float g0 = gain (before[P_VOLUME]) * d0, g1 = gain (now[P_VOLUME]) * curve (dip); float pl = 0, pr = 0, over = 0; int sp = scopePos.load (std::memory_order_relaxed);
         for (int i = 0; i < n; ++i) {
+            for (int c = 0; c < 2; ++c) {
+                auto& at = (c ? bufR : bufL)[(size_t) i]; const float x = at; float y = x - dcX[c] + dcR * dcY[c]; dcX[c] = x; if (std::abs (y) < 1e-15f) y = 0; dcY[c] = y;
+                pad[(size_t) c][(size_t) padPos] = y; at = pad[(size_t) c][(size_t) ((padPos - early[stages]) & 31)];
+            }
+            padPos = (padPos + 1) & 31;
+        }
+        mutation.run (bufL.data(), bufR.data(), n, { choice (P_MON) > 0, p (P_MMIX), p (P_MAMT), p (P_MCHANCE), p (P_MCHAOS), choice (P_MLEN), choice (P_MRATE), p (P_MSWING), p (P_MHUMAN), p (P_MSMOOTH), p (P_MLOW), p (P_MDECAY), p (P_MRISE), p (P_MWIDTH), p (P_MSHIFT) });
+        for (int i = 0; i < n; ++i) {
             const float g = (g0 + (g1 - g0) * (float) (i + 1) / (float) n); float out[2];
             for (int c = 0; c < 2; ++c) {
-                const float x = (c ? bufR : bufL)[(size_t) i]; float y = x - dcX[c] + dcR * dcY[c]; dcX[c] = x; if (std::abs (y) < 1e-15f) y = 0; dcY[c] = y;
-                pad[(size_t) c][(size_t) padPos] = y; y = g * pad[(size_t) c][(size_t) ((padPos - early[stages]) & 31)];
+                float y = g * (c ? bufR : bufL)[(size_t) i];
                 const float a = std::abs (y); if (a > .8f) { over = std::max (over, a - .8f); y = std::copysign (.8f + .19f * std::tanh ((a - .8f) / .19f), y); } out[c] = y;
             }
-            padPos = (padPos + 1) & 31; L[i] = out[0]; R[i] = out[1]; pl = std::max (pl, std::abs (out[0])); pr = std::max (pr, std::abs (out[1])); scope[(size_t) sp].store (.5f * (out[0] + out[1]), std::memory_order_relaxed); sp = (sp + 1) & (kScope - 1);
+            L[i] = out[0]; R[i] = out[1]; pl = std::max (pl, std::abs (out[0])); pr = std::max (pr, std::abs (out[1])); scope[(size_t) sp].store (.5f * (out[0] + out[1]), std::memory_order_relaxed); sp = (sp + 1) & (kScope - 1);
         }
         scopePos.store (sp, std::memory_order_relaxed); const float fall = std::exp (-dt / .18f); peakL = std::max (pl, peakL * fall); peakR = std::max (pr, peakR * fall); limit = std::max (std::min (over, 1.f), limit * fall);
     }
@@ -268,15 +283,19 @@ struct Engine::Impl {
 };
 
 Engine::Engine() : d (std::make_unique<Impl>()) {
-    Waves::get(); Sinc::get(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) d->target[(size_t) i] = t[(size_t) i].def; d->settle();
+    Waves::get(); Sinc::get(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = d->target[(size_t) i] = t[(size_t) i].def; d->settle();
     for (auto& ch : d->down) { ch[0].design (18, 9.); ch[1].design (6, 9.); ch[2].design (4, 9.); }
 }
 Engine::~Engine() = default;
-void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->reset(); d->settle(); }
+void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->mutation.prepare (d->rate); d->reset(); d->settle(); }
 int Engine::latencySamples() const { return kLatency; }
-void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) d->target[(size_t) i] = sanitise (i, v); }
-void Engine::loadState (const float* v) { for (int i = 0; i < P_COUNT; ++i) d->target[(size_t) i] = sanitise (i, v[i]); }
-float Engine::param (int i) const { return d->target[(size_t) i]; }
+void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) d->put (i, v); }
+void Engine::loadState (const float* v) { for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = sanitise (i, v[i]); for (int i = 0; i < P_COUNT; ++i) d->aim (i); }
+float Engine::param (int i) const { return d->raw[(size_t) i]; }
+float Engine::effective (int i) const { return d->target[(size_t) i]; }
+void Engine::setStep (int i, const Step& s) { if (i >= 0 && i < kSteps) d->mutation.steps[(size_t) i] = s; }
+void Engine::setRoute (int i, const Route& r) { if (i < 0 || i >= kRoutes) return; const int old = std::exchange (d->routes[(size_t) i], r).param; if (old >= 0) d->aim (old); if (r.param >= 0) d->aim (r.param); }
+void Engine::transport (double bpm, double ppq, bool playing) { d->mutation.transport (bpm, ppq, playing); }
 void Engine::noteOn (int n, float v) { d->on (n, std::min (v, 1.f)); }
 void Engine::noteOff (int n) { d->off (n); }
 void Engine::sustain (bool down) { d->pedal = down; if (! down) for (auto& v : d->voices) if (v.active() && v.sustained && ! v.held) d->letGo (v); }
@@ -291,7 +310,7 @@ void Engine::allNotesOff() { d->allOff(); }
 void Engine::panic() { d->reset(); if (d->pending && d->retired == nullptr) d->swapSample(); }
 void Engine::render (float* L, float* R, int n) { while (n > 0) { const int k = std::min (n, kChunk); d->chunk (L, R, k); L += k; R += k; n -= k; } }
 int Engine::activeVoices() const { return d->count; }
-void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; }
+void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; o[5 + kOps] = d->mutation.shownStep; o[6 + kOps] = d->mutation.shownAction; }
 const std::atomic<float>* Engine::scope() const { return d->scope.data(); }
 int Engine::scopePos() const { return d->scopePos; }
 }

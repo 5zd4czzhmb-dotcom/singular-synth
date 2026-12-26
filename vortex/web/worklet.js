@@ -3,7 +3,7 @@
 class VortexCore {
   constructor(module, rate, post) {
     const imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0;
-    const x = this.x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); x.vx_prepare(rate);
+    const x = this.x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); x.vx_prepare(rate); this.bpm = 190; x.vx_transport(190, 0, 0);
     this.rate = rate; this.post = post; this.since = 0; this.size = x.vx_display_size(); this.riff = null; this.busy = 0;
   }
   message(m) {
@@ -21,8 +21,10 @@ class VortexCore {
         const n = m.left ? m.left.length : 0, ch = m.right ? 2 : 1, at = x.vx_room(n, ch); if (n) { const all = new Float32Array(x.memory.buffer, at, n * ch); all.set(m.left); if (m.right) all.set(m.right, n); }
         new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_commit(ch, m.rate, m.slices.length, 0); this.waiting = 200; break;
       }
+      case "steps": m.list.forEach((s, k) => { new Int32Array(x.memory.buffer, x.vx_ints(), s.length).set(s); x.vx_step(m.at + k); }); break;
+      case "route": x.vx_route(m.i, m.param, m.depth); break;
       case "slices": new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_slices(m.slices.length); break;
-      case "riff": if (this.riff?.last >= 0) x.vx_off(this.riff.last); this.riff = m.notes ? { ...m, step: 0, at: 0, last: -1 } : null; break;   // notes: [note, velocity, length in steps] or 0
+      case "riff": if (this.riff?.last >= 0) x.vx_off(this.riff.last); if (m.notes) { this.riff = { ...m, step: 0, at: 0, last: -1 }; } else { this.riff = null; x.vx_transport(this.bpm, 0, 0); } this.bpm = m.bpm || this.bpm; break;   // notes: [note, velocity, length in steps] or 0
     }
   }
   /** plays the riff on exact samples, whatever the size of the block */
@@ -34,7 +36,7 @@ class VortexCore {
         const step = (this.rate * 60) / f.bpm / 4;
         if (f.at <= 0) { const s = f.notes[f.step % f.notes.length]; f.step++; f.at += step; if (s) { if (f.last >= 0) x.vx_off(f.last); x.vx_on(s[0], s[1]); f.last = s[0]; f.left = s[2] * step; } }
         if (f.last >= 0 && f.left <= 0) { x.vx_off(f.last); f.last = -1; }
-        len = Math.max(1, Math.min(len, Math.ceil(f.at), f.last >= 0 ? Math.ceil(f.left) : len)); f.at -= len; f.left -= len;
+        x.vx_transport(f.bpm, (f.step - f.at / step) / 4, 1); len = Math.max(1, Math.min(len, Math.ceil(f.at), f.last >= 0 ? Math.ceil(f.left) : len)); f.at -= len; f.left -= len;
       }
       x.vx_render(pos, len); pos += len;
     }
