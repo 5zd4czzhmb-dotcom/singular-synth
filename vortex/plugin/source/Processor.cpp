@@ -87,6 +87,7 @@ void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juc
 }
 
 // ---------------------------------------------------------------- project: JSON, parameters by text id. Unknown ids are skipped, missing ones take their default.
+Patch VortexProcessor::sound() const { Patch p; for (int i = 0; i < P_COUNT; ++i) p.values[(size_t) i] = value (i); for (int i = 0; i < kSteps; ++i) p.steps[(size_t) i] = step (i); for (int i = 0; i < kRoutes; ++i) p.routes[(size_t) i] = route (i); for (int i = 0; i < kLinks; ++i) p.links[(size_t) i] = link (i); return p; }
 juce::var VortexProcessor::patch() const {
     auto* values = new juce::DynamicObject(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) values->setProperty (juce::Identifier (t[(size_t) i].id.c_str()), (double) value (i));
     auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
@@ -97,11 +98,12 @@ juce::var VortexProcessor::patch() const {
     return root;
 }
 void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
-    const auto text = juce::JSON::toString (patch(), true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
+    const auto all = patch(); if (const auto t = tools(); t.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("create", t);
+    const auto text = juce::JSON::toString (all, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
 void VortexProcessor::setStateInformation (const void* data, int size) {
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return;
-    applyPatch (v); dirty = v["dirty"]; samples.fromVar (v["sample"]);     // the audio is in the project itself
+    applyPatch (v); dirty = v["dirty"]; setTools (v["create"]); samples.fromVar (v["sample"]);     // the audio is in the project itself
     if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (960, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (540, 1620, (int) e->getReference (1)); }
     fullRefresh = true;
 }

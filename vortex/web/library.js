@@ -1,6 +1,6 @@
 // The sound library: the factory sounds, the user's own, favourites, search. Joined in front of app.js by build.py.
 // A saved sound is the same JSON as a project of the plugin, so files travel between the web version and the VST3.
-const FAMILIES = ["FM Screech", "Hi-Tech Stab", "Psy Bass", "Acid", "Alien", "Metallic", "Glitch", "Digital Percussion", "Vocal Mutation", "Texture", "Experimental FX"];
+const FAMILIES = ["FM Screech", "Hi-Tech Stab", "Psy Bass", "Acid", "Neuro", "Alien", "Metallic", "Glitch", "Digital Percussion", "Vocal Mutation", "Texture", "Experimental FX"];
 let mine = [], favs = new Set(), shown = [], sure = 0;           // mine: { name, category, file (plugin) or data (web) }
 const memory = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, put(k, v) { try { const s = JSON.stringify(v); localStorage.setItem(k, s); return localStorage.getItem(k) === s; } catch { return false; } } };
 const own = () => mine.find((s) => s.name === name), sounds = () => [{ name: "Init", category: "Neutral", k: -1 }, ...mine, ...PRESETS.map((p, k) => ({ name: p.name, category: p.category, k }))];
@@ -11,7 +11,7 @@ function readSound(v) {
   return { name: String(v.name || "Sound").slice(0, 60), category: FAMILIES.includes(v.category) ? v.category : "Glitch", params: v.params, steps: (Array.isArray(v.steps) ? v.steps : []).filter((s) => Array.isArray(s) && s.length >= 7), macros: Array.isArray(v.macros) ? table : ROUTES, matrix: Array.isArray(v.matrix) ? v.matrix : [] };
 }
 function openSound(s) {
-  if (s.k !== undefined) return choose(s.k); if (native) return post({ t: "open", file: s.file }); const v = readSound(s.data); if (!v) return notice("Ce son est illisible.");
+  if (s.k !== undefined) return choose(s.k); if (native) { opening = true; return post({ t: "open", file: s.file }); } const v = readSound(s.data); if (!v) return notice("Ce son est illisible.");
   loadAll(P.map((p) => { const x = +v.params[p.id]; return p.id in v.params && isFinite(x) ? clamp(x, p.min, p.max) : p.def; }), s.name, false, true, { steps: v.steps, routes: v.macros, links: linksIn(v.matrix) }); if (val[id.smp_on] && !smp.frames) loadDemo();
 }
 function play(s) { openSound(s); if (riffOn) riff(true); }
@@ -53,4 +53,4 @@ function buildLibrary() {
   if (!native) { mine = memory.get("vortex-sounds", []).map((data) => ({ name: data?.name, category: data?.category, data })).filter((s) => readSound(s.data)); favs = new Set(memory.get("vortex-favs", [])); } drawLibrary();
 }
 /** the name field follows the sound that is loaded */
-function followSound() { const s = own(), f = $("#lib-name"); if (!f) return; if (document.activeElement !== f) f.value = s ? s.name : ""; const c = s?.category ?? PRESETS.find((p) => p.name === name)?.category; if (c) $("#lib-family").value = c; if (sure) { clearTimeout(sure); sure = 0; } drawTools(); }
+function followSound() { const s = own(), f = $("#lib-name"); if (!f) return; if (document.activeElement !== f) f.value = s ? s.name : ""; const c = familyOf(); if (c) $("#lib-family").value = c; if (sure) { clearTimeout(sure); sure = 0; } drawTools(); }

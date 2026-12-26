@@ -17,7 +17,7 @@ interface ◄─ messages ─► Editor          └─► niveaux et forme d'on
 | Mutation Engine | `core/src/Mutation.h`, `Pattern.cpp`, après le mélange des moteurs | Fait (phase 3) |
 | Spectral Engine | après Mutation, FFT à latence déclarée | Phase 4 |
 | Modulation Engine, FX Engine | entre paramètres et voix ; fin de chaîne | Phase 5 |
-| Generate / Mutate | agit sur la table des paramètres, hors du thread audio | Phase 6 |
+| Generate / Mutate | `core/src/Create.cpp` : règles par famille, puis écoute et mesure par un moteur privé, hors du thread audio (`plugin/source/SoundMaker` dans le plugin, un second moteur sur la page dans la version web) | Fait |
 | Preset Manager | `plugin/`, format JSON par identifiants | Format fait, navigateur en phase 7 |
 
 Un moteur de plus s'ajoute dans `Impl::chunk`, au même endroit que les voix : il remplit les mêmes tampons suréchantillonnés ou s'insère après la décimation.

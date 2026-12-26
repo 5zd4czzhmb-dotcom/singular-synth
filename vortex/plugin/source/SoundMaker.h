@@ -1,0 +1,17 @@
+#pragma once
+#include <juce_events/juce_events.h>
+#include <vortex/Create.h>
+#include <functional>
+
+/** Runs Generate and Mutate beside the interface: neither the audio thread nor the window waits. One request at a time. */
+class SoundMaker {
+public:
+    ~SoundMaker() { pool.removeAllJobs (true, 20000); }
+    /** `request` is the message of web/create.js. `done` is called on the message thread with the new sound as one list of numbers. */
+    void start (const juce::var& request, const vortex::Patch& now, vortex::SampleRef sample, std::function<void (juce::var)> done);
+    static vortex::Patch make (vortex::Creator&, const juce::var& request, const vortex::Patch& now, const vortex::SampleRef&);
+    static juce::var pack (const vortex::Patch&);
+private:
+    vortex::Creator creator; std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("VORTEX maker").withNumberOfThreads (1) };
+};

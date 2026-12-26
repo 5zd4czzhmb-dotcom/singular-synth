@@ -17,6 +17,7 @@ public:
     juce::var describe() const;                                             // name, length, slices, overview of the waveform
     juce::var peaks (double from, double to, int columns) const;
     juce::var toVar() const; void fromVar (const juce::var&);               // any thread but the audio one
+    vortex::SampleRef current() const { const juce::ScopedLock l (lock); return { entry.data, entry.slices }; }
     bool takeChanged() { return changed.exchange (false); }
     juce::String takeError();
     bool busy() const { return pool.getNumJobs() > 0; }

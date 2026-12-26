@@ -1,5 +1,5 @@
 // C interface between the engine and JavaScript: one module instance is one engine.
-#include "vortex/Engine.h"
+#include "vortex/Create.h"
 #include <cstring>
 #include <emscripten/emscripten.h>
 using namespace vortex;
@@ -41,3 +41,12 @@ API int vx_detect (float sensitivity) { return here ? give (transientSlices (*he
 API int vx_demo() { const auto s = demoSample(); room.assign (s->read (0), s->read (0) + s->frames); return s->frames; }        // read it at vx_room_data, 44100 Hz, mono
 API float* vx_room_data() { return room.data(); }
 API const char* vx_describe() { json = describeJson(); return json.c_str(); }
+// Generate and Mutate, on the instance that lives on the page. The sound goes in and out through vx_patch; the sample is the last one analysed, its slices are in vx_ints.
+static std::unique_ptr<Creator> creator; static float patchBox[Patch::kFloats]; static Locks locks;
+API float* vx_patch() { return patchBox; }
+API int vx_patch_size() { return Patch::kFloats; }
+API void vx_forget() { here = nullptr; }
+API void vx_lock (int areas, int n) { locks = {}; locks.areas = (unsigned) areas; for (int i = 0; i < n; ++i) if (ints[i] >= 0 && ints[i] < P_COUNT) locks.params.set ((size_t) ints[i]); }
+static Creator& maker() { if (! creator) creator = std::make_unique<Creator>(); return *creator; }
+API void vx_generate (int kind, int seed, int slices) { const SampleRef s { here, given (slices) }; maker().generate (Patch::read (patchBox), kind, (std::uint32_t) seed, locks, here ? &s : nullptr).write (patchBox); }
+API void vx_mutate (float amount, int character, float speed, float complexity, float density, int seed, int bass, int slices) { const SampleRef s { here, given (slices) }; maker().mutate (Patch::read (patchBox), { amount, character, speed, complexity, density }, (std::uint32_t) seed, locks, bass != 0, here ? &s : nullptr).write (patchBox); }

@@ -1,6 +1,7 @@
 // Imports real files the way the plugin does, plays them, saves them in a project and reads them back.
 #include "../source/SampleStore.h"
 #include "../source/SoundLibrary.h"
+#include "../source/SoundMaker.h"
 #include <cstdio>
 using namespace vortex; static int failures = 0;
 static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); }
@@ -31,5 +32,10 @@ int main (int argc, char** argv) {
         check (lib.rename (file, "Laser") && lib.list().size() == 2 && name (1) == "Laser", "library: renamed"); check (lib.import (lib.folder().getChildFile (lib.list()[1]["file"].toString())) == "Laser 2" && lib.list().size() == 3, "library: an import never replaces a sound"); const auto junk = root.getChildFile ("junk.json"); junk.replaceWithText ("{\"a\":1}"); check (lib.import (junk).isEmpty(), "library: another file is refused");
         juce::Array<juce::var> f; f.add ("Alien"); lib.setFavourites (f); check (lib.favourites().size() == 1 && lib.favourites()[0] == "Alien", "library: favourites"); root.deleteRecursively();
     }
-    folder.deleteRecursively(); s.release (e); store.reset(); std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures != 0;
+    { // Generate and Mutate, asked the way the interface asks
+        juce::ScopedJuceInitialiser_GUI gui; SoundMaker maker; const auto start = Patch::preset (3); const auto ask = [&] (const char* text) { juce::var got; int calls = 0; maker.start (juce::JSON::parse (text), start, {}, [&] (juce::var v) { got = v; ++calls; }); for (int i = 0; i < 400 && calls == 0; ++i) { juce::MessageManager::getInstance()->runDispatchLoopUntil (25); } std::vector<float> flat; if (const auto* a = got.getArray()) for (auto& x : *a) flat.push_back ((float) (double) x); return flat.size() == (size_t) Patch::kFloats ? Patch::read (flat.data()) : start; };
+        const auto made = ask (R"({"what":"generate","kind":0,"seed":12345,"areas":2,"knobs":[]})"); bool kept = true; int moved = 0; for (int i = 0; i < P_COUNT; ++i) { const bool same = made.values[(size_t) i] == start.values[(size_t) i]; if (areaOf (i) == AreaTone) kept = kept && same; else moved += ! same; } check (kept && moved > 10, "generate, filter locked: " + juce::String (moved) + " other values changed");
+        const auto bent = ask (R"({"what":"mutate","seed":7,"areas":0,"knobs":[0],"amount":0.6,"character":2,"speed":0.5,"complexity":0.5,"density":0.9,"bass":false})"); check (! (bent.values == start.values), "mutate comes back too");
+        const auto junk = ask (R"({"what":"mutate","amount":"x","character":999,"knobs":[-5,99999]})"); check (junk.values == start.values, "a damaged request changes nothing"); maker.start (juce::JSON::parse (R"({"what":"generate","kind":9,"seed":1})"), start, {}, [] (juce::var) {}); }
+    check (true, "closed while a sound was being made"); folder.deleteRecursively(); s.release (e); store.reset(); std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures != 0;
 }

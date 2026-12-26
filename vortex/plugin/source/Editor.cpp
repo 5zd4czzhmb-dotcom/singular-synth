@@ -32,7 +32,7 @@ void VortexEditor::paint (juce::Graphics& g) {
 void VortexEditor::sendInit() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
     juce::Array<var> steps, routes, links; for (int i = 0; i < kLinks; ++i) { const auto l = processor.link (i); links.add (juce::Array<var> { (int) l.source, (int) l.param, (int) l.via }); } for (int i = 0; i < kSteps; ++i) { int f[kStepFields]; stepFields (processor.step (i), f); juce::Array<var> a; for (int x : f) a.add (x); steps.add (a); } for (int i = 0; i < kRoutes; ++i) routes.add (juce::Array<var> { processor.route (i).param, (double) processor.route (i).depth });
-    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "links", links }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "links", links }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() }, { "tools", processor.tools() }, { "history", object ({ { "now", processor.historyAt }, { "list", processor.history } }) } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
 void VortexEditor::sendLibrary() { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "library" }, { "list", library.list() }, { "favs", library.favourites() } })); }
@@ -43,6 +43,12 @@ void VortexEditor::receive (const var& m) {
     else if (t == "steps") { if (const auto* all = m["list"].getArray()) for (int i = 0; i < all->size(); ++i) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() == kStepFields) { int f[kStepFields]; for (int k = 0; k < kStepFields; ++k) f[k] = (int) a->getReference (k); processor.editStep ((int) m["at"] + i, cleanStep (f)); } }
     else if (t == "route") processor.editRoute (m["i"], cleanRoute (m["param"], (float) (double) m["depth"]));
     else if (t == "link") processor.editLink (m["i"], cleanLink (m["source"], m["param"], m["via"]));
+    else if (t == "create") maker.start (m, processor.sound(), processor.samples.current(), [this] (var made) { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "made" }, { "patch", made } })); });
+    else if (t == "tools") processor.setTools (m["v"]);
+    else if (t == "history") {                                      // only what changed: `drop` old sounds leave, then some places are written
+        auto& h = processor.history; h.removeRange (0, (int) m["drop"]); const int size = juce::jlimit (0, 64, (int) m["size"]); h.resize (size); processor.historyAt = juce::jlimit (-1, size - 1, (int) m["now"]);
+        if (const auto* all = m["put"].getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 2) if (const int i = a->getReference (0); i >= 0 && i < size) h.set (i, a->getReference (1));
+    }
     else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); sendLibrary(); }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }

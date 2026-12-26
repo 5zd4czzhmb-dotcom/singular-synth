@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "SampleStore.h"
-#include <vortex/Engine.h>
+#include <vortex/Create.h>
 #include <atomic>
 #include <bit>
 #include <bitset>
@@ -45,6 +45,10 @@ public:
     void loadPreset (const std::array<float, vortex::P_COUNT>&, const juce::String& name);
     juce::var patch() const;                                  // everything the sound is made of, as saved in a project
     bool openPatch (const juce::var&);                        // a sound of the library: the host is told about every value
+    vortex::Patch sound() const;                              // the same, as the engine sees it
+    juce::var tools() const { const juce::ScopedLock l (infoLock); return createTools; }            // settings and locks of Generate and Mutate: saved with the project
+    void setTools (const juce::var& v) { const juce::ScopedLock l (infoLock); createTools = v; }
+    juce::Array<juce::var> history; int historyAt = -1;        // the sounds that Revert goes back to: kept when the window closes, not saved in the project
     void event (const juce::var&);                             // the keyboard and wheels of the interface
     const juce::AudioProcessorParameter* hostParameter (int i) const;
     std::vector<int> takeChangesForUi();
@@ -78,6 +82,6 @@ private:
     void passPatch();                                          // audio thread
     std::array<HostParam*, vortex::P_COUNT> hostParams {}; std::bitset<vortex::P_COUNT> inGesture;
     struct UiEvent { char type; int note; float value; }; juce::AbstractFifo eventFifo { 256 }; std::array<UiEvent, 256> events {};
-    juce::CriticalSection infoLock; juce::String name { "Init" }; std::atomic<bool> dirty { false }, fullRefresh { false };
+    juce::CriticalSection infoLock; juce::String name { "Init" }; juce::var createTools; std::atomic<bool> dirty { false }, fullRefresh { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VortexProcessor)
 };

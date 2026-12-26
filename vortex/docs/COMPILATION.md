@@ -4,7 +4,7 @@ GitHub compile Windows et macOS à chaque envoi sur la branche `vortex` (`.githu
 
 Sur une machine avec CMake 3.22+, un compilateur C++20 et Python 3, depuis `vortex/` :
 ```
-cmake -B build/core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build build/core && build/core/vortex_tests
+cmake -B build/core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build build/core && build/core/vortex_tests && build/core/vortex_create_tests
 mkdir -p build/web && build/core/vortex_table > build/web/table.json && python3 web/build.py build/web build/web/table.json
 cmake -B build/plugin -S plugin -DCMAKE_BUILD_TYPE=Release -DVORTEX_UI=$PWD/build/web/plugin.html && cmake --build build/plugin --config Release
 ```
