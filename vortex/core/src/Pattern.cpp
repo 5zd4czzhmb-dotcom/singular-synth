@@ -68,6 +68,12 @@ static Pattern shade (Pattern p, const char* tone, const char* fm, const char* b
     static constexpr char names[] = ".LMHlhx"; p.held = held; for (int i = 0; i < kSteps; ++i) { auto& s = p.steps[(size_t) i]; s.tone = (std::int8_t) -level (at (tone, i)); s.fm = (std::int8_t) level (at (fm, i)); if (const char* k = std::strchr (names, at (bands, i))) s.band = (std::int8_t) (k - names); }
     return p;
 }
+/** Three busy bars, then one where the low band is muted; the FM keeps the rest moving until the two closing steps bring everything back. */
+static Pattern lowBreak() {
+    static constexpr int bar = 16; auto p = build ("Low break", 2, 3, "......s.......o.......s.....s.o.......s.......o...............so", " 4 6  3 7");
+    for (int i = 0; i < kSteps; ++i) { auto& s = p.steps[(size_t) i]; if (i % (4 * bar) < 3 * bar || s.action != Thru) continue; s.volume = 0; s.band = LowBand; s.fm = (std::int8_t) (i % 2 ? 45 : i % 4 ? 25 : 0); }
+    return p;
+}
 const std::vector<Pattern>& patterns() {                                    // rates: 0 1/4, 1 1/8, 2 1/8T, 3 1/16, 4 1/16T, 5 1/32
     static const std::vector<Pattern> all {
         build ("Clean", 0, 3, "."),
@@ -88,6 +94,8 @@ const std::vector<Pattern>& patterns() {                                    // r
         shade (build ("Long note acid", 0, 3, "..!-..!..-!..s.!", "             2  ", { { 2, 12 }, { 5, 3 }, { 6, 12 }, { 8, 0 }, { 11, 10 }, { 14, 7 } }), "6358472653847153", "", "", true),
         shade (build ("Long note cutter", 0, 3, "!-!.s-!r!-m.!-so", "    3     6   48", { { 3, 12 }, { 8, 7 }, { 11, 12 } }), "4.c.2.e.6.b.d.1.", "2.7.4.b.9.3.6.8.", "....h......h..M.", true),
         shade (build ("Long note rush", 1, 5, "!.!!-.!.!-!!.!-!!.!!-s!.m!-!o!.o", "                     3  7   4  4", { { 6, 12 }, { 13, 7 }, { 19, 12 }, { 22, 3 }, { 27, 10 }, { 30, 12 } }), "2.4..5.3.b..6.2.3.a..4.1.5..c.2.", "3.5..8.2.6..4.9.", "", true),
+        lowBreak(),        // four bars, the bass leaves for the last one
+        shade (build ("Long note binary", 0, 3, "!.!-!.!!!-!.!s!o", "             4 6", { { 2, 12 }, { 4, 7 }, { 7, 12 }, { 10, 7 }, { 12, 12 }, { 14, 24 } }), "3.5.2.6.4.5.2.4.", "4.7.2.8.5.6.3.9.", "", true),
     };
     return all;
 }
