@@ -10,11 +10,12 @@ static const ActionInfo actions[kActions] {
     { "scratch", "Scratch", "Width of the movement" }, { "micro", "Micro loop", "How short the loop" }, { "grains", "Grains", "Disorder" }, { "shuffle", "Shuffle", "How far it looks for a slice" }, { "shift", "Shift", "Shift in hertz" } };
 const ActionInfo& actionInfo (int i) { return actions[std::clamp (i, 0, kActions - 1)]; }
 
-Step cleanStep (const int* f) {
+Step cleanStep (const int* given, int count) {
+    int f[kStepFields]; stepFields ({}, f); for (int i = 0; i < std::min (count, kStepFields); ++i) f[i] = given[i];
     const auto to = [] (int v, int lo, int hi) { return (std::int8_t) std::clamp (v, lo, hi); };
-    return { to (f[0], 0, kActions - 1), to (f[1], 0, 100), to (f[2], -24, 24), to (f[3], -100, 100), to (f[4], 0, 100), to (f[5], 0, 100), to (f[6], 0, 100), 0 };
+    return { to (f[0], 0, kActions - 1), to (f[1], 0, 100), to (f[2], -24, 24), to (f[3], -100, 100), to (f[4], 0, 100), to (f[5], 0, 100), to (f[6], 0, 100), to (f[7], -100, 100), to (f[8], -100, 100), to (f[9], 0, kBands - 1) };
 }
-void stepFields (const Step& s, int* o) { o[0] = s.action; o[1] = s.volume; o[2] = s.pitch; o[3] = s.pan; o[4] = s.chance; o[5] = s.amount; o[6] = s.gate; }
+void stepFields (const Step& s, int* o) { o[0] = s.action; o[1] = s.volume; o[2] = s.pitch; o[3] = s.pan; o[4] = s.chance; o[5] = s.amount; o[6] = s.gate; o[7] = s.tone; o[8] = s.fm; o[9] = s.band; }
 
 bool routable (int i) { return i >= 0 && i < P_COUNT && ! (i >= P_MACRO && i < P_MACRO + kMacros) && paramTable()[(size_t) i].smoothed(); }
 Route cleanRoute (int param, float depth) { if (! routable (param) || ! std::isfinite (depth)) return {}; return { param, std::clamp (depth, -1.f, 1.f) }; }
@@ -42,6 +43,12 @@ static Pattern build (const char* name, int length, int rate, const char* letter
     for (auto [i, st] : pitches) for (int k = i; k < kSteps; k += 16 << length) p.steps[(size_t) k].pitch = (std::int8_t) st;
     return p;
 }
+/** Adds the filter, the FM and the bands. Filter: 1 to 9 low-pass, more and more closed; a to i high-pass. FM: 1 to 9 more, a to i less. Bands: L M H, l low + mid, h mid + high, x low + high. */
+static Pattern shade (Pattern p, const char* tone, const char* fm, const char* bands = "", bool held = false) {
+    const auto at = [] (const char* s, int i) { const int n = (int) std::strlen (s); return n ? s[i % n] : '.'; }; const auto level = [] (char c) { return c >= '1' && c <= '9' ? (c - '0') * 11 + 1 : c >= 'a' && c <= 'i' ? -((c - 'a' + 1) * 11 + 1) : 0; };
+    static constexpr char names[] = ".LMHlhx"; p.held = held; for (int i = 0; i < kSteps; ++i) { auto& s = p.steps[(size_t) i]; s.tone = (std::int8_t) -level (at (tone, i)); s.fm = (std::int8_t) level (at (fm, i)); if (const char* k = std::strchr (names, at (bands, i))) s.band = (std::int8_t) (k - names); }
+    return p;
+}
 const std::vector<Pattern>& patterns() {                                    // rates: 0 1/4, 1 1/8, 2 1/8T, 3 1/16, 4 1/16T, 5 1/32
     static const std::vector<Pattern> all {
         build ("Clean", 0, 3, "."),
@@ -56,6 +63,12 @@ const std::vector<Pattern>& patterns() {                                    // r
         build ("Random relay", 0, 3, ".x.xx.xs.xx.xrxo", " 3 57 2  84 6 8 "),
         build ("Core gate 32", 1, 5, "!-!-!!-!s-!-r-!!!-!-!!-!m-m-oo-!", "        5               57  46  "),
         build ("Total mutation", 2, 3, ".s..r..o.x.sm.wt.g.sf.xr.o.s-mso..xr.s.tg.fw.rso.mm-x.sgr.woosot", " 3 5  7  5 64 78 4 63 5  6 5 789"),
+        shade (build ("Frequency cuts", 0, 3, ".--.-s.--.-o.-ss", "     5     4  68"), "", "", ".HM.lhH.xM.H.LhM"),
+        shade (build ("Filter relay", 0, 3, "......s....r..so", "      4       58"), "5.3a7.2c6.4d.b13", ""),
+        shade (build ("Long note lead", 0, 3, "..!.s.!...!s..!o", "    2      4   5", { { 3, 12 }, { 5, 3 }, { 7, 7 }, { 9, 12 }, { 10, 10 }, { 13, 3 }, { 14, 12 } }), "3.5.1.4.2.5.3.1.", "a.3.6.b.4.8.2.59", "", true),
+        shade (build ("Long note acid", 0, 3, "..!-..!..-!..s.!", "             2  ", { { 2, 12 }, { 5, 3 }, { 6, 12 }, { 8, 0 }, { 11, 10 }, { 14, 7 } }), "6358472653847153", "", "", true),
+        shade (build ("Long note cutter", 0, 3, "!-!.s-!r!-m.!-so", "    3     6   48", { { 3, 12 }, { 8, 7 }, { 11, 12 } }), "4.c.2.e.6.b.d.1.", "2.7.4.b.9.3.6.8.", "....h......h..M.", true),
+        shade (build ("Long note rush", 1, 5, "!.!!-.!.!-!!.!-!!.!!-s!.m!-!o!.o", "                     3  7   4  4", { { 6, 12 }, { 13, 7 }, { 19, 12 }, { 22, 3 }, { 27, 10 }, { 30, 12 } }), "2.4..5.3.b..6.2.3.a..4.1.5..c.2.", "3.5..8.2.6..4.9.", "", true),
     };
     return all;
 }

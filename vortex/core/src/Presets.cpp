@@ -47,6 +47,15 @@ const std::vector<Preset>& demoPresets() {
         { "Relay Tongue", "Vocal Mutation", { { opParam (0, op::On), 0 }, { P_SON, 1 }, { P_SMODE, Slices }, { P_SROOT, 41 }, { P_DRIVE, .35f }, { P_FTYPE, HP }, { P_CUT, 130 }, { P_MWIDTH, .25f }, { P_VOLUME, -6 } }, true, 4 },
         { "Grain Organism", "Texture", make (5, { { 1, 1, .8f, 0, .3f, 2, .8f, 1 }, { 2, 1.5f, .7f, 0, .5f, 2, .7f, 1, Sine, 0, PM, .5f, 7 }, { 3, 2.01f, .6f, 0, .3f, 2, .7f, 1, Sine, 0, PM, -.5f }, { 6, .5f, .9f, 3, .8f, 3, .5f, 1, Triangle, .3f } },
             { { P_NOISE, .25f }, { P_FTYPE, LP12 }, { P_CUT, 4200 }, { P_MWIDTH, .8f }, { P_VOLUME, -9 } }), false, 7 },
+        // made for one long note: the sequencer plays it again, step by step
+        { "Long Relay", "FM Screech", make (0, { { 1, 1, 1, 0, .0005f, .14f, .25f, .05f }, { 2, 3, .95f, 5, .0005f, .1f, .3f, .05f, Sine, .2f }, { 3, 7, .75f, 3, .0005f, .06f, .15f, .05f, Sine, .4f } },
+            { { P_FOLD, .2f }, { P_DRIVE, .35f }, { P_FTYPE, LP24 }, { P_CUT, 4600 }, { P_RES, .45f }, { P_FENV, 26 }, { P_FD, .09f }, { P_FS, .1f }, { P_PLAY, Mono }, { P_GLIDE, .02f }, { P_MSWEEP, .5f }, { P_VOLUME, -4 } }), false, 14 },
+        { "Long Acid", "Acid", make (2, { { 1, 1, 1, 0, .0005f, .16f, .3f, .04f, Saw }, { 2, 2, .7f, 1.4f, .0005f, .1f, .1f, .03f } },
+            { { P_DRIVE, .5f }, { P_FTYPE, LP24 }, { P_CUT, 3400 }, { P_RES, .5f }, { P_FENV, 20 }, { P_FD, .1f }, { P_PLAY, Mono }, { P_GLIDE, .045f }, { P_MRES, .85f }, { P_MSWEEP, .75f }, { P_VOLUME, -3 } }), false, 15 },
+        { "Frequency Cutter", "Glitch", make (1, { { 1, 1, 1, 0, .001f, .5f, .8f, .05f, Saw }, { 2, 2, .8f, 2.5f, .001f, .2f, .4f, .05f }, { 4, 3.01f, .8f, 0, .001f, .4f, .7f, .05f, Square, 0, PM, .3f }, { 5, 7.02f, .85f, 4, .001f, .15f, .4f, .05f, Sine, .4f } },
+            { { P_DRIVE, .35f }, { P_FTYPE, LP12 }, { P_CUT, 9000 }, { P_MWIDTH, .3f }, { P_MRES, .6f }, { P_VOLUME, -7 } }), false, 16 },
+        { "Core Rush", "Hi-Tech Stab", make (9, { { 1, 1, 1, 0, .0005f, .09f, 0, .03f, Square }, { 2, 2, .9f, 3.4f, .0005f, .05f, 0, .03f }, { 3, 5, .7f, 2.4f, .0005f, .03f, 0, .03f }, { 4, 1.5f, .75f, 0, .0005f, .08f, 0, .03f, Saw, 0, PM, .3f }, { 5, 9, .7f, 2.4f, .0005f, .03f, 0, .03f } },
+            { { P_DRIVE, .4f }, { P_FTYPE, LP12 }, { P_CUT, 2400 }, { P_RES, .3f }, { P_FENV, 34 }, { P_FD, .06f }, { P_PENV, 7 }, { P_PDEC, .02f }, { P_VOLUME, -2 } }), false, 17 },
     };
     return all;
 }

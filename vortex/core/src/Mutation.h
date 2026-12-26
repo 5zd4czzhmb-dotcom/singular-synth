@@ -21,6 +21,18 @@ struct FreqShift {
     }
 };
 
+/** Cuts the sound in three. The three parts together give the sound back, with every frequency at its level. */
+struct Split {
+    struct Coef { float lo, hi, k, aLo, aHi; static Coef make (float low, float high, float rate) { Coef c {}; c.k = 1.41421356f; c.lo = std::tan (kPi * std::min (low / rate, .45f)); c.hi = std::tan (kPi * std::min (std::max (high, low * 1.2f) / rate, .45f)); c.aLo = 1 / (1 + c.lo * (c.lo + c.k)); c.aHi = 1 / (1 + c.hi * (c.hi + c.k)); return c; } };
+    Svf f[2][7]; Pair low, mid, high;
+    void run (Pair x, const Coef& c) {
+        for (int ch = 0; ch < 2; ++ch) {
+            auto& q = f[ch]; const auto a = q[0].run ((ch ? x.r : x.l) + 1e-20f, c.lo, c.k, c.aLo); const float under = q[1].run (a.lp, c.lo, c.k, c.aLo).lp, over = q[2].run (a.hp, c.lo, c.k, c.aLo).hp;
+            const auto b = q[3].run (over, c.hi, c.k, c.aHi); const float m = q[4].run (b.lp, c.hi, c.k, c.aHi).lp, h = q[5].run (b.hp, c.hi, c.k, c.aHi).hp, l = under - 2 * c.k * q[6].run (under, c.hi, c.k, c.aHi).bp; (ch ? low.r : low.l) = l; (ch ? mid.r : mid.l) = m; (ch ? high.r : high.l) = h;
+        }
+    }
+};
+
 struct Mutation {
     double rate = 48000, bpm = 150, beat = 0, origin = 0; bool playing = false;
     std::array<Step, kSteps> steps {};
@@ -31,28 +43,38 @@ struct Mutation {
         double at = 0; for (int k = 0; k < 4; ++k) { static constexpr double ms[4] { 2.13, 4.71, 8.93, 13.37 }; delay[(size_t) k] = std::max (1, (int) (ms[k] * .001 * sr)); at += delay[(size_t) k]; } (void) at; for (auto& w : wide) w.assign (8192, 0.f); while ((double) wide[0].size() < .015 * sr) for (auto& w : wide) w.assign (w.size() * 2, 0.f);
         reset();
     }
-    void reset() { for (auto& h : hist) std::fill (h.begin(), h.end(), 0.f); for (auto& w : wide) std::fill (w.begin(), w.end(), 0.f); now = 0; widePos = 0; cur = old = {}; fade = 1; wet = 0; cut = true; low[0] = low[1] = {}; shifter.reset(); shiftIn = 0; beat = origin = 0; asleep = true; shownStep = -1; shownAction = 0; quiet = 0; }
+    void reset() { for (auto& h : hist) std::fill (h.begin(), h.end(), 0.f); for (auto& w : wide) std::fill (w.begin(), w.end(), 0.f); now = 0; live = {}; jumped = true; whole = {}; widePos = 0; cur = old = {}; fade = 1; wet = 0; cut = true; low[0] = low[1] = {}; shifter.reset(); shiftIn = 0; beat = origin = 0; asleep = true; shownStep = -1; shownAction = 0; quiet = 0; }
     void transport (double tempo, double ppq, bool rolling) {
         if (std::isfinite (tempo) && tempo > 1) bpm = std::clamp (tempo, 20., 999.);
-        if (rolling && std::isfinite (ppq)) { const double off = ppq - beat; if (! playing || std::abs (off) > .02) { beat = ppq; cut = true; } else if (std::abs (off) > 1e-4) beat = ppq; }     // a loop or a jump of the song: start the step again
+        if (rolling && std::isfinite (ppq)) { const double off = ppq - beat; if (! playing || std::abs (off) > .02) { beat = ppq; jump(); } else if (std::abs (off) > 1e-4) beat = ppq; }     // a loop or a jump of the song: start the step again
         if (rolling && ! playing) origin = 0; playing = rolling;
     }
     /** A note after silence. */
-    void firstNote (bool withNote) { if (withNote || ! playing) { origin = beat; cut = true; } else if (origin != 0) { origin = 0; cut = true; } }
+    void firstNote (bool withNote) { if (withNote || ! playing) { origin = beat; jump(); } else if (origin != 0) { origin = 0; jump(); } }
 
-    struct Settings { bool on; float mix, amount, chance, chaos; int length, rate; float swing, human, smooth, low, decay, rise, width, shift; };
+    struct Settings { bool on; float mix, amount, chance, chaos; int length, rate; float swing, human, smooth, low, decay, rise, width, shift; float reso = .4f, sweep = 0; bool notes = false, again = false; float lo = 180, hi = 2500; };
+
+    /** What the step about to be played asks of the voices. Called before them, for the n samples to come. */
+    struct Live { bool on = false, fired = false; float fm = 0, pitch = 0; };
+    Live begin (int n, const Settings& s) {
+        const int count = 16 << s.length; bool any = s.again; for (int i = 0; i < count && ! any; ++i) any = steps[(size_t) i].fm != 0 || (s.notes && steps[(size_t) i].pitch != 0);
+        if (! s.on || ! any) { live = {}; return live; }
+        live.fired = false; const double size = stepSize (s), at = beat - origin + (n - .01) * bpm / 60 / rate; const auto k = locate (at, size, s); if (live.on && ! jumped && k == ahead) return live;
+        live.on = true; jumped = false; ahead = k; const auto& st = steps[(size_t) (((k % count) + count) % count)]; passes = chance() < (float) st.chance * .01f * s.chance;
+        live.fm = passes ? (float) st.fm * .01f * std::min (s.amount, 1.f) : 0; live.pitch = passes && s.notes ? st.pitch : 0; live.fired = passes && s.again && st.volume > 0 && st.gate > 0; return live;
+    }
     /** n samples in place. `w0` and `w1`: values at the start and at the end of the chunk are close enough to take the last one, the smoothing is upstream. */
     void run (float* L, float* R, int n, const Settings& s) {
-        static constexpr double beats[] { 1, .5, 1. / 3, .25, 1. / 6, .125 }; const double perSample = bpm / 60 / rate, size = beats[(size_t) std::clamp (s.rate, 0, 5)]; const int count = 16 << s.length;
-        bool work = s.chaos > .001f; for (int i = 0; i < count && ! work; ++i) work = ! steps[(size_t) i].plain();
+        const double perSample = bpm / 60 / rate, size = stepSize (s); const int count = 16 << s.length;
+        bool work = s.chaos > .001f, banded = false; for (int i = 0; i < count; ++i) { auto st = steps[(size_t) i]; if (s.notes) st.pitch = 0; work |= ! st.plain(); banded |= st.band != AllBands; }
         const bool sequence = s.on && work, extra = s.on && (std::abs (s.shift) > .05f || s.width > .001f || shiftIn > 0); const float target = sequence ? s.mix : 0;
         if (! sequence && wet <= 0 && ! extra) { for (int i = 0; i < n; ++i) write (L[i], R[i]); beat += n * perSample; asleep = true; shownStep = s.on ? place (size, s, count) : -1.f; shownAction = 0; return; }
-        if (asleep) { asleep = false; cut = true; cur = old = {}; fade = 1; low[0] = low[1] = {}; } if (size != lastSize || count != lastCount) { lastSize = size; lastCount = count; cut = true; }
-        const float slew = 1 / (float) (.005 * rate); const bool split = s.low > 20.5f; const auto coef = Svf::Coef::make (std::clamp (s.low, 20.f, (float) rate * .2f), 0, (float) rate); const float kq = 1.41421356f, a1 = 1 / (1 + coef.g * (coef.g + kq));
+        if (asleep) { asleep = false; cut = true; cur = old = {}; fade = 1; low[0] = low[1] = {}; whole = {}; } if (size != lastSize || count != lastCount) { lastSize = size; lastCount = count; cut = true; }
+        const float slew = 1 / (float) (.005 * rate); const bool split = s.low > 20.5f; const auto coef = Svf::Coef::make (std::clamp (s.low, 20.f, (float) rate * .2f), 0, (float) rate); const float kq = 1.41421356f, a1 = 1 / (1 + coef.g * (coef.g + kq)); bandCoef = Split::Coef::make (s.lo, s.hi, (float) rate);
         for (int i = 0; i < n; ++i) {
-            const Pair in { L[i], R[i] }; Pair bass; if (split) { bass = { low[0].run (in.l, coef.g, kq, a1).lp, low[1].run (in.r, coef.g, kq, a1).lp }; } const Pair top { in.l - bass.l, in.r - bass.r }; write (top.l, top.r);
+            const Pair in { L[i], R[i] }; Pair bass; if (split) { bass = { low[0].run (in.l, coef.g, kq, a1).lp, low[1].run (in.r, coef.g, kq, a1).lp }; } const Pair top { in.l - bass.l, in.r - bass.r }; write (top.l, top.r); if (banded) whole.run (top, bandCoef);
             const double at = beat - origin; if (cut || at >= nextAt) next (at, size, count, s, perSample); beat += perSample;
-            Pair y = read (cur, s); if (fade < 1) { const Pair o = read (old, s); y = { o.l + fade * (y.l - o.l), o.r + fade * (y.r - o.r) }; fade = std::min (1.f, fade + fadeStep); }
+            Pair y = shape (cur, s); if (fade < 1) { const Pair o = shape (old, s); y = { o.l + fade * (y.l - o.l), o.r + fade * (y.r - o.r) }; fade = std::min (1.f, fade + fadeStep); }
             wet += std::clamp (target - wet, -slew, slew); y = { top.l + wet * (y.l - top.l), top.r + wet * (y.r - top.r) };
             if (extra) {
                 const float want = std::abs (s.shift) > .05f ? 1.f : 0.f; shiftIn += std::clamp (want - shiftIn, -slew, slew); if (shiftIn > 0) { const Pair z = shifter.run (y, s.shift, rate); const float g = shiftIn * s.mix; y = { y.l + g * (z.l - y.l), y.r + g * (z.r - y.r) }; }
@@ -67,7 +89,7 @@ private:
     std::vector<float> hist[2]; int64_t mask = 0, now = 0; bool cut = true, asleep = true; double nextAt = 0, lastSize = 0; int lastCount = 0, index = 0; int64_t stepNo = 0;
     float fade = 1, fadeStep = 1, wet = 0, shiftIn = 0, quiet = 0; Svf low[2]; FreqShift shifter; std::array<int, 4> delay {}; std::vector<float> wide[4]; size_t widePos = 0; uint32_t seed = 0x9e3779b9;
     struct Grain { double at = 0; float speed = 1, l = 0, r = 0; int age = 0, size = 0; };
-    struct Head { int action = Thru; int64_t start = 0, t = 0; double length = 1e9, piece = 1; int repeats = 1, back = 1; float amount = 0, ratio = 1, gain = 1, left = 1, right = 1, gate = 1, open = 1; double phase = 0; std::array<Grain, 4> grains {}; FreqShift shift; } cur, old;
+    struct Head { int action = Thru; int64_t start = 0, t = 0; double length = 1e9, piece = 1; int repeats = 1, back = 1; float amount = 0, ratio = 1, gain = 1, left = 1, right = 1, gate = 1, open = 1; double phase = 0; float tone = 0, g = 0, dg = 0; int mask = 7, tick = 0; Svf filter[2][2]; Split split; std::array<Grain, 4> grains {}; FreqShift shift; } cur, old;
 
     float chance() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (float) (seed >> 8) * (1.f / 16777216.f); }
     static float hash (int64_t k, int salt) { auto x = (uint64_t) k * 0x9E3779B97F4A7C15ull + (uint64_t) salt * 0xD1B54A32D192ED03ull; x ^= x >> 31; x *= 0xBF58476D1CE4E5B9ull; x ^= x >> 29; return (float) (x >> 40) * (1.f / 16777216.f); }
@@ -78,6 +100,9 @@ private:
         for (int c = 0; c < 2; ++c) { const auto& h = hist[c]; const float a = h[(size_t) ((i - 1) & mask)], b = h[(size_t) (i & mask)], d = h[(size_t) (std::min (i + 1, now) & mask)], e = h[(size_t) (std::min (i + 2, now) & mask)], c1 = .5f * (d - a), c2 = a - 2.5f * b + 2 * d - .5f * e, c3 = .5f * (e - a) + 1.5f * (b - d); o[c] = ((c3 * f + c2) * f + c1) * f + b; }
         return { o[0], o[1] };
     }
+    static double stepSize (const Settings& s) { static constexpr double beats[] { 1, .5, 1. / 3, .25, 1. / 6, .125 }; return beats[(size_t) std::clamp (s.rate, 0, 5)]; }
+    void jump() { cut = jumped = true; }
+    Live live; bool jumped = true, passes = true; int64_t ahead = 0; Split whole; Split::Coef bandCoef {};
     static double border (int64_t k, double size, const Settings& s) { return size * ((double) k + ((k & 1) ? .5 * s.swing : 0) + (s.human > .001f ? .22 * s.human * hash (k, 1) : 0)); }
     static int64_t locate (double at, double size, const Settings& s) { auto k = (int64_t) std::floor (at / size); if (at < border (k, size, s) - 1e-9) --k; else if (at >= border (k + 1, size, s) - 1e-9) ++k; return k; }
     float place (double size, const Settings& s, int count) const { const double at = beat - origin; const auto k = locate (at, size, s); const double a = border (k, size, s), b = border (k + 1, size, s); return (float) (((k % count) + count) % count) + (float) std::clamp ((at - a) / (b - a), 0., .999); }
@@ -85,10 +110,11 @@ private:
     void next (double at, double size, int count, const Settings& s, double perSample) {
         const auto k = locate (at, size, s); nextAt = border (k + 1, size, s); if (! cut && k == stepNo) return;            // the song went back by a hair
         const double from = border (k, size, s); stepNo = k; index = (int) (((k % count) + count) % count); auto st = steps[(size_t) index]; const float amount = s.amount;
-        if (chance() >= (float) st.chance * .01f * s.chance) st = {};                                                     // this time the step lets the sound through
+        if (live.on && k == ahead ? ! passes : chance() >= (float) st.chance * .01f * s.chance) st = {};                                                     // this time the step lets the sound through
+        if (s.notes) st.pitch = 0;                                                                                         // the voices play it
         if (s.chaos > .001f && chance() < s.chaos * s.chaos * .3f + s.chaos * .5f) { st.action = (std::int8_t) (1 + (int) (chance() * ((float) kActions - 1.001f))); st.amount = (std::int8_t) (20 + 75 * chance()); static constexpr int leaps[] { 0, 0, 0, 0, 12, -12, 7, -5 }; if (st.pitch == 0) st.pitch = (std::int8_t) leaps[(int) (chance() * 7.99f)]; if (chance() < .15f * s.chaos) st.gate = 45; }
         old = cur; Head h; h.action = st.action; h.length = std::max (32., (nextAt - from) / perSample); h.t = std::clamp ((int64_t) ((at - from) / perSample), (int64_t) 0, (int64_t) h.length); h.start = now - h.t; h.amount = std::clamp ((float) st.amount * .01f * amount, 0.f, 1.f); h.ratio = std::exp2 ((float) st.pitch / 12.f);
-        if (h.amount <= 0) h.action = Thru; h.gain = (float) st.volume * .01f; h.gain *= h.gain; if (s.human > .001f) h.gain *= 1 - .45f * s.human * hash (k, 2); const float pan = (float) st.pan * .01f; h.left = std::min (1.f, 1 - pan); h.right = std::min (1.f, 1 + pan); h.gate = (float) st.gate * .01f; h.open = h.gate > 0 ? 1.f : 0.f;
+        if (h.amount <= 0) h.action = Thru; h.gain = (float) st.volume * .01f; h.gain *= h.gain; if (s.human > .001f) h.gain *= 1 - .45f * s.human * hash (k, 2); const float pan = (float) st.pan * .01f; h.left = std::min (1.f, 1 - pan); h.right = std::min (1.f, 1 + pan); h.gate = (float) st.gate * .01f; h.open = h.gate > 0 ? 1.f : 0.f; h.tone = (float) st.tone * .01f; static constexpr int masks[kBands] { 7, 1, 2, 4, 3, 6, 5 }; h.mask = masks[(size_t) st.band];
         static constexpr int repeats[] { 2, 3, 4, 6, 8, 12, 16, 24, 32 };
         switch (h.action) {
             case Stutter: h.repeats = repeats[(int) (h.amount * 8.99f)]; h.piece = h.length / h.repeats; if (h.piece < 48) { h.repeats = std::max (2, (int) (h.length / 48)); h.piece = h.length / h.repeats; } break;
@@ -107,6 +133,20 @@ private:
     }
     static float edge (double at, double size, double width) { width = std::min (width, size * .25); return width < 1 ? 1.f : (float) std::clamp (std::min (at, size - at) / width, 0., 1.); }
 
+    /** the step, through its filter, on the frequencies it touches */
+    Pair shape (Head& h, const Settings& s) {
+        Pair y = read (h, s);
+        if (h.tone != 0) {
+            if (h.tick++ % 16 == 0) {                                                                     // the filter moves along the step: positive sweep, from open to its place; negative, back to open
+                const float u = 1 - (float) std::min (1., (double) (h.t + (h.tick > 1 ? 16 : 0)) / h.length), move = s.sweep >= 0 ? 1 - s.sweep * u * u : 1 + s.sweep * (1 - u * u), depth = std::abs (h.tone) * move, hz = h.tone < 0 ? 18000 * std::pow (70.f / 18000, depth) : 20 * std::pow (7000.f / 20, depth);
+                const float to = std::tan (kPi * std::min (hz / (float) rate, .45f)); if (h.tick == 1) h.g = to; h.dg = (to - h.g) / 16;
+            }
+            h.g += h.dg; const float k = 1.6f - 1.45f * s.reso, a = 1 / (1 + h.g * (h.g + k)), b = 1 / (1 + h.g * (h.g + 1.6f)), trim = 1 - .4f * s.reso;
+            for (int c = 0; c < 2; ++c) { auto& x = c ? y.r : y.l; const auto o = h.filter[c][0].run (x + 1e-20f, h.g, k, a); x = trim * (h.tone < 0 ? h.filter[c][1].run (o.lp, h.g, 1.6f, b).lp : h.filter[c][1].run (o.hp, h.g, 1.6f, b).hp); }
+        }
+        if (h.mask != 7) { h.split.run (y, bandCoef); const auto& a = h.split; const Pair l = h.mask & 1 ? a.low : whole.low, m = h.mask & 2 ? a.mid : whole.mid, t = h.mask & 4 ? a.high : whole.high; y = { l.l + m.l + t.l, l.r + m.r + t.r }; }
+        return y;
+    }
     Pair read (Head& h, const Settings& s) {
         const double t = (double) h.t++, L = h.length, r = h.ratio, S = (double) h.start, soft = s.smooth * rate; Pair y; float g = 1;
         const auto fadeOf = [&] { return s.decay > .001f ? std::exp (-3.5f * s.decay * (float) (t / L)) : 1.f; }; const auto rise = [&] (int j) { return std::abs (s.rise) > .01f ? r * std::exp2 (std::clamp (s.rise * (float) j, -36.f, 36.f) / 12) : r; };

@@ -22,6 +22,8 @@ enum Param {
     // phase 3: mutation engine, macros
     P_MON, P_MMIX, P_MAMT, P_MCHANCE, P_MCHAOS, P_MLEN, P_MRATE, P_MSWING, P_MHUMAN, P_MSMOOTH, P_MLOW, P_MSTART, P_MDECAY, P_MRISE, P_MWIDTH, P_MSHIFT,
     P_MACRO, P_MACRO_LAST = P_MACRO + 7,
+    // one long note cut in rhythm and in frequency
+    P_MRETRIG, P_MNOTES, P_MRES, P_MSWEEP, P_BLO, P_BHI,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }

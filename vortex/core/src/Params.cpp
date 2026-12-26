@@ -97,6 +97,12 @@ static std::vector<ParamInfo> build() {
     set (P_MSHIFT, "mut_shift", "MUTATION", "Shift", -1000, 1000, 0, Linear, "Hz");
     { const char* const m[kMacros][2] { { "fm", "FM" }, { "mutation", "Mutation" }, { "glitch", "Glitch" }, { "filter", "Filter" }, { "drive", "Drive" }, { "length", "Length" }, { "chaos", "Chaos" }, { "space", "Space" } };
       for (int k = 0; k < kMacros; ++k) set (P_MACRO + k, std::string ("mac_") + m[k][0], "MACRO", m[k][1], 0, 1, 0, Linear, "%"); }
+    list (P_MRETRIG, "mut_retrig", "MUTATION", "Retrigger", { "Off", "On" }, 0);
+    list (P_MNOTES, "mut_notes", "MUTATION", "Pitch Moves", { "Sound", "Notes" }, 0);
+    set (P_MRES, "mut_res", "MUTATION", "Filter Reso", 0, 1, .4f, Linear, "%");
+    set (P_MSWEEP, "mut_sweep", "MUTATION", "Filter Sweep", -1, 1, 0, Linear, "%");
+    set (P_BLO, "band_low", "MUTATION", "Low Split", 40, 1000, 180, Log, "Hz");
+    set (P_BHI, "band_high", "MUTATION", "High Split", 1000, 12000, 2500, Log, "Hz");
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
@@ -169,11 +175,11 @@ std::string describeJson() {
     for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"pattern\":" + std::to_string (all[i].pattern) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
     s += "],\"macro\":" + std::to_string ((int) P_MACRO) + ",\"actions\":["; for (int a = 0; a < kActions; ++a) { const auto& i = actionInfo (a); s += (a ? ",{" : "{") + std::string ("\"id\":") + quote (i.id) + ",\"name\":" + quote (i.name) + ",\"amount\":" + quote (i.amount) + "}"; }
     s += "],\"routes\":["; for (int r = 0; r < kRoutes; ++r) { const auto& x = defaultRoutes()[(size_t) r]; s += (r ? ",[" : "[") + std::to_string (x.param) + "," + num (x.depth) + "]"; }
-    s += "],\"patterns\":["; for (size_t i = 0; i < patterns().size(); ++i) { const auto& p = patterns()[i]; s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (p.name) + ",\"length\":" + std::to_string (p.length) + ",\"rate\":" + std::to_string (p.rate) + ",\"steps\":["; for (int k = 0; k < 16 << p.length; ++k) { int f[kStepFields]; stepFields (p.steps[(size_t) k], f); s += k ? ",[" : "["; for (int j = 0; j < kStepFields; ++j) s += (j ? "," : "") + std::to_string (f[j]); s += "]"; } s += "]}"; }
+    s += "],\"patterns\":["; for (size_t i = 0; i < patterns().size(); ++i) { const auto& p = patterns()[i]; s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (p.name) + ",\"length\":" + std::to_string (p.length) + ",\"rate\":" + std::to_string (p.rate) + ",\"held\":" + (p.held ? "true" : "false") + ",\"steps\":["; for (int k = 0; k < 16 << p.length; ++k) { int f[kStepFields]; stepFields (p.steps[(size_t) k], f); s += k ? ",[" : "["; for (int j = 0; j < kStepFields; ++j) s += (j ? "," : "") + std::to_string (f[j]); s += "]"; } s += "]}"; }
     return s + "]}";
 }
 void presetState (int index, float* v) {
     const auto& t = paramTable(); for (size_t i = 0; i < t.size(); ++i) v[i] = t[i].def;
-    const auto& all = demoPresets(); if (index >= 0 && index < (int) all.size()) for (auto [i, x] : all[(size_t) index].values) v[i] = sanitise (i, x); if (index >= 0 && index < (int) all.size() && all[(size_t) index].pattern > 0) { const auto& p = patterns()[(size_t) all[(size_t) index].pattern]; v[P_MLEN] = (float) p.length; v[P_MRATE] = (float) p.rate; }
+    const auto& all = demoPresets(); if (index >= 0 && index < (int) all.size()) for (auto [i, x] : all[(size_t) index].values) v[i] = sanitise (i, x); if (index >= 0 && index < (int) all.size() && all[(size_t) index].pattern > 0) { const auto& p = patterns()[(size_t) all[(size_t) index].pattern]; v[P_MLEN] = (float) p.length; v[P_MRATE] = (float) p.rate; if (p.held) { v[P_MRETRIG] = 1; v[P_MNOTES] = 1; v[P_MSTART] = WithNote; } }
 }
 }
