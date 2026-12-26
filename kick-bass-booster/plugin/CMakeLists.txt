@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickBassBooster VERSION 0.8.0 LANGUAGES C CXX)
+project(KickBassBooster VERSION 0.9.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()

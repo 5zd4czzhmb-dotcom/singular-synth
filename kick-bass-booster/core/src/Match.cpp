@@ -37,7 +37,7 @@ double partial (const Sound& x, int from, int n, double hz) {          // power 
 float settled (const Sound& kick) {
     const Sound x = low (kick, 200); const int piece = (int) (.01 * kRate); const double top = loudest (x, piece); if (top < 1e-7) return 0;
     int end = 0; for (int i = 0; i + piece <= (int) x.size(); i += piece) if (power (x, i, piece) > top * .02) end = i + piece;
-    const int from = std::max (0, (int) (end * .4)), n = std::max ((int) (.05 * kRate), end - from); double best = 0, hz = 0;
+    const int from = std::max ((int) (end * .4), end - (int) (.06 * kRate)), n = std::max ((int) (.05 * kRate), end - from); double best = 0, hz = 0;
     const auto look = [&] (double a, double b, double step) { for (double f = a; f <= b; f *= step) if (const double p = partial (x, from, n, f); p > best) { best = p; hz = f; } };
     look (25, 160, 1.02); const double near = hz; look (near / 1.02, near * 1.02, 1.002); return (float) hz;
 }

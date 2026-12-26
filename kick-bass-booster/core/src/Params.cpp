@@ -78,6 +78,8 @@ const std::vector<ParamInfo>& paramTable() {
         { "b_fdrive",  "BASS", "Filter Drive", "%", 0, 1, 0 },
         { "b_fenv",    "BASS", "Filter Envelope", "oct", 0, 8, 3 },
         { "b_ftime",   "BASS", "Filter Time", "ms", 5, 1000, 70, exponential },
+        { "b_notch",   "BASS", "Notch",       "%", 0, 1, 0 },
+        { "b_nfreq",   "BASS", "Notch Frequency", "Hz", 80, 8000, 700, exponential },
         { "b_attack",  "BASS", "Attack",      "ms", .3f, 50, 1, exponential },
         { "b_decay",   "BASS", "Decay",       "ms", 5, 1500, 150, exponential },
         { "b_sustain", "BASS", "Sustain",     "%", 0, 1, .7f },
@@ -101,6 +103,7 @@ const std::vector<ParamInfo>& paramTable() {
         { "b_width",   "BASS", "Stereo Width", "%", 0, 1, 0 },
         { "b_pan",     "BASS", "Pan",         "%", -1, 1, 0 },
         { "b_mono",    "BASS", "Mono Below",  "Hz", 60, 500, 150, exponential },
+        { "b_dc",      "BASS", "DC Blocker",  "", 0, 1, 0, choice, { "Off", "On" } },
         { "b_polarity", "BASS", "Polarity",   "", 0, 1, 0, choice, { "Normal", "Inverted" } },
         { "b_level",   "BASS", "Volume",      "dB", -60, 6, -7 },
 
@@ -240,7 +243,7 @@ const std::vector<Starter>& starters() {
             { K_START, 6000 }, { K_END, 49 }, { K_SWEEP, 58 }, { K_CURVE, .65f }, { K_DECAY, 100 }, { K_SUSTAIN, .7f }, { K_TAIL, 108 }, { K_RELEASE, 18 }, { K_PUNCH, .8f }, { K_CLICK, .4f }, { K_CLIP, .7f }, { K_HARD, .8f }, { K_FOLD, .1f }, { K_AGGR, .45f }, { K_LEVEL, -7.5f },
             { B_TYPE, 4 }, { B_WAVE, 3 }, { B_ROOT, 31 }, { B_SUB, .35f }, { B_CUTOFF, 520 }, { B_RES, .6f }, { B_FENV, 4 }, { B_FTIME, 30 }, { B_ATTACK, .5f }, { B_DECAY, 70 }, { B_SUSTAIN, .55f }, { B_RELEASE, 5 }, { B_CRUSH, .3f }, { B_CLIP, .4f }, { B_HARD, .7f }, { B_LEVEL, -12 }, { B_POLARITY, 1 }, { X_PHASE, 30 }, { G_GROOVE, 4 }, { G_GATE, .6f } } },
     };
-    for (auto& s : pairedStarters()) list.push_back (std::move (s));
+    for (auto& s : pairedStarters (list)) list.push_back (std::move (s));
     return list;
     }();
     return all;
@@ -278,7 +281,8 @@ std::string describeJson() {
         }
         s += "]";
     }
-    return s + "}";
+    s += ",\"deprecated\":["; for (size_t k = 0; k < keptButReplaced().size(); ++k) s += (k ? "," : "") + quoted (keptButReplaced()[k]);
+    return s + "]}";
 }
 
 } // namespace kbb

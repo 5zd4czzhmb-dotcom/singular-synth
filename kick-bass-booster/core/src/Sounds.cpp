@@ -66,6 +66,12 @@ const std::vector<Sound>& kickSounds() {
         { "Psycore", "Static Fist", 31, { { K_START, 4000 }, { K_SWEEP, 48 }, { K_CURVE, .65f }, { K_DECAY, 95 }, { K_SUSTAIN, .6f }, { K_TAIL, 104 }, { K_RELEASE, 16 }, { K_PUNCH, .8f }, { K_CLICK, .4f }, { K_DRIVE, .35f }, { K_TEXTURE, .85f }, { K_SAT, .6f }, { K_AGGR, .3f }, { K_LEVEL, -9 } } },
         { "Psycore", "Steel Lung", 30, { { K_START, 3200 }, { K_SWEEP, 58 }, { K_CURVE, .75f }, { K_DECAY, 105 }, { K_SUSTAIN, .7f }, { K_TAIL, 110 }, { K_RELEASE, 16 }, { K_PUNCH, .6f }, { K_CLICK, .15f }, { K_DRIVE, .6f }, { K_HARM, .6f }, { K_CLIP, .5f }, { K_HARD, .2f }, { K_LOWPASS, 5500 }, { K_LEVEL, -8.5f } } },
         { "Psycore", "Meat Grinder", 30, { { K_START, 7200 }, { K_SWEEP, 62 }, { K_CURVE, .7f }, { K_DECAY, 110 }, { K_SUSTAIN, .75f }, { K_TAIL, 110 }, { K_RELEASE, 14 }, { K_PUNCH, .85f }, { K_CLICK, .5f }, { K_DRIVE, .55f }, { K_AGGR, .8f }, { K_CLIP, .8f }, { K_HARD, .6f }, { K_LOWPASS, 12000 }, { K_LEVEL, -8 } } },
+        // Hi-Tech, lot 01: every kick is over before the next step, so that its low end never meets the one of the bass
+        { "Hi-Tech", "Laser Tap_FIX", 31, { { K_START, 3580 }, { K_SWEEP, 51.3f }, { K_CURVE, .529f }, { K_DECAY, 42.2f }, { K_SUSTAIN, .547f }, { K_TAIL, 59 }, { K_RELEASE, 9.74f }, { K_PUNCH, .345f }, { K_CLICK, .16f }, { K_SUB, .115f }, { K_DRIVE, .2f }, { K_HIGHPASS, 26.3f }, { K_LEVEL, -6.5f } } },
+        { "Hi-Tech", "Needle Gun_FIX", 32, { { K_START, 8220 }, { K_SWEEP, 41.1f }, { K_CURVE, .65f }, { K_DECAY, 36.6f }, { K_SUSTAIN, .586f }, { K_TAIL, 54.8f }, { K_RELEASE, 8.66f }, { K_PUNCH, .499f }, { K_CLICK, .0575f }, { K_BRIGHT, -.98f }, { K_DRIVE, .159f }, { K_HIGHPASS, 28.1f }, { K_LEVEL, -7 } } },
+        { "Hi-Tech", "Sterile Tap", 31, { { K_START, 10900 }, { K_SWEEP, 23.2f }, { K_CURVE, .257f }, { K_DECAY, 108 }, { K_SUSTAIN, .689f }, { K_TAIL, 56.9f }, { K_RELEASE, 7.58f }, { K_PUNCH, 0 }, { K_CLICK, 0 }, { K_HARM, .08f }, { K_DRIVE, 0 }, { K_HIGHPASS, 28.1f }, { K_LEVEL, -5.5f } } },
+        { "Hi-Tech", "Steel Tick", 32, { { K_START, 4400 }, { K_SWEEP, 45.8f }, { K_CURVE, .322f }, { K_DECAY, 49.2f }, { K_SUSTAIN, .46f }, { K_TAIL, 52.7f }, { K_RELEASE, 8.66f }, { K_PUNCH, .263f }, { K_CLICK, .34f }, { K_HARM, .03f }, { K_BRIGHT, .769f }, { K_DRIVE, .0638f }, { K_FOLD, .13f }, { K_HIGHPASS, 30 }, { K_LEVEL, -7 } } },
+        { "Hi-Tech", "Dry Bolt", 30, { { K_START, 2150 }, { K_SWEEP, 40.3f }, { K_CURVE, .525f }, { K_DECAY, 29.5f }, { K_SUSTAIN, .609f }, { K_TAIL, 45.5f }, { K_RELEASE, 6.47f }, { K_PUNCH, .756f }, { K_CLICK, .06f }, { K_DRIVE, 0 }, { K_CLIP, .18f }, { K_HARD, .53f }, { K_LOWPASS, 5210 }, { K_HIGHPASS, 28.1f }, { K_LEVEL, -7.5f } } },
     };
     return list;
 }
@@ -155,10 +161,15 @@ const std::vector<Sound>& bassSounds() {
         { "Psycore", "Panic Room", 31, { { B_TYPE, 3 }, { B_WAVE, 2 }, { B_SUB, .25f }, { B_CUTOFF, 1000 }, { B_RES, .5f }, { B_FENV, 2.2f }, { B_FTIME, 40 }, { B_DECAY, 80 }, { B_SUSTAIN, .5f }, { B_RELEASE, 5 }, { B_TABLE, .68f }, { B_MOVE, .7f }, { B_MRATE, 7 }, { B_DRIVE, .45f }, { B_ATTACK, .5f }, { B_LEVEL, -10.5f } } },
         { "Psycore", "Broken Teeth", 32, { { B_TYPE, 0 }, { B_WAVE, 2 }, { B_SUB, .2f }, { B_CUTOFF, 500 }, { B_RES, .4f }, { B_FENV, 3 }, { B_FTIME, 26 }, { B_DECAY, 70 }, { B_SUSTAIN, .5f }, { B_RELEASE, 6 }, { B_FOLD, .7f }, { B_AGGR, .4f }, { B_PUNCH, .3f }, { B_ATTACK, .4f }, { B_LEVEL, -13 } } },
         { "Psycore", "Diesel", 29, { { B_TYPE, 1 }, { B_WAVE, 3 }, { B_SUB, .35f }, { B_CUTOFF, 240 }, { B_RES, .279f }, { B_FENV, 1.2f }, { B_FTIME, 28.3f }, { B_DECAY, 370 }, { B_SUSTAIN, .644f }, { B_RELEASE, 5 }, { B_SAT, .914f }, { B_CLIP, .4f }, { B_HARD, .435f }, { B_WARM, .118f }, { B_ATTACK, .989f }, { B_LEVEL, -13 } } },
+        // Hi-Tech, lot 01: every kick is over before the next step, so that its low end never meets the one of the bass
+        { "Hi-Tech", "Razor Index", 31, { { B_TYPE, 2 }, { B_WAVE, 0 }, { B_SUB, .25f }, { B_FM, .75f }, { B_RATIO, 5 }, { B_CUTOFF, 700 }, { B_RES, .35f }, { B_FTIME, 26 }, { B_NOTCH, .6f }, { B_NFREQ, 1500 }, { B_ATTACK, .8f }, { B_DECAY, 60 }, { B_SUSTAIN, .6f }, { B_RELEASE, 4 }, { B_MOVE, .12f }, { B_MRATE, 1.7f }, { B_WIDTH, .15f }, { B_MONO, 260 }, { B_DC, 1 }, { B_LEVEL, -8.5f } } },
+        { "Hi-Tech", "Phase Worm", 32, { { B_TYPE, 2 }, { B_WAVE, 1 }, { B_SUB, .35f }, { B_FM, .62f }, { B_RATIO, .5f }, { B_CUTOFF, 1500 }, { B_RES, .3f }, { B_FENV, 2.2f }, { B_FTIME, 34 }, { B_NOTCH, .9f }, { B_NFREQ, 620 }, { B_ATTACK, 1.2f }, { B_DECAY, 70 }, { B_SUSTAIN, .65f }, { B_RELEASE, 4 }, { B_MOVE, .5f }, { B_MRATE, 3.3f }, { B_SAT, .25f }, { B_WIDTH, .2f }, { B_MONO, 280 }, { B_DC, 1 }, { B_LEVEL, -10 } } },
+        { "Hi-Tech", "Fold Circuit", 30, { { B_TYPE, 1 }, { B_WAVE, 3 }, { B_DETUNE, 14 }, { B_CUTOFF, 1100 }, { B_RES, .5f }, { B_FENV, 2.2f }, { B_FTIME, 20 }, { B_ATTACK, .6f }, { B_DECAY, 45 }, { B_SUSTAIN, .5f }, { B_RELEASE, 3 }, { B_BRIGHT, 3 }, { B_FOLD, .75f }, { B_WIDTH, .2f }, { B_MONO, 300 }, { B_DC, 1 }, { B_LEVEL, -13 } } },
     };
     return list;
 }
-std::vector<Starter> pairedStarters() {
+const std::vector<std::string_view>& keptButReplaced() { static const std::vector<std::string_view> list { "Laser Tap", "Needle Gun", "Micro Dart", "Mass Drop" }; return list; }
+std::vector<Starter> pairedStarters (const std::vector<Starter>& first) {
     static const std::vector<Pair> list {
         { "Progressive", "Deep Anchor", "Velvet Line", 136, 30, { { G_GROOVE, 2 }, { G_GATE, .8f }, { X_BOOST, .1f }, { K_LEVEL, -8.1f }, { B_LEVEL, -10.1f }, { X_PHASE, 30 } } },
         { "Progressive", "Glass Heel", "Silk Resonance", 138, 31, { { G_GROOVE, 2 }, { G_GATE, .78f }, { X_BOOST, .1f }, { K_LEVEL, -11.4f }, { B_LEVEL, -6.4f }, { X_PHASE, 120 } } },
@@ -178,11 +189,19 @@ std::vector<Starter> pairedStarters() {
         { "Psycore", "Anvil Mouth", "Chain Teeth", 205, 31, { { G_GROOVE, 4 }, { G_GATE, .6f }, { X_BOOST, .1f }, { K_LEVEL, -11.6f }, { B_POLARITY, 1 }, { B_LEVEL, -13.1f }, { X_PHASE, 90 } } },
         { "Psycore", "Tar Hammer", "Diesel", 195, 29, { { G_GROOVE, 2 }, { G_GATE, .6f }, { X_BOOST, .2f }, { K_LEVEL, -12.6f }, { B_LEVEL, -13.6f }, { X_PHASE, 60 } } },
         { "Psycore", "Broken Turbine", "Metal Spine", 215, 32, { { G_GROOVE, 4 }, { G_GATE, .58f }, { X_BOOST, .1f }, { K_LEVEL, -6 }, { B_LEVEL, -10 } } },
+        // Hi-Tech, lot 01: every kick is over before the next step, so that its low end never meets the one of the bass
+        { "Hi-Tech", "Laser Tap_FIX", "Scalpel", 195, 31, { { G_GROOVE, 2 }, { G_GATE, .78f }, { B_DC, 1 }, { K_LEVEL, -2 }, { B_LEVEL, -4.3f } } },
+        { "Hi-Tech", "Needle Gun_FIX", "Glass Worm", 200, 32, { { G_GROOVE, 2 }, { G_GATE, .76f }, { B_DC, 1 }, { K_LEVEL, -2.1f }, { B_LEVEL, -7.7f } } },
+        { "Hi-Tech", "Sterile Tap", "Razor Index", 198, 31, { { G_GROOVE, 2 }, { G_GATE, .8f }, { B_DC, 1 }, { K_LEVEL, -1 }, { B_LEVEL, -5.4f } } },
+        { "Hi-Tech", "Steel Tick", "Phase Worm", 208, 32, { { G_GROOVE, 2 }, { G_GATE, .8f }, { B_DC, 1 }, { K_LEVEL, -2.9f }, { B_LEVEL, -7 } } },
+        { "Hi-Tech", "Dry Bolt", "Fold Circuit", 220, 30, { { G_GROOVE, 2 }, { G_GATE, .78f }, { B_DC, 1 }, { K_LEVEL, -3 }, { B_LEVEL, -10.3f } } },
     };
     std::vector<Starter> all;
     for (const auto& p : list) {
         Starter s { p.style, p.kick, p.bass, p.bpm, {} };
         for (const auto* bank : { &kickSounds(), &bassSounds() }) for (const auto& x : *bank) if (x.name == (bank == &kickSounds() ? p.kick : p.bass)) s.values.insert (s.values.end(), x.values.begin(), x.values.end());
+        for (const auto& f : first) if (f.bass == p.bass) for (const auto& x : f.values) if (x.first >= B_TYPE && x.first <= B_LEVEL) s.values.push_back (x);
+        for (const auto& f : first) if (f.kick == p.kick) for (const auto& x : f.values) if (x.first >= K_START && x.first <= K_LEVEL) s.values.push_back (x);
         s.values.push_back ({ K_END, hertz (p.root) }); s.values.push_back ({ B_ROOT, (float) p.root }); s.values.insert (s.values.end(), p.values.begin(), p.values.end()); all.push_back (std::move (s));
     }
     return all;

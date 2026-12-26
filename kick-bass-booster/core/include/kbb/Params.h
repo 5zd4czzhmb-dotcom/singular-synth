@@ -18,11 +18,11 @@ enum Param : int {
     B_TYPE, B_WAVE, B_OSC, B_SUB, B_DETUNE, B_FM, B_RATIO, B_TABLE, B_PHASE,        // bass: oscillators
     BS_KEY, BS_START, BS_END, BS_REVERSE, BS_LOOP,                  // bass: the imported sample
     B_ROOT, B_PITCH, B_FINE, B_PENV, B_PTIME, B_GLIDE,                  // bass: pitch
-    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME,            // bass: filter
+    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME, B_NOTCH, B_NFREQ,            // bass: filter
     B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE, B_REVERSE,                      // bass: amplitude
     B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_ORGANIC, B_MOVE, B_MRATE,          // bass: character
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion
-    B_WIDTH, B_PAN, B_MONO, B_POLARITY, B_LEVEL,                    // bass: stereo and output
+    B_WIDTH, B_PAN, B_MONO, B_DC, B_POLARITY, B_LEVEL,                    // bass: stereo and output
     G_GROOVE, G_SLOT, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
     G_FILL, D_LEVEL, D_TUNE, D_DECAY, D_DRIVE,                      // fills: how much of them plays, and their drums
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
@@ -58,7 +58,9 @@ struct Sound { std::string_view style, name; int root; std::vector<std::pair<int
 const std::vector<Sound>& kickSounds();
 const std::vector<Sound>& bassSounds();
 std::vector<float> soundValues (const Sound& sound, bool kick);     // the whole state
-std::vector<Starter> pairedStarters();                              // pairs made of these sounds; they follow the first twelve in starters()
+std::vector<Starter> pairedStarters (const std::vector<Starter>& first);     // pairs made of these sounds, or of the bass of one of the first twelve; they follow them in starters()
+/** Kicks that failed the audit of their pair. Nothing is ever taken out of the bank or changed in it: they stay, marked, and a corrected one is added as name_FIX. */
+const std::vector<std::string_view>& keptButReplaced();
 
 std::string describeJson();                                         // parameters, starters and sounds, for the interface
 

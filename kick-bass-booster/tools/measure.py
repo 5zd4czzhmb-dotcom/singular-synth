@@ -93,10 +93,13 @@ def measure(path, bpm=None, start=0, end=None):
     # the kick ends where the low end first falls 18 dB, or where it stops falling because the bass comes in
     top = int(np.argmax(low[:int(.35 * beat)])); end_at = None; after = low[top:int(.9 * beat)]; quiet = np.where(after < low[top] * 10 ** (-18 / 20))[0]
     limit = top + int(quiet[0]) if len(quiet) else len(low); dips = [i for i in range(top + int(.012 * SR), min(limit, len(low) - int(.02 * SR)), 32) if low[i] <= low[max(0, i - int(.012 * SR)):i + int(.012 * SR)].min() * 1.0001 and low[i:i + int(.03 * SR)].max() > low[i] * 1.4]
-    end_at = min([limit] + dips); end_at = min(end_at, int(.95 * beat)); kick = y[:end_at]
-    t, f = pitch_line(np.concatenate([np.zeros(200), kick])); t = t - 200 / SR; keep = (t > 0) & (f < 15000); t, f = t[keep], f[keep]
+    mids = level(band(np.tile(y, 3), 250, 3000), 4)[len(y):2 * len(y)]; steps = [int(k * beat / n) for n in (4, 3) for k in range(1, n)]      # a bass that starts over the kick: its attack is heard higher up
+    dips += [i for i in steps if db(mids[i - int(.004 * SR):i + int(.02 * SR)].max()) - db(mids[i - int(.018 * SR):i - int(.006 * SR)].mean()) > 6]; end_at = min([limit] + dips); end_at = min(end_at, int(.95 * beat)); kick = y[:end_at]
+    def under(hz):
+        """When the sweep goes below this frequency for good. What lies far under it, such as the end of a bass, is taken out first."""
+        t, f = pitch_line(np.concatenate([np.zeros(200), band(np.pad(kick, (0, 2000)), hz * .55, 16000)[:len(kick)]])); t = t - 200 / SR; e = np.interp(t, np.arange(len(kick)) / SR, level(kick, 3)); ok = (t > .0005) & (e > e.max() * .02); t, f = t[ok], f[ok]
+        above = np.where((f > hz) & (t < .09))[0]; run = [i for i in range(len(f)) if (f[i:i + 3] < hz * 1.05).all()]; return float(t[run[0]] * 1000) if run and len(above) else None
     tail = kick[int(len(kick) * .45):]; tail = np.pad(tail, (0, max(0, int(.05 * SR) - len(tail)))); end_hz = strongest(tail, 30, 120)
-    under = lambda hz: float(ms(t[np.argmax(f < hz)] * SR)) if (f < hz).any() else None
     click = y[:int(.008 * SR)]; hi, lo = level(band(y, 2000, None), 4), level(band(y, None, 200), 12); out = {
         "tempo": round(float(bpm), 2), "beats": used, "alike": round(alike, 2), "kick_ms": ms(end_at), "kick_share": end_at / beat, "kick_hz": end_hz, "kick_note": note(end_hz), "fall_1000": under(1000), "fall_200": under(200), "fall_100": under(100),
         "click_db": float(db(hi[:int(.02 * SR)].max()) - db(lo[:end_at].max())), "click_centre": centre(click, 100)}

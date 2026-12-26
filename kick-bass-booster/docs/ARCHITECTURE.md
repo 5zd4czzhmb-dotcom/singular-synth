@@ -8,7 +8,7 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 109 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 130 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
@@ -47,3 +47,9 @@ Une page web autonome embarquée dans le VST3 (WebView2 sous Windows, WKWebView 
 
 ## Mesurer un morceau de référence
 `tools/measure.py extrait.wav` trouve le tempo et la place du kick, superpose les temps pour effacer ce qui ne se répète pas, puis donne longueur, chute de hauteur, note, attaque et brillance du kick, note, longueur et brillance de la basse, et leur équilibre. Le même outil mesure les rendus de `kbb_render` : on compare à méthode égale. Essayé sur les 30 paires, seules puis noyées dans nappe, charleston, mélodie et MP3 : tempo juste 30 fois sur 30, mesures inchangées pour environ 24. Il se trompe surtout quand le kick n'a presque pas de grave. Les extraits d'autres artistes servent à mesurer et n'entrent jamais dans le dépôt.
+
+## Lots de presets et audit
+
+La banque ne fait que grandir par la fin : un preset livré n'est ni retiré ni modifié, et son numéro (`HT_P06`, `FR_K11`, `DK_B16`...) vient de sa place dans son style. Un kick recalé à l'audit reste, marqué `DEPRECATED_KEEP` (`keptButReplaced()`), et sa correction s'ajoute sous le nom `*_FIX`.
+
+`kbb_audit <style> [bpm]` mesure chaque paire : durées, collision (temps où les deux graves sont à moins de 20 dB de leur maximum), continu, repliement deux octaves plus haut, lisibilité de chaque note de basse, crête. `tools/lots.py` en tire l'index numéroté, les fiches JSON d'un lot et le tableau d'audit.

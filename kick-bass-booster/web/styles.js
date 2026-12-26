@@ -1,4 +1,4 @@
-// What each style usually plays: four patterns and three fills. A pattern is two lines, a sign for each step, | between bars.
+// What each style usually plays: at least four patterns, and three fills. A pattern is two lines, a sign for each step, | between bars.
 // Kick: x a hit, o a softer one, : two in one step. Bass: 0 to 9, a, b, c the semitones above the root; v and w, 2 and 5 below; "," the root played softly; r, t, q the root 2, 3, 4 times in the step; _ holds the note before.
 const FLOOR = "x...x...x...x...", STYLE_PATTERNS = [
   ["Progressive", "Offbeat Pulse", FLOOR, "..0_..0_..0_..0_"],
@@ -21,6 +21,7 @@ const FLOOR = "x...x...x...x...", STYLE_PATTERNS = [
   ["Hi-Tech", "Octave Sparks", FLOOR, ".00c.000.0c0.00r"],
   ["Hi-Tech", "Broken Clock", `${FLOOR}|x...x...x.x.x...`, ".0r0.00t.000.c0r|.0r0.00t.0.0.q.q"],
   ["Hi-Tech", "Twenty-Four", FLOOR, ".00000.00000.00000.00c00"],
+  ["Hi-Tech", "Low End Out", `${FLOOR}|${FLOOR}|${FLOOR}|x...............`, ".000.000.000.000|.000.000.000.00r|.000.000.000.000|..........r.r.tq"],
   ["Psycore", "Thirds", "x..x..x..x..", ".00.00.00.0r"],
   ["Psycore", "Double Hammer", "x...x...x...x.:.", ".0r0.0r0.0r0.r.r"],
   ["Psycore", "No Mercy", `x...x...x...x...|x.x.x.x.x.x.::::`, ".r0r.r0r.r0r.t0t|.0.0.0.0.r.r...."],

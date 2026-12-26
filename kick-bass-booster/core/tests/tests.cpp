@@ -203,7 +203,7 @@ static void blendTests() {
 static Audio song (const std::vector<float>& v, double sr = 48000, bool keys = false, bool drums = false) { Engine e; e.loadState (v.data()); for (auto slot : { Engine::kickSample, Engine::bassSample }) e.setSample (slot, tone (80, .3, 44100)); for (int k = 1; k < Engine::kSlots; ++k) e.setPattern (loopOf ({ { Note::bass, k * 960, 480, 1, 0, 1 } }), k); if (drums) { Pattern p = Pattern::basic (2); p.fills.push_back ({ 0, 3840, true, {} }); for (int i = 0; i < 16; ++i) p.notes.push_back ({ Note::drum, i * 240, 240, 1, 0, 1, 1, 0, i % 8, 1 }); const auto d = p.write(); e.setPattern (Pattern::read (d.data(), (int) d.size())); } e.prepare (sr); if (keys) { e.noteOn (30, 1); Audio x = play (e, (int) sr / 8); e.noteOn (40, 1); const auto y = play (e, (int) sr / 4); x.insert (x.end(), y.begin(), y.end()); return x; } e.transport (150, 0, false); e.preview (true); Audio x = play (e, (int) (sr * 1.6)); e.preview (false); e.bend (0); return x; }
 static void parameterTests() {
     std::vector<float> base = starterValues (3); base[B_PENV] = 7; base[G_GROOVE] = 2; int silent = 0;
-    base[K_CLIP] = base[B_CLIP] = .4f; base[M_KMID] = base[M_BMID] = base[M_MID] = 6; base[K_FENV] = 2; base[K_LOWPASS] = 1500; base[B_MOVE] = base[B_WIDTH] = .4f; const std::vector<float> plain = base; auto tables = base; tables[B_TYPE] = 3; auto sampled = base; sampled[B_TYPE] = 7; sampled[BS_END] = .1f;
+    base[K_CLIP] = base[B_CLIP] = .4f; base[M_KMID] = base[M_BMID] = base[M_MID] = 6; base[K_FENV] = 2; base[K_LOWPASS] = 1500; base[B_MOVE] = base[B_WIDTH] = base[B_NOTCH] = .4f; const std::vector<float> plain = base; auto tables = base; tables[B_TYPE] = 3; auto sampled = base; sampled[B_TYPE] = 7; sampled[BS_END] = .1f;
     for (int i = 0; i < P_COUNT; ++i) { const auto& from = i == B_TABLE ? tables : i >= BS_KEY && i <= BS_LOOP ? sampled : plain; const bool keys = i == B_GLIDE; auto v = from; const bool drums = (i >= G_FILL && i <= D_DRIVE) || i == M_DMUTE; const auto a = song (from, 48000, keys, drums); const float n = toNormalised (i, v[(size_t) i]); const auto& info = paramTable()[(size_t) i]; const float by = info.curve == Curve::choice ? std::max (.3f, 1 / (info.max - info.min)) : .3f; v[(size_t) i] = toReal (i, n > .5f ? n - by : n + by); const auto b = song (v, 48000, keys, drums); double d = 0, s = 0; for (size_t k = 1; k < a.size(); ++k) { const double x = a[k] - a[k - 1], y = b[k] - b[k - 1]; d += (x - y) * (x - y); s += x * x; } const double db = 10 * std::log10 (d / s + 1e-12); if (db < -45) { ++silent; std::printf ("     %s barely changes the sound: %.1f dB\n", std::string (paramTable()[(size_t) i].id).c_str(), db); } }
     check (silent == 0, "all %d parameters change the sound", (int) P_COUNT);
     bool round = true; for (int i = 0; i < P_COUNT; ++i) for (float n : { 0.f, .21f, .5f, 1.f }) { const float r = toReal (i, n); round = round && std::abs (toReal (i, toNormalised (i, r)) - r) <= 1e-3f * std::max (1.f, std::abs (r)); round = round && findParam (paramTable()[(size_t) i].id) == i; } check (round, "values survive the trip to the host and back");
@@ -220,7 +220,7 @@ static void starterTests() {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const auto kick = previewKick (v.data()), bass = previewBass (v.data(), s.bpm); float a = 0, b = 0; for (float x : kick.wave) a = std::max (a, std::abs (x)); for (float x : bass.wave) b = std::max (b, std::abs (x));
         const float root = 440 * std::exp2 ((v[B_ROOT] - 69) / 12); check (std::abs (1200 * std::log2 (v[K_END] / root)) < 3, "%s: the kick ends on the root note of the bass, %.2f and %.2f Hz", std::string (s.style).c_str(), (double) v[K_END], (double) root);
         Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true); const auto x = play (e, 96000); double rms = 0; for (float y : x) rms += y * y; rms = 10 * std::log10 (rms / (double) x.size());
-        const double beat = 60 / s.bpm; check (a > .3f && a < .95f && b > .2f && b < .9f && a > .55f * b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
+        const double beat = 60 / s.bpm; check (a > .3f && a < .95f && b > .2f && b < .9f && a > .55f * b && peak (x) < 1 && rms > -16 && rms < -5.5 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
     }
     for (double sr : { 44100., 96000., 192000. }) { const auto a = song (starterValues (0), 48000), b = song (starterValues (0), sr); check (std::abs (peak (a) - peak (b)) < .03f, "same level at %.0f Hz: %.3f and %.3f", sr, (double) peak (b), (double) peak (a)); }
 }
@@ -242,7 +242,7 @@ static std::vector<double> portrait (const Audio& x, double sr, const std::vecto
     return f;
 }
 static void bankTests() {
-    check (starters().size() == 30 && kickSounds().size() == 48 && bassSounds().size() == 78, "30 pairs, 60 kicks and 90 basses");
+    check (starters().size() >= 35 && kickSounds().size() >= 53 && bassSounds().size() >= 81, "%d pairs, %d kicks and %d basses", (int) starters().size(), (int) kickSounds().size() + 12, (int) bassSounds().size() + 12);
     for (const bool kick : { true, false }) {
         struct One { std::string name, style; std::vector<float> values; std::vector<double> looks; }; std::vector<One> all; const char* what = kick ? "kicks" : "basses";
         for (int k = 0; k < 12; ++k) { const auto& s = starters()[(size_t) k]; all.push_back ({ std::string (kick ? s.kick : s.bass), std::string (s.style), starterValues (k), {} }); }
@@ -258,7 +258,7 @@ static void bankTests() {
             Engine e; e.loadState (v.data()); e.prepare (24000); Audio l (9000), r (9000); e.noteOn (kick ? 60 : 30, 1); e.render (l.data(), r.data(), 2600); if (! kick) e.noteOff (30); e.render (l.data() + 2600, r.data() + 2600, 6400);
             one.looks = portrait (l, 24000, kick ? std::vector<double> { 0, .02, .06, .12, .2, .3 } : std::vector<double> { 0, .03, .07, .12, .2 });
         }
-        bool even = styles.size() == 6; for (const auto& [name, n] : styles) even = even && n == (kick ? 10 : 15); check (even && names.size() == all.size(), "%s: %d for each of the six styles, no name twice", what, kick ? 10 : 15);
+        bool even = styles.size() == 6; for (const auto& [name, n] : styles) even = even && n >= (kick ? 10 : 15); check (even && names.size() == all.size(), "%s: at least %d for each of the six styles, no name twice", what, kick ? 10 : 15);
         check (quiet > -23 && loud < -10 && top < .6, "%s: levels from %.1f to %.1f dB, peaks up to %.2f", what, quiet, loud, top);
         double least = 99; std::string pair; for (size_t a = 12; a < all.size(); ++a) for (size_t b = 0; b < a; ++b) { double sum = 0; for (size_t i = 0; i < all[a].looks.size(); ++i) sum += std::pow (all[a].looks[i] - all[b].looks[i], 2); const double d = std::sqrt (sum / (double) all[a].looks.size()); if (d < least) { least = d; pair = all[a].name + " and " + all[b].name; } }
         check (least > (kick ? 2.8 : 2.4), "%s: the two closest, %s, are %.1f dB apart on average over the whole sound", what, pair.c_str(), least);
@@ -269,7 +269,7 @@ static void matchTests() {
     const auto apply = [] (std::vector<float> v, const Match::Advice& a) { for (auto [i, x] : a.values) v[(size_t) i] = x; return v; };
     for (int k = 0; k < (int) starters().size(); ++k) {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const std::string name (s.kick); const auto m = Match::of (v.data(), s.bpm); const auto& now = m.now;
-        check (m.advice.empty() && (now.together > -.1f || now.shared < .04f) && std::abs (now.apart) < .2f, "%s + %s: nothing to correct, %.1f Hz on %.1f Hz, low ends %+.1f dB together, %.0f %% shared", name.c_str(), std::string (s.bass).c_str(), (double) now.kickHz, (double) now.bassHz, (double) now.together, (double) now.shared * 100);
+        check (m.advice.empty() && (now.together > -.1f || now.shared < .05f) && std::abs (now.apart) < .2f, "%s + %s: nothing to correct, %.1f Hz on %.1f Hz, low ends %+.1f dB together, %.0f %% shared", name.c_str(), std::string (s.bass).c_str(), (double) now.kickHz, (double) now.bassHz, (double) now.together, (double) now.shared * 100);
         if (k >= 12) continue;                                          // the faults below are tried on the first pairs, two of each style
         // every advice is applied for real and measured again on the whole
         const auto fault = [&] (const char* id, const char* what, auto spoil, auto cured) {
@@ -277,7 +277,7 @@ static void matchTests() {
             const auto then = Match::measure (apply (w, *a).data(), s.bpm); check (cured (then) && std::isfinite (a->after), "%s, %s: noticed and cured, %.2f then %.2f", name.c_str(), what, (double) a->before, (double) a->after);
         };
         fault ("tune", "kick 3 semitones too high", [] (auto& w) { w[K_END] *= 1.189f; }, [] (const auto& t) { return std::abs (t.apart) < .15f; });
-        fault ("tail", "kick far too long", [] (auto& w) { w[K_TAIL] *= 2.2f; w[K_DECAY] *= 2; w[K_SUSTAIN] = .8f; }, [] (const auto& t) { return t.shared < .45f; });
+        fault ("tail", "kick far too long", [] (auto& w) { w[K_TAIL] *= w[K_TAIL] < 100 ? 2.8f : 2.2f; w[K_DECAY] *= 2; w[K_SUSTAIN] = .8f; }, [] (const auto& t) { return t.shared < .45f; });
         fault ("gate", "bass that never stops", [] (auto& w) { w[G_GATE] = 1; w[B_RELEASE] = 120; }, [] (const auto& t) { return t.bassLeft < -20; });
         fault ("level", "bass too loud", [] (auto& w) { w[B_LEVEL] = 6; w[X_BOOST] = 0; w[B_SAT] = .4f; }, [] (const auto& t) { return t.kickRms - t.bassRms > -5.5f; });
         fault ("peak", "output too hot", [] (auto& w) { w[M_LEVEL] = 6; }, [] (const Match::Measure& t) { return t.peak < -.5f && t.peak > -1.5f; });

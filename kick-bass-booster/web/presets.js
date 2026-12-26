@@ -26,10 +26,15 @@ function tidy(raw) {
   p.category = categoryOf(p.kind, v); p.tags = describe(p.kind, v); return p;
 }
 const usesSample = (p) => [0, 1].map((k) => !!p.samples?.[k]);
+const STYLE_CODES = { "Progressive": "PR", "Twilight": "TW", "Forest": "FR", "Darkpsy": "DK", "Hi-Tech": "HT", "Psycore": "PC", "Hypnotic": "HY", "Experimental": "EXP" };
 function makeFactory() {
   const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-"), all = starters.map((s) => ({ style: s.style, bpm: s.bpm, kick: s.kick, bass: s.bass, values: Object.fromEntries(P.map((p, i) => [p.id, s.values[i]])) }));
-  const alone = (kind, list) => { const seen = new Set(list.map((s) => s.name)), first = all.filter((s) => !seen.has(s[kind])).map((s) => ({ ...s, name: s[kind] })); return styles().flatMap((style) => [...first, ...list].filter((s) => s.style === style)).map((s) => ({ ...s, kind, id: `f-${kind}-${slug(s.name)}` })); };      // the sounds of the first pairs, then the rest of the bank
+  const alone = (kind, list) => { const seen = new Set(list.map((s) => s.name)), first = all.filter((s) => !seen.has(s[kind]) && seen.add(s[kind])).map((s) => ({ ...s, name: s[kind] })); return styles().flatMap((style) => [...first, ...list].filter((s) => s.style === style)).map((s) => ({ ...s, kind, id: `f-${kind}-${slug(s.name)}` })); };      // the sounds of the first pairs, then the rest of the bank
   factory = [...all.map((s) => ({ ...s, kind: "pair", id: `f-pair-${slug(s.kick)}-${slug(s.bass)}`, name: `${s.kick} + ${s.bass}` })), ...alone("kick", sounds.kicks), ...alone("bass", sounds.basses)].map(tidy);
+  // Each has a number of its own in its style. The bank only grows at its end, so a number never changes hands.
+  const count = {}; for (const p of factory) { const key = `${STYLE_CODES[p.style] || "XX"}_${p.kind[0].toUpperCase()}`; count[key] = (count[key] || 0) + 1; p.code = key + String(count[key]).padStart(2, "0"); }
+  // What failed the audit stays, marked, next to its correction.
+  const old = new Set(sounds.deprecated || []); for (const p of factory) if (p.kind !== "bass" && old.has(p.kind === "pair" ? p.kick : p.name)) p.tags.push("DEPRECATED_KEEP");
 }
 function takeLibrary(l) { library = { presets: (l.presets || []).map((p) => tidy({ ...p, mine: true })).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)), favourites: l.favourites || [], recent: l.recent || [] }; if (knobs.length) { fillSoundChoices(); showChoices(); } showPresets(); }
 
@@ -77,7 +82,7 @@ function importedPresets(good, bad, id) { if (good) { filter = { style: "", show
 const styles = () => [...new Set(starters.map((s) => s.style))];
 function found() {
   const words = filter.words.toLowerCase().split(/\s+/).filter(Boolean), list = filter.show === "recent" ? library.recent.map(presetById).filter((p) => p?.kind === browsing) : bank(browsing);
-  return list.filter((p) => (!filter.style || p.style === filter.style) && (filter.show !== "favourites" || library.favourites.includes(p.id)) && (filter.show !== "mine" || p.mine) && words.every((w) => [p.name, p.style, p.category, ...p.tags].join(" ").toLowerCase().includes(w)));
+  return list.filter((p) => (!filter.style || p.style === filter.style) && (filter.show !== "favourites" || library.favourites.includes(p.id)) && (filter.show !== "mine" || p.mine) && words.every((w) => [p.name, p.code, p.style, p.category, ...p.tags].join(" ").toLowerCase().includes(w)));
 }
 const rootOf = (v, kind) => kind === "kick" ? 69 + 12 * Math.log2(v.k_end / 440) : v.b_root + v.b_pitch + v.b_fine / 100;
 /** The other half: sounds that sit on the same note, those of the same style first. */
@@ -96,10 +101,10 @@ function showPresets() {
   const now = nowIn(browsing), one = presetById(filter.id)?.kind === browsing ? presetById(filter.id) : now || list[0]; $("#pcount").textContent = `${list.length} ${list.length === 1 ? browsing : KINDS[browsing].toLowerCase()}`;
   const top = $("#plist").scrollTop; $("#plist").replaceChildren(...list.map((p) => {
     const row = el("div", "preset"), star = el("button", "star", "", () => { store("favourite", p.id, !library.favourites.includes(p.id)); }), text = el("button", "what", undefined, () => { filter.id = p.id; dropping = ""; showPresets(); }), loved = library.favourites.includes(p.id); star.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l2.4 5.2 5.6.7-4.1 3.9 1.1 5.6-5-2.8-5 2.8 1.1-5.6L2 7.9l5.6-.7z"/></svg>'; star.setAttribute("aria-label", `Favourite ${p.name}`); star.setAttribute("aria-pressed", loved);
-    text.append(el("b", "", p.name), el("small", "", [p.style, p.category, ...p.tags].join(", "))); row.classList.toggle("now", p === now); row.classList.toggle("one", p === one); const hear = el("button", "hear", listening === p.id ? "Stop" : "Listen", () => { filter.id = p.id; listen(p); }); hear.setAttribute("aria-pressed", listening === p.id); row.append(star, text, hear, el("button", "load", p === now ? "Loaded" : "Load", () => { filter.id = p.id; loadPreset(p); })); return row;
+    text.append(el("b", "", p.name), el("small", "", [p.code, p.style, p.category, ...p.tags].filter(Boolean).join(", "))); row.classList.toggle("now", p === now); row.classList.toggle("one", p === one); const hear = el("button", "hear", listening === p.id ? "Stop" : "Listen", () => { filter.id = p.id; listen(p); }); hear.setAttribute("aria-pressed", listening === p.id); row.append(star, text, hear, el("button", "load", p === now ? "Loaded" : "Load", () => { filter.id = p.id; loadPreset(p); })); return row;
   })); if (!list.length) $("#plist").append(el("p", "empty", { favourites: "No favourite here yet: touch the star of a sound.", recent: "Nothing loaded yet.", mine: "You have not saved any yet. Shape a sound, give it a name on this page and press Save." }[filter.show] || "Nothing matches this search.")); $("#plist").scrollTop = top;
   $("#pone").hidden = !one; if (one) {
-    $("#ponename").textContent = one.name; $("#poneabout").textContent = `${one.style || "Your own"}, ${one.category}, ${one.kind === "pair" ? `${one.bpm} BPM, on ${noteName(Math.round(rootOf(one.values, "bass")))}` : `on ${noteName(Math.round(rootOf(one.values, one.kind)))}`}`;
+    $("#ponename").textContent = one.name; $("#poneabout").textContent = `${one.code ? one.code + ", " : ""}${one.style || "Your own"}, ${one.category}, ${one.kind === "pair" ? `${one.bpm} BPM, on ${noteName(Math.round(rootOf(one.values, "bass")))}` : `on ${noteName(Math.round(rootOf(one.values, one.kind)))}`}`;
     $("#ponedo").replaceChildren(el("button", "", "Export", () => exportPreset(one)), ...(one.mine ? [el("button", "", dropping === one.id ? "Delete for good" : "Delete", () => { if (dropping !== one.id) { dropping = one.id; return showPresets(); } dropping = ""; filter.id = ""; stopListening(); store("delete", one.id); })] : []));
     const others = one.kind === "pair" ? [] : partners(one).slice(0, 4); $("#pwith").hidden = !others.length; $("#pwith").replaceChildren(el("small", "", `On the same note, to load together:`), ...others.map((o) => { const b = el("button", "", o.name, () => { loadPreset(one); loadPreset(o); }); return b; }));
   }
