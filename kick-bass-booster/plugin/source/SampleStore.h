@@ -16,6 +16,10 @@ public:
     int takeImported() { return imported.exchange (0); }                            // bit n: slot n has a sound that the user just brought in
     juce::String takeError();
     juce::var toVar() const; void fromVar (const juce::var&);                       // project: FLAC, 24 bits, as text
+    /** One sound as text, from a project or a preset: installs it, or removes what was there. No parameter follows. */
+    void put (int slot, const juce::var&);
+    void audition (int slot, const juce::var&);                                      // heard, but not kept; until endAudition()
+    void endAudition();
     bool busy() const { return pool.getNumJobs() > 0; }
 private:
     struct Entry { kbb::SamplePtr data; juce::String name, packed; int key = 36; };

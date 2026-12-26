@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickBassBooster VERSION 0.5.0 LANGUAGES C CXX)
+project(KickBassBooster VERSION 0.6.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -45,7 +45,7 @@ juce_add_plugin(KickBassBooster
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth Drum
   NEEDS_WEBVIEW2 ${KBB_WEB} NEEDS_WEB_BROWSER ${KBB_WEB})
 juce_add_binary_data(KbbAssets SOURCES ${KBB_UI})
-target_sources(KickBassBooster PRIVATE source/Processor.cpp source/Editor.cpp source/Focus.cpp source/SampleStore.cpp)
+target_sources(KickBassBooster PRIVATE source/Processor.cpp source/Editor.cpp source/Focus.cpp source/SampleStore.cpp source/Library.cpp)
 if(APPLE)
   target_sources(KickBassBooster PRIVATE source/Focus.mm)
   set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)

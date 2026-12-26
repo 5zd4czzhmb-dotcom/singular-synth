@@ -1,5 +1,5 @@
 // C interface between the engine and JavaScript: one module instance is one engine.
-#include "kbb/Engine.h"
+#include "kbb/Match.h"
 #include <algorithm>
 #include <emscripten/emscripten.h>
 using namespace kbb;
@@ -23,6 +23,7 @@ API int kb_meter_count() { return Engine::kMeters; }
 API const char* kb_describe() { json = describeJson(); return json.c_str(); }
 API const float* kb_kick() { picture = previewKick (state, sounds[0]); return picture.wave.data(); }                     // wave, pitch, amp, spectrum, seconds, strongest: one block
 API const float* kb_bass (double bpm) { picture = previewBass (state, bpm, sounds[1]); return picture.wave.data(); }
+API const char* kb_match (double bpm) { json = Match::of (state, bpm, sounds[0], sounds[1]).json(); return json.c_str(); }
 API int kb_picture_size() { return (int) (sizeof (Preview) / sizeof (float)); }
 API float* kb_incoming (int n) { incoming.resize ((size_t) n); return incoming.data(); }                      // fill it, then kb_sample
 API int kb_sample (int slot, int n, double rate) {                      // the key it sounds like, or -1 when nothing can be heard; no frames: removes the sound

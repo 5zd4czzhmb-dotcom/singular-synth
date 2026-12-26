@@ -1,4 +1,5 @@
 #pragma once
+#include "Library.h"
 #include "Processor.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -14,7 +15,7 @@ private:
     void receive (const juce::var&);
     void send (const juce::var&);
     void sendAll();
-    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; void exportLoop (int what); bool ready = false;
+    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; void exportLoop (int what); void sendLibrary(); void auditionPreset (const juce::var&); Library library { Library::usual() }; juce::Time librarySeen; int ticks = 0; bool ready = false; juce::ThreadPool analysis { juce::ThreadPoolOptions{}.withThreadName ("KBB match").withNumberOfThreads (1) };
    #if JUCE_WEB_BROWSER
     std::unique_ptr<juce::WebBrowserComponent> web;
    #endif

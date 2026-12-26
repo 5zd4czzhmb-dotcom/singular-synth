@@ -36,10 +36,15 @@ var SampleStore::toVar() const {
     return all;
 }
 void SampleStore::fromVar (const var& v) {
-    pool.removeAllJobs (true, 20000); imported = 0;
-    for (int k = 0; k < 2; ++k) {
-        const var x = v.isArray() ? v[k] : var(); Entry e;
-        if (const auto text = x["audio"].toString(); text.isNotEmpty()) { juce::MemoryOutputStream m; if (juce::Base64::convertFromBase64 (m, text)) e.data = read (std::make_unique<juce::MemoryInputStream> (m.getMemoryBlock(), true)); if (e.data == nullptr) fail ("The sample saved in this project is damaged"); else { e.name = x["name"].toString(); e.key = juce::jlimit (12, 83, (int) x["key"]); e.packed = text; } }
-        install (k, std::move (e));
-    }
+    pool.removeAllJobs (true, 20000); imported = 0; for (int k = 0; k < 2; ++k) put (k, v.isArray() ? v[k] : var());
 }
+void SampleStore::put (int k, const var& x) {
+    Entry e;
+    if (const auto text = x["audio"].toString(); text.isNotEmpty()) { juce::MemoryOutputStream m; if (juce::Base64::convertFromBase64 (m, text)) e.data = read (std::make_unique<juce::MemoryInputStream> (m.getMemoryBlock(), true)); if (e.data == nullptr) fail ("The sample saved in this project is damaged"); else { e.name = x["name"].toString(); e.key = juce::jlimit (12, 83, (int) x["key"]); e.packed = text; } }
+    install (k, std::move (e));
+}
+void SampleStore::audition (int slot, const var& x) {
+    juce::MemoryOutputStream m; const auto text = x["audio"].toString(); if (text.isEmpty() || ! juce::Base64::convertFromBase64 (m, text)) return;
+    if (auto s = read (std::make_unique<juce::MemoryInputStream> (m.getMemoryBlock(), true))) engine.setSample ((Engine::Slot) slot, std::move (s));
+}
+void SampleStore::endAudition() { const juce::ScopedLock l (lock); for (int k = 0; k < 2; ++k) engine.setSample ((Engine::Slot) k, entries[k].data); }

@@ -11,7 +11,7 @@ ABOUT = '\n<meta name="claude:search" content="Playable web version of Kick Bass
 # pure ASCII: some web views do not read the declared encoding
 script = lambda s: "".join(c if ord(c) < 128 else f"\\u{ord(c):04x}" for c in s)
 def make(name, data, about=""):
-    text = page.replace("</title>", "</title>" + about).encode("ascii", "xmlcharrefreplace").decode().replace("<!--DATA-->", data).replace("/*APP*/", script(read("app.js").replace("//PATTERN//", read("fills.js") + "\n" + read("pattern.js")))); text.encode("ascii"); (out / name).write_text(text, "utf-8"); print(name, len(text) // 1024, "KB")
+    text = page.replace("</title>", "</title>" + about).encode("ascii", "xmlcharrefreplace").decode().replace("<!--DATA-->", data).replace("/*APP*/", script(read("app.js").replace("//PATTERN//", read("presets.js") + "\n" + read("fills.js") + "\n" + read("pattern.js")))); text.encode("ascii"); (out / name).write_text(text, "utf-8"); print(name, len(text) // 1024, "KB")
 make("plugin.html", "")
 if (out / "kbb.wasm").exists() and len(sys.argv) > 2:
     table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"))

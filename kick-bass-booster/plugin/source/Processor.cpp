@@ -37,11 +37,12 @@ KbbProcessor::KbbProcessor() : AudioProcessor (BusesProperties().withOutput ("Ou
     addParameterGroup (std::move (group)); setLatencySamples (Engine::latency (48000));
 }
 
-void KbbProcessor::prepareToPlay (double sr, int) { engine.loadState (values().data()); engine.prepare (sr); setLatencySamples (Engine::latency (sr)); }
+void KbbProcessor::prepareToPlay (double sr, int) { endAudition(); engine.loadState (values().data()); engine.prepare (sr); setLatencySamples (Engine::latency (sr)); }
 
 void KbbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals; const int n = buffer.getNumSamples(); if (buffer.getNumChannels() < 2) { buffer.clear(); return; }
-    take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); });
+    if (triedChanged.exchange (false, std::memory_order_acquire)) { Values v; const bool other = trying.load (std::memory_order_relaxed); for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = other ? tried[(size_t) i].load (std::memory_order_relaxed) : value (i); engine.loadState (v.data()); }
+    if (! trying.load (std::memory_order_relaxed)) take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); });
     if (auto* head = getPlayHead()) if (const auto at = head->getPosition()) {
         const auto quarters = at->getPpqPosition(); const double t = at->getBpm().orFallback (tempo()); if (t > 1) bpm.store (t, std::memory_order_relaxed);
         engine.transport (t, quarters.orFallback (0), at->getIsPlaying() && quarters.hasValue());
@@ -72,6 +73,11 @@ void KbbProcessor::load (const Values& v) {
     for (int i = 0; i < P_COUNT; ++i) if (const float x = sanitise (i, v[(size_t) i]); x != value (i)) { store (i, x); mark (audioDirty, i); hostParams[(size_t) i]->sendValueChangedMessageToListeners (toNormalised (i, x)); }
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
+void KbbProcessor::audition (const Values& v) { for (int i = 0; i < P_COUNT; ++i) tried[(size_t) i].store (sanitise (i, v[(size_t) i]), std::memory_order_relaxed); trying.store (true, std::memory_order_relaxed); triedChanged.store (true, std::memory_order_release); }
+void KbbProcessor::endAudition() {
+    if (trying.exchange (false, std::memory_order_relaxed)) { triedChanged.store (true, std::memory_order_release); samples.endAudition(); }
+    const juce::ScopedLock l (nameLock); for (int k = 0; k < Engine::kSlots; ++k) engine.setPattern (played[(size_t) k], k);
+}
 void KbbProcessor::playNote (int note, float velocity) { keyFifo.write (1).forEach ([&] (int i) { keys[(size_t) i] = { note, velocity }; }); }
 const juce::AudioProcessorParameter* KbbProcessor::hostParameter (int i) const { return i >= 0 && i < P_COUNT ? hostParams[(size_t) i] : nullptr; }
 std::vector<int> KbbProcessor::takeChangesForUi() { std::vector<int> out; take (uiDirty, [&] (int i) { out.push_back (i); }); return out; }
@@ -91,6 +97,10 @@ void KbbProcessor::setPattern (int slot, const juce::var& v) {
     { const juce::ScopedLock l (nameLock); loops[(size_t) slot] = kept; played[(size_t) slot] = p; } engine.setPattern (std::move (p), slot);
 }
 
+void KbbProcessor::tryPattern (int slot, const juce::var& v) {
+    if (slot < 0 || slot >= Engine::kSlots) return;
+    std::vector<double> d; if (const auto* a = v.getArray()) for (auto& x : *a) d.push_back ((double) x); engine.setPattern (Pattern::read (d.data(), (int) d.size()), slot);
+}
 bool KbbProcessor::exportLoop (const juce::File& file, int what, double tempo, double rate) const {
     const auto x = renderLoop (values().data(), tempo, rate, (Export::What) what, patternForExport(), samples.current (0), samples.current (1)); file.deleteFile();
     std::unique_ptr<juce::OutputStream> out = file.createOutputStream(); if (out == nullptr) return false; const float* ch[2] { x.left.data(), x.right.data() };

@@ -8,7 +8,7 @@
 <div id="stage">
   <header>
     <img id="logo" src="ART_TITLE" alt="Kick Bass Booster">
-    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button><button type="button" data-page="fills">FILLS</button></nav>
+    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button><button type="button" data-page="fills">FILLS</button><button type="button" data-page="presets">PRESETS</button></nav>
     <div id="clock"><label class="tempo"><span><input id="bpm" type="number" min="60" max="300" step="1" aria-label="Tempo in BPM">BPM</span><small id="source">Your tempo</small></label>
     <button type="button" id="play">Play</button><button type="button" id="undo">Undo</button><button type="button" id="redo">Redo</button></div>
   </header>
@@ -28,7 +28,7 @@
           <canvas data-draw="bass-small" aria-label="Bass waveform" role="img"></canvas><div class="knobs" data-knobs="b_root:Note b_cutoff:Filter g_gate:Length b_drive"></div><div class="knobs mini" data-knobs="b_fenv:Envelope b_res:Reso b_fdrive:Drive b_phase"></div>
           <div class="two"><button type="button" data-hit="bass">Listen</button><button type="button" class="open" data-page="bass">Open Bass Design</button></div></article>
       </div>
-      <article class="panel sequence"><div class="bar"><div class="seg" id="groove" role="group" aria-label="Groove"></div><span class="hint" id="grooveHint"></span></div>
+      <article class="panel sequence"><div class="bar"><div class="seg" id="groove" role="group" aria-label="Groove"></div><span class="hint" id="grooveHint"></span><button type="button" id="check">Check the match</button></div>
         <div class="lanes"><canvas data-draw="pattern" aria-label="Kick and bass over four bars" role="img"></canvas><div class="knobs out" data-knobs="m_level:Master_Out m_limit"></div><div class="level"><canvas data-draw="meter" aria-label="Output level" role="img"></canvas><b id="db"></b></div></div></article>
     </section>
     <section class="page kick" id="kick">
@@ -68,9 +68,22 @@
       <div class="groups last"><div class="panel"><h2>HOW IT LIES ON THE LOOP</h2><div class="seg" id="fmodeOf" role="group" aria-label="How the fill lies on the loop"></div></div>
         <div class="panel act"><div class="seg"><button type="button" id="flisten">Listen</button><button type="button" id="finsert">Insert</button><button type="button" id="fedit">Edit its notes</button></div></div></div>
     </section>
+    <section class="page" id="presets">
+      <div class="panel choose"><div class="seg" id="pkind" role="group" aria-label="What to browse"></div><div id="pfind"><input id="psearch" type="search" placeholder="Search a name, a style, a word" aria-label="Search the presets"><button type="button" id="pimport">Import</button></div></div>
+      <div id="library">
+        <div class="panel browse"><div class="seg" id="pstyle" role="group" aria-label="Style"></div><div class="filters"><div class="seg" id="pshow" role="group" aria-label="Which presets"></div><select id="pcategory" aria-label="Category"></select><span class="hint" id="pcount"></span></div><div id="ptags" role="group" aria-label="Tags"></div><div id="plist"></div></div>
+        <div class="side"><div class="panel" id="pone"><h2 id="ponename"></h2><p id="poneabout"></p><div id="pwith"></div><div class="seg" id="ponedo"></div></div>
+          <div class="panel" id="psaving"><h2 id="psavewhat"></h2><input id="pname" type="text" maxlength="40" aria-label="Name"><select id="psavestyle" aria-label="Style of the preset"></select><button type="button" id="psave">Save</button></div></div>
+      </div>
+      <div id="match" hidden>
+        <div class="panel browse"><div class="head"><h2 id="mnames"></h2><span class="hint" id="mstate"></span></div><canvas data-draw="match" role="img" aria-label="Spectra of the kick and the bass, and what they share"></canvas><p class="legend"><i class="wave"></i>Kick <i class="low"></i>Bass <i class="both"></i>Shared by both</p><table><thead><tr><th></th><th>Kick</th><th>Bass</th><th>Together</th></tr></thead><tbody id="mrows"></tbody></table></div>
+        <div class="panel side"><h2>SUGGESTIONS, NOTHING CHANGES WITHOUT YOU</h2><div id="madvice"></div></div>
+      </div>
+    </section>
   </main>
 </div>
 <div id="note" role="status"></div><input id="file" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac" hidden>
+<input id="presetFile" type="file" accept=".json,application/json" multiple hidden>
 <!--DATA-->
 <script>/*APP*/</script>
 </body></html>

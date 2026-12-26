@@ -25,6 +25,13 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ## Partage du grave
 Sous **Crossover**, la basse s'efface pendant que le kick sonne, et **Booster** relève le grave de l'ensemble (jusqu'à 6 dB, en douceur). **Phase** tourne la phase du grave de la basse, de 0 à 180° à 50 Hz.
 
+## Assistant de compatibilité (`Match`)
+`Match::of` joue un temps du kick seul et de la basse seule avec le vrai moteur (l'autre reste actif mais muet, pour que le Booster agisse), mesure, puis essaie chaque correction et ne la propose que si la mesure s'améliore. Environ une demi-seconde de calcul : le plugin le fait dans un fil à part. Le résultat part en JSON, les phrases sont dans `web/presets.js`.
+
+## Presets
+Un preset est un fichier JSON lisible : `format`, `kind` (kick, bass, pair), `name`, `style`, `values` par identifiant de paramètre, et pour une paire sa boucle avec la liste `ids`. Catégorie et tags sont déduits des réglages. Les sons d'usine viennent de `starters()`. Dans le plugin, `Library` range ceux du joueur dans les données d'application, `KICK BASS BOOSTER/Presets`, un fichier par preset (avec le sample en FLAC s'il y en a un) et `marks` pour favoris et récents ; toutes les instances partagent ce dossier, protégé par un verrou. Dans le navigateur : `localStorage`.
+L'écoute avant chargement (`KbbProcessor::audition`) remplace le son dans le moteur seulement : ni l'hôte, ni le projet, ni les valeurs des boutons ne changent.
+
 ## MIDI
 Les notes à partir de 60 (C5 dans FL Studio) jouent le kick, celles en dessous la basse. Une note de basse tenue prend la place de la basse du groove. Latence déclarée : 100 échantillons à 48 kHz.
 

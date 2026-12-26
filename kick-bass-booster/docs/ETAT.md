@@ -15,6 +15,10 @@ Fait et testé automatiquement : pour une note, la même note de chaque temps, u
 ## Phase 5, Fills (0.5)
 Fait et testé automatiquement : 12 types de fills, de 1/4 de mesure à 2 mesures, intensité, densité, choix de la batterie, nouvelle version, écoute avant insertion, place au temps près, en remplacement ou par-dessus, retouche des notes dans la page Pattern, retrait sans trace, Fill Amount automatisable ; piste de batterie dans l'éditeur ; export du mix complet en plus des parties séparées.
 
+## Phase 6, première partie : presets et assistant (0.6)
+Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, recherche, catégories, tags, favoris, récents, les siens), écoute dans la boucle avant de charger, chargement, sauvegarde, suppression, import et export en fichier, sons sur la même note proposés ensemble, presets personnels utilisables note par note dans la page Pattern. Assistant de compatibilité : note, niveaux, grave partagé, attaque, phase, crête, avec des conseils essayés et mesurés avant d'être proposés ; il ne change jamais rien seul. Il a montré que dix des douze paires de départ s'annulaient en partie dans le grave : leur phase est corrigée, et le volume de cinq d'entre elles est un peu plus bas.
+Reste pour la phase 6 : 60 kicks, 90 basses, 30 paires, patterns et fills par style.
+
 Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
@@ -25,9 +29,11 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 - Essai dans FL Studio lui-même : à faire à la main (liste dans INSTALLATION.md).
 
 - Samples : 10 secondes au plus, lus en mono. La version navigateur les oublie quand on ferme la page.
+- Un son fait à partir d'un sample ne se sauvegarde en preset que dans le plugin. Annuler le chargement d'un tel preset rend les réglages, pas le sample d'avant.
+- L'assistant mesure un temps de la boucle de base : il ignore les sons par note et les courbes. La phase dépend du tempo.
 - L'égaliseur de sample du brief passe par les filtres et les réglages Body, Bright et Weight du kick ; un égaliseur dédié viendra avec la page Mix.
 
 ## Suite
-6. Presets et moteur de styles : 10 kicks, 15 basses et 5 paires par style, assistant de compatibilité
+6. Suite des presets : 10 kicks, 15 basses et 5 paires par style
 7. Interface finale des 7 pages
 8. Tests, finition, installeur

@@ -32,7 +32,7 @@ function touch(i) { const g = P[i].id[0]; if (g === "k") dirtyPictures.kick = tr
 const endEdit = () => post({ t: "end" });
 // Undo: a copy of the sound is kept before every gesture
 const copy = () => ({ state: [...state], names: { ...names }, loops: [...loops] });
-function remember() { past.push(copy()); if (past.length > 100) past.shift(); future = []; showUndo(); }
+function remember() { stopListening(); past.push(copy()); if (past.length > 100) past.shift(); future = []; showUndo(); }
 function showUndo() { $("#undo").disabled = !past.length; $("#redo").disabled = !future.length; }
 function travel(from, to) { const s = from.pop(); if (!s) return; to.push(copy()); state = s.state; names = s.names; const had = loops; loops = s.loops; tellLoops([0, 1, 2, 3].filter((k) => loops[k] !== had[k])); post({ t: "load", state: [...state] }); label(); refresh(); showUndo(); }
 
@@ -77,15 +77,9 @@ function showChoices() {
   for (const e of $$("[data-for]")) e.hidden = !e.dataset.for.split(/[ ,]/).includes(String(get("b_type")));
   $$(".sample").forEach((e) => { const s = samples[+e.dataset.slot]; $(".file", e).textContent = s ? `${s.name}, ${s.seconds.toFixed(2)} s` : "Import a file, or drop it here"; $(".remove", e).hidden = !s; $(".import", e).textContent = s ? "Replace" : "Import"; });
   showPattern(); $("#kickName").textContent = names.kick; $("#bassName").textContent = names.bass;
-  const n = starters.findIndex((s) => s.kick === names.kick && s.bass === names.bass); $("#pairName").textContent = `${names.kick} + ${names.bass}`; $("#pairStyle").textContent = n < 0 ? "Your own pair" : `${starters[n].style}, pair ${n + 1} of ${starters.length}`;
+  const pairs = bank("pair"), now = nowIn("pair"); $("#pairName").textContent = now?.mine ? now.name : `${names.kick} + ${names.bass}`; $("#pairStyle").textContent = now ? `${now.style}, pair ${pairs.indexOf(now) + 1} of ${pairs.length}` : "Your own pair";
 }
 const label = () => post({ t: "names", names });
-function load(k, parts) {                                       // parts: letters of the parameters to take from the starting sound
-  remember(); if (!pristine()) parts = parts.replace("g", ""); const s = starters[k]; P.forEach((p, i) => { if (parts.includes(p.id[0]) && p.id !== "g_slot" && state[i] !== s.values[i]) { state[i] = s.values[i]; } });
-  if (parts.includes("g")) { const had = [0, 1, 2, 3].filter((i) => loops[i]); loops = [null, null, null, null]; tellLoops(had); } if (parts.includes("k")) names.kick = s.kick; if (parts.includes("b")) names.bass = s.bass; if (parts.includes("x")) { names.style = s.style; if (!native) tempo(s.bpm); }
-  post({ t: "load", state: [...state] }); label(); refresh();
-}
-function pick(what, by) { const n = starters.length, now = starters.findIndex((s) => what === "pair" ? s.kick === names.kick && s.bass === names.bass : s[what] === names[what]); load(((now < 0 ? (by > 0 ? -1 : 0) : now) + by + n) % n, what === "pair" ? "kbgx" : what[0]); }
 function refresh() { dirtyPictures = { kick: true, bass: true }; knobs.forEach((k) => k.show()); showChoices(); }
 
 // ---------------------------------------------------------------- imported sounds: 0 the kick, 1 the bass
@@ -99,7 +93,7 @@ let hush; function say(text) { $("#note").textContent = text; $("#note").classLi
 for (const box of $$(".sample")) { const slot = +box.dataset.slot; $(".import", box).onclick = () => { importing = slot; bring(slot); }; $(".remove", box).onclick = () => { samples[slot] = null; drop(slot); refresh(); if (!slot && get("ks_synth") === 0) { remember(); set(index.ks_synth, 1); endEdit(); } }; }
 addEventListener("dragover", (e) => { e.preventDefault(); }); addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0], slot = page === "bass" ? 1 : page === "kick" ? 0 : e.target.closest?.("article.bass") ? 1 : 0; if (f) accept(slot, f); });
 $("#file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) accept(importing, f); };
-let accept = () => {};
+let accept = () => {}, recall = () => {};
 
 // ---------------------------------------------------------------- drawing
 function surface(c) { const w = c.clientWidth, h = c.clientHeight, k = Math.min(3, (window.devicePixelRatio || 1) * scale); if (!w || !h) return null; const W = Math.round(w * k), H = Math.round(h * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
@@ -123,7 +117,7 @@ function drawMeter(c) { const s = surface(c); if (!s) return; const [g, w, h] = 
 function draw() {
   const c = (n) => $(`[data-draw="${n}"]`), k = pictures.kick, b = pictures.bass;
   if (page === "main") { drawWave(c("kick-small"), k, BONE); drawWave(c("bass-small"), b, RED); drawPattern(c("pattern")); drawCross(c("cross")); drawMeter(c("meter")); $("#db").textContent = shown[2] < .004 ? "Silent" : `${(20 * Math.log10(shown[2])).toFixed(1)} dB`; }
-  if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
+  if (page === "presets" && browsing === "match") drawMatch(c("match")); if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
   if (page === "kick" && k) { drawWave(c("kick"), k, BONE, "kick"); drawSpectrum(c("kick-spectrum"), k, BONE); $("#kickTitle").textContent = `${names.kick.toUpperCase()}, ${Math.round(k.seconds * 1000)} MS`; const n = 69 + 12 * Math.log2(get("k_end") / 440); $("#kickNote").textContent = `Ends on ${format(index.k_end, get("k_end"))}, ${noteName(Math.round(n))} ${((n - Math.round(n)) * 100).toFixed(0).replace(/^(?=\d)/, "+")} ct`; }
   if (page === "bass" && b) { drawWave(c("bass"), b, RED, "bass"); drawSpectrum(c("bass-spectrum"), b, RED); $("#bassTitle").textContent = `${names.bass.toUpperCase()}, ONE NOTE, ${Math.round(b.seconds * 1000)} MS`; const n = get("b_root") + get("b_pitch") + get("b_fine") / 100; $("#bassNote").textContent = `Note ${noteName(Math.round(n))}, ${(440 * 2 ** ((n - 69) / 12)).toFixed(1)} Hz`; }
 }
@@ -132,13 +126,13 @@ function fit() { const w = innerWidth, h = innerHeight, phone = !native && w < 9
 const shown = [0, 0, 0, 0];
 function frame() {
   requestAnimationFrame(frame); if (!P.length) return;
-  if (dirtyPictures.kick || dirtyPictures.bass) picture();
+  if (dirtyPictures.kick || dirtyPictures.bass) picture(); watchMatch();
   shown.forEach((v, i) => { shown[i] = Math.max(meters[i], v * .9); if (shown[i] < .002) shown[i] = 0; meters[i] = 0; });
   const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { if (to !== "fills") stopTrial(); page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); }
+function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
-function play(on) { if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
+function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
 function hit(what) { if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
 
@@ -146,7 +140,7 @@ function build(table, values) {
   P = table.params; starters = table.starters; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
     for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq", name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
-    buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => load(starters.findIndex((s) => s.style === style), "kbgx"); $("#styles").append(b); });
+    makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets();
   }
   refresh();
 }
@@ -164,12 +158,19 @@ if (native) {
   $("#bpm").readOnly = true; $("#source").textContent = "Host tempo"; post = (m) => native.emitEvent("msg", m); let asked = 0;
   exportLoop = (what) => post({ t: "export", what: ["kick", "bass", "both", "full"].indexOf(what) }); $$("[data-export=all]").forEach((b) => b.remove());
   bring = (slot) => post({ t: "import", slot }); drop = (slot) => post({ t: "remove", slot });
+  store = (what, x, on) => post(what === "save" ? { t: "preset-save", preset: x } : what === "delete" ? { t: "preset-delete", id: x } : { t: what, id: x, on }); soundsOf = (p) => post({ t: "preset-sounds", id: p.id }); exportPreset = (p) => post({ t: "preset-export", id: p.id, preset: onFile(p) }); importPresets = () => post({ t: "preset-import" });
+  hearing = (h) => post(h ? { t: "audition", ...h } : { t: "audition" }); analyse = (serial) => post({ t: "match", serial });
   accept = (slot, f) => { if (f.size > 60e6) return say("This file is larger than 60 MB."); const r = new FileReader(); r.onload = () => post({ t: "file", slot, name: f.name, data: r.result.split(",")[1] }); r.readAsDataURL(f); };
   picture = () => { const now = performance.now(); if (now - asked < 60) return; asked = now; const what = dirtyPictures.kick ? "kick" : "bass"; dirtyPictures[what] = false; post({ t: "picture", what }); };
   native.addEventListener("host", (m) => {
     if (m.t === "init") { names = { ...names, ...m.names }; loops = m.patterns.map(unflat); chosen.clear(); anchor = null; if (m.samples) samples = m.samples.map((s) => s || null); build(JSON.parse(m.table), m.state); playing = m.playing; showPlay(); showUndo(); }
     else if (m.t === "p") m.list.forEach(([i, v]) => { state[i] = v; touch(i); });
     else if (m.t === "picture") { pictures[m.what] = unpack(m.data); pictures.serial = (pictures.serial || 0) + 1; }
+    else if (m.t === "library") takeLibrary(m.data);
+    else if (m.t === "saved") { filter.id = m.id; showPresets(); }
+    else if (m.t === "samples") { samples = m.samples.map((s) => s || null); refresh(); }
+    else if (m.t === "imported-presets") importedPresets(m.good, m.bad, m.id);
+    else if (m.t === "match") { if (m.serial === matchSerial) takeMatch(m.data); }
     else if (m.t === "imported") imported(m.slot, m.sample);
     else if (m.t === "error") say(m.text);
     else if (m.t === "m") { m.d.slice(0, 4).forEach((v, i) => { meters[i] = Math.max(meters[i], v); }); meters[4] = m.d[4]; if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
@@ -182,9 +183,22 @@ if (native) {
   const sounds = [null, null]; $$("[data-export]:not([data-export=all])").forEach((b) => b.remove());
   const tellPage = (data) => { new Float32Array(x.memory.buffer, x.kb_incoming(data.length), data.length).set(data); x.kb_pattern(0, data.length); };
   const renderAll = () => ["Kick", "Bass", "Kick and bass", "Full pattern"].map((name, what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000), a = new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), b = new Float32Array(x.memory.buffer, x.kb_export_right(), n).slice(); return [`${name} ${+bpm.toFixed(2)} BPM.wav`, wav(a, b, 48000)]; });
+  const saveFile = async (filename, data) => {
+    try { if (window.claude?.use) { const d = await window.claude.use("downloads"); if (!d) return say("Saving files is not possible in this view. Open the page in a browser."); await d.save({ filename, data }); } else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } } catch (e) { if (e.code !== "declined") say("The file could not be saved here."); }
+  };
+  // the library stays in this browser, when it allows it
+  const SHELF = "kick-bass-booster", raw = { presets: [], favourites: [], recent: [] }; let told = false;
+  const shelve = () => { try { localStorage.setItem(SHELF, JSON.stringify(raw)); } catch { if (!told) { told = true; say("This view cannot keep presets. Export those you want to keep."); } } takeLibrary(raw); };
+  recall = () => { try { const had = JSON.parse(localStorage.getItem(SHELF)); for (const k in raw) if (Array.isArray(had?.[k])) raw[k] = had[k]; } catch {} takeLibrary(raw); };
+  const put = (list, id, on) => { raw[list] = [...(on ? [id] : []), ...raw[list].filter((x) => x !== id)].slice(0, 400); }, add = (p) => { const id = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; raw.presets.push({ ...p, id }); return id; };
+  store = (what, x, on) => { if (what === "save") { filter.id = add(x); put("recent", filter.id, true); } else if (what === "delete") raw.presets = raw.presets.filter((p) => p.id !== x); else if (what === "used") { put("recent", x, true); raw.recent.length = Math.min(40, raw.recent.length); } else put("favourites", x, on); shelve(); };
+  exportPreset = (p) => saveFile(`${p.name.replace(/[^\w +-]/g, "")}.json`, new Blob([JSON.stringify(onFile(p), null, 1)], { type: "application/json" })); importPresets = () => $("#presetFile").click();
+  $("#presetFile").onchange = async (e) => { const files = [...e.target.files]; e.target.value = ""; let good = 0, bad = 0, last = ""; for (const f of files) { try { const p = JSON.parse(await f.text()); if (p.format !== "kick-bass-booster-preset" || !p.name || !tidy(p) || !Object.keys(p.values).length || p.samples) throw 0; delete p.id; last = add(p); good++; } catch { bad++; } } if (good) shelve(); importedPresets(good, bad, last); };
+  hearing = (h) => start().then(() => { if (ctx.state !== "running") ctx.resume(); const s = h ? h.state : state; send({ t: "load", state: [...s] }); send({ t: "pattern", slot: s[index.g_slot], data: h ? h.pattern : flat(loop) }); send({ t: "tempo", bpm: h ? h.bpm : bpm }); });
+  analyse = (serial) => setTimeout(() => { if (serial !== matchSerial) return; new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const at = x.kb_match(bpm), mem = new Uint8Array(x.memory.buffer); let end = at; while (mem[end]) end++; takeMatch(new TextDecoder().decode(mem.subarray(at, end))); }, 40);
   exportLoop = async () => {
     if (!get("g_groove")) return say("Choose a pattern first"); const filename = `Kick Bass Booster ${+bpm.toFixed(2)} BPM.zip`, data = zip(renderAll());
-    try { if (window.claude?.use) { const d = await window.claude.use("downloads"); if (!d) return say("Saving files is not possible in this view. Open the page in a browser."); await d.save({ filename, data }); } else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } } catch (e) { if (e.code !== "declined") say("The file could not be saved here."); }
+    await saveFile(filename, data);
   };
   bring = () => $("#file").click(); drop = (slot) => { sounds[slot] = null; x.kb_sample(slot, 0, 0); send({ t: "sample", slot, data: new Float32Array(0), rate: 0 }); };
   accept = async (slot, f) => {
@@ -206,6 +220,6 @@ if (native) {
     sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); loops.forEach((l, slot) => send({ t: "pattern", slot, data: flat(l) })); send({ t: "tempo", bpm });
   })();
   post = (m) => { if (["play", "on"].includes(m.t)) { if (ctx && ctx.state !== "running") ctx.resume(); start().then(() => send(m)); } else send(m); };
-  build(JSON.parse($("#table").textContent)); load(0, "kbgx"); past = []; showUndo(); window.kickBass = { get state() { return state; }, get meters() { return shown; }, get audio() { return way; }, get position() { return meters[4]; } };
+  build(JSON.parse($("#table").textContent)); recall(); loadPreset(factory[0]); past = []; showUndo(); window.kickBass = { get state() { return state; }, get meters() { return shown; }, get audio() { return way; }, get position() { return meters[4]; } };
 }
 requestAnimationFrame(frame);

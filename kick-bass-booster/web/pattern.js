@@ -29,7 +29,7 @@ function unflat(d) {
   if (each === 9) for (let n = d[i++], id = 1; n > 0; n--, id++) { const [at, length, replace, type, intensity, density, seed, sound] = d.slice(i, i += 8); p.fills.push({ id, at, length, replace: !!replace, type: FILLS[type] ? type : 0, intensity, density, seed, sound }); } return p;
 }
 const waiting = new Set(); function tellLoops(slots) { for (const s of slots) { if (!waiting.size) setTimeout(sendLoops, 15); waiting.add(s); } }
-function sendLoops() { for (const slot of waiting) post({ t: "pattern", slot, data: flat(trial && slot === get("g_slot") ? trialLoop() : loops[slot]) }); waiting.clear(); }
+function sendLoops() { for (const slot of waiting) { const now = trial && slot === get("g_slot"); post({ t: "pattern", slot, data: flat(now ? trialLoop() : loops[slot]), trial: now }); } waiting.clear(); }
 /** Two notes of one lane cannot start together: the one that was just placed stays. */
 function setLoop(p) {
   if (p) { const fills = p.fills || loop?.fills || [], ids = new Set([0, ...fills.map((f) => f.id)]), at = new Map(); for (const n of [...p.notes].sort((a, b) => chosen.has(a) - chosen.has(b))) if (ids.has(n.f)) at.set(`${n.f} ${n.lane} ${n.at}`, n); p = { bars: p.bars, notes: [...at.values()].sort(inOrder).slice(0, 2048), curves: p.curves || loop?.curves || {}, fills }; }
@@ -101,21 +101,24 @@ class LookKnob extends Knob {
 }
 /** Gives the chosen notes these values, next to those they have; null takes one away. `fresh`: instead of those they have. */
 function wear(values, fresh) { if (anchor) change((n) => { const look = { ...(fresh ? null : n.look), ...values }; for (const k of Object.keys(look)) if (look[k] === null) delete look[k]; n.look = Object.keys(look).length ? look : null; return n; }); }
-/** What a kick or bass of the starting sounds gives to a note. The tuning stays the one of the loop. */
-const presetLook = (lane, k) => Object.fromEntries(P.flatMap((p, i) => p.id[0] === "kb"[lane] && !["k_end", "b_root", "b_pitch"].includes(p.id) ? [[i, starters[k].values[i]]] : []));
-/** The starting sound a note wears, "" for none, "own" for a few values of its own. */
-function presetOf(n) { const l = n?.look; if (!l) return ""; if (Object.keys(l).length < 20) return "own"; let best = 0, most = -1; starters.forEach((_, k) => { const s = Object.entries(presetLook(n.lane, k)).filter(([i, v]) => Math.abs(l[i] - v) < 1e-3 * (1 + Math.abs(v))).length; if (s > most) { most = s; best = k; } }); return String(best); }
+/** The kicks or basses a note can wear: the starting ones by their number, the player's own by their id. Those that need a sample of their own cannot sound next to another one. */
+const wearable = (lane) => [...starters.map((s, k) => [String(k), `${lane ? s.bass : s.kick} (${s.style})`, (i) => s.values[i]]), ...library.presets.filter((p) => p.kind === (lane ? "bass" : "kick") && !usesSample(p).some(Boolean)).map((p) => [p.id, `${p.name} (yours)`, (i) => p.values[P[i].id]])];
+function fillSoundChoices() { for (const lane of [0, 1]) { const e = $(`#ppreset${lane}`), had = e.value; for (const o of [...e.options]) if (o.value !== "" && o.value !== "own") o.remove(); for (const [id, text] of wearable(lane)) option(e, id, text); e.value = had; } }
+/** What such a sound gives to a note. The tuning stays the one of the loop. */
+const presetLook = (lane, id) => { const of = wearable(lane).find(([k]) => k === String(id))[2]; return Object.fromEntries(P.flatMap((p, i) => p.id[0] === "kb"[lane] && !["k_end", "b_root", "b_pitch"].includes(p.id) ? [[i, of(i)]] : [])); };
+/** The sound a note wears, "" for none, "own" for a few values of its own. */
+function presetOf(n) { const l = n?.look; if (!l) return ""; if (Object.keys(l).length < 20) return "own"; let best = "0", most = -1; for (const [id, , of] of wearable(n.lane)) { const s = Object.entries(l).filter(([i, v]) => Math.abs(of(+i) - v) < 1e-3 * (1 + Math.abs(v))).length; if (s > most) { most = s; best = id; } } return best; }
+const seg = (where, list, use) => list.forEach(([name, v]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => use(v); $(where).append(b); });
+const option = (to, value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; to.append(o); return o; };
 let noteKnobs = [], lookKnobs = [[], []];
 function buildPattern() {
-  const seg = (where, list, use) => list.forEach(([name, v]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => use(v); $(where).append(b); });
   seg("#ptype", [["Single", 1], ["Double", 3], ["Triplet", 4], ["Rolling", 2]], (v) => { remember(); applyType(v); endEdit(); }); seg("#pbars", BARS.map((b) => [b, b]), setBars); seg("#pgrid", GRIDS, (v) => { cut = v; showPattern(); }); seg("#pslot", ["A", "B", "C", "D"].map((n, k) => [n, k]), useSlot); seg("#ptab", [["Note", "note"], ["Sound", "sound"], ["Groove", "groove"]], (v) => { tab = v; showPattern(); }); seg("#perase", [["Draw", 0], ["Erase", 1]], (v) => { erasing = !!v; showPattern(); });
   seg("#pscope", [["This note", "note"], ["Every beat", "beat"], ["Bar", "bar"], ["Loop", "loop"]], (v) => { scope = v; if (anchor) choose(anchor); showPattern(); });
   for (const f of FIELDS_OF_NOTE) { const k = new NoteKnob(f, true, f.name); noteKnobs.push(k); $("#pnote").append(k.e); }
   SOUND.forEach((list, lane) => { for (const x of list) { const [id, name] = x.split(":"), k = new LookKnob(index[id], lane, name); lookKnobs[lane].push(k); $(`#plook${lane}`).append(k.e); } });
-  const option = (to, value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; to.append(o); return o; };
   const what = $("#pcurve"); option(what, -1, "Edit the notes"); for (const [g, name] of [["k", "KICK"], ["b", "BASS"], ["d", "DRUMS"], ["x", "BLEND"], ["m", "MASTER"]]) { const group = document.createElement("optgroup"); group.label = `Curve: ${name}`; P.forEach((p, i) => { if (p.id[0] === g && p.curve !== 2) option(group, i, p.name).dataset.i = i; }); what.append(group); }
   what.onchange = () => { curve = +what.value; erasing = false; if (curve >= 0) { chosen.clear(); anchor = null; } showPattern(); };
-  for (const lane of [0, 1]) { const e = $(`#ppreset${lane}`); option(e, "", "Sound of the loop"); option(e, "own", "Own settings").hidden = true; starters.forEach((s, k) => option(e, k, `${lane ? s.bass : s.kick} (${s.style})`)); e.onchange = () => { remember(); wear(e.value === "" ? {} : presetLook(lane, +e.value), true); }; }
+  for (const lane of [0, 1]) { const e = $(`#ppreset${lane}`); option(e, "", "Sound of the loop"); option(e, "own", "Own settings").hidden = true; e.onchange = () => { remember(); wear(e.value === "" ? {} : presetLook(lane, e.value), true); }; } fillSoundChoices();
   DRUMS.forEach((name, k) => option($("#pdrum"), k + 2, name)); $("#pdrum").onchange = (e) => { drumKind = +e.target.value; if (anchor?.lane > BASS) { remember(); change((n) => { n.lane = drumKind; return n; }); } }; buildFills(seg, option);
   const type = $("#ptypeOf"); P[index.b_type].choices.forEach((name, v) => option(type, v, name)); type.onchange = () => { remember(); wear({ [index.b_type]: +type.value }); };
   $("#preverse").onclick = () => { const i = index[anchor?.lane ? "b_reverse" : "k_reverse"]; remember(); wear({ [i]: (anchor.look?.[i] ?? state[i]) ? 0 : 1 }); }; $("#preset").onclick = () => { remember(); wear({}, true); };

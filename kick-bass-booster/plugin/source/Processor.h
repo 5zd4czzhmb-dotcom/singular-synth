@@ -51,6 +51,11 @@ public:
     double tempo() const { return bpm.load (std::memory_order_relaxed); }
     juce::var pattern (int slot) const { const juce::ScopedLock l (nameLock); return loops[(size_t) slot]; }          // a flat list of numbers, see Pattern::read; void: the basic loop
     void setPattern (int slot, const juce::var&);
+    void tryPattern (int slot, const juce::var&);              // heard but not kept, until endAudition()
+    /** Plays another sound in place of the project's, which does not change: nothing is told to the host, nothing is saved. */
+    void audition (const Values&);
+    void endAudition();
+    bool auditioning() const { return trying.load (std::memory_order_relaxed); }
     bool exportLoop (const juce::File&, int what, double tempo, double sampleRate) const;     // WAV, 24 bits
     kbb::PatternPtr patternForExport() const { const juce::ScopedLock l (nameLock); return played[(size_t) value (kbb::G_SLOT)]; }
     SampleStore samples { engine };
@@ -65,6 +70,7 @@ private:
     static constexpr int kWords = (kbb::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
     static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
     template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (const auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) use (w * 32 + b); }
+    std::array<std::atomic<float>, kbb::P_COUNT> tried {}; std::atomic<bool> trying { false }, triedChanged { false };
     Flags audioDirty {}, uiDirty {};
     std::array<HostParam*, kbb::P_COUNT> hostParams {}; std::bitset<kbb::P_COUNT> inGesture;
     struct Key { int note; float velocity; }; juce::AbstractFifo keyFifo { 128 }; std::array<Key, 128> keys {};
