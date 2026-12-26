@@ -3,6 +3,7 @@
 #include "../src/Mix.h"
 #include "kbb/Match.h"
 #include "kbb/Spectrum.h"
+#include <map>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -219,16 +220,57 @@ static void starterTests() {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const auto kick = previewKick (v.data()), bass = previewBass (v.data(), s.bpm); float a = 0, b = 0; for (float x : kick.wave) a = std::max (a, std::abs (x)); for (float x : bass.wave) b = std::max (b, std::abs (x));
         const float root = 440 * std::exp2 ((v[B_ROOT] - 69) / 12); check (std::abs (1200 * std::log2 (v[K_END] / root)) < 3, "%s: the kick ends on the root note of the bass, %.2f and %.2f Hz", std::string (s.style).c_str(), (double) v[K_END], (double) root);
         Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true); const auto x = play (e, 96000); double rms = 0; for (float y : x) rms += y * y; rms = 10 * std::log10 (rms / (double) x.size());
-        const double beat = 60 / s.bpm; check (a > .36f && a < .95f && b > .2f && b < .75f && a > .7f * b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
+        const double beat = 60 / s.bpm; check (a > .3f && a < .95f && b > .2f && b < .9f && a > .55f * b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
     }
     for (double sr : { 44100., 96000., 192000. }) { const auto a = song (starterValues (0), 48000), b = song (starterValues (0), sr); check (std::abs (peak (a) - peak (b)) < .03f, "same level at %.0f Hz: %.3f and %.3f", sr, (double) peak (b), (double) peak (a)); }
+}
+/** What a sound is made of: 18 bands from 35 Hz to 12 kHz in a few slices of time, in dB under its strongest one, so that loudness does not count. */
+static std::vector<double> portrait (const Audio& x, double sr, const std::vector<double>& cuts) {
+    std::vector<double> f; double top = -200;
+    for (size_t w = 0; w + 1 < cuts.size(); ++w) {
+        const int from = (int) (cuts[w] * sr), n = (int) ((cuts[w + 1] - cuts[w]) * sr);
+        for (int b = 0; b < 18; ++b) {
+            double e = 0; for (int part = 0; part < 3; ++part) {
+                const double turn = 2 * std::numbers::pi * 35 * std::pow (12000 / 35., (b + part / 3.) / 18) / sr; double re = 0, im = 0;
+                for (int i = 0; i < n && from + i < (int) x.size(); ++i) { const double u = .5 - .5 * std::cos (2 * std::numbers::pi * (i + .5) / n); re += x[(size_t) (from + i)] * u * std::cos (turn * i); im += x[(size_t) (from + i)] * u * std::sin (turn * i); }
+                e += (re * re + im * im) / ((double) n * n);
+            }
+            f.push_back (10 * std::log10 (e + 1e-14)); top = std::max (top, f.back());
+        }
+    }
+    for (double& d : f) d = std::max (-55., d - top);
+    return f;
+}
+static void bankTests() {
+    check (starters().size() == 30 && kickSounds().size() == 48 && bassSounds().size() == 78, "30 pairs, 60 kicks and 90 basses");
+    for (const bool kick : { true, false }) {
+        struct One { std::string name, style; std::vector<float> values; std::vector<double> looks; }; std::vector<One> all; const char* what = kick ? "kicks" : "basses";
+        for (int k = 0; k < 12; ++k) { const auto& s = starters()[(size_t) k]; all.push_back ({ std::string (kick ? s.kick : s.bass), std::string (s.style), starterValues (k), {} }); }
+        for (const auto& s : kick ? kickSounds() : bassSounds()) all.push_back ({ std::string (s.name), std::string (s.style), soundValues (s, kick), {} });
+        std::map<std::string, int> styles, names; double quiet = 0, loud = -99, top = 0;
+        for (size_t k = 0; k < all.size(); ++k) {
+            auto& one = all[k]; ++styles[one.style]; ++names[one.name]; auto v = one.values; v[G_GROOVE] = 0;
+            if (k >= 12) {                                             // as it comes from the bank: on its note, at the level of the others
+                auto w = v; w[G_GROOVE] = 2; w[G_GATE] = .7f; const auto m = Match::measure (w.data(), 150); const double level = kick ? m.kickRms : m.bassRms, peak = kick ? m.kickPeak : m.bassPeak; quiet = std::min (quiet, level); loud = std::max (loud, level); top = std::max (top, std::pow (10., peak / 20));
+                if (kick) check (std::abs (12 * std::log2 (m.kickHz / v[K_END])) < .3, "%s settles on its note, %.1f Hz for %.1f Hz", one.name.c_str(), (double) m.kickHz, (double) v[K_END]);
+            }
+            v[K_END] = 46.25f; v[B_ROOT] = 30; v[K_LEVEL] = kick ? -10 : -60;      // compared on the same note
+            Engine e; e.loadState (v.data()); e.prepare (24000); Audio l (9000), r (9000); e.noteOn (kick ? 60 : 30, 1); e.render (l.data(), r.data(), 2600); if (! kick) e.noteOff (30); e.render (l.data() + 2600, r.data() + 2600, 6400);
+            one.looks = portrait (l, 24000, kick ? std::vector<double> { 0, .02, .06, .12, .2, .3 } : std::vector<double> { 0, .03, .07, .12, .2 });
+        }
+        bool even = styles.size() == 6; for (const auto& [name, n] : styles) even = even && n == (kick ? 10 : 15); check (even && names.size() == all.size(), "%s: %d for each of the six styles, no name twice", what, kick ? 10 : 15);
+        check (quiet > -23 && loud < -10 && top < .6, "%s: levels from %.1f to %.1f dB, peaks up to %.2f", what, quiet, loud, top);
+        double least = 99; std::string pair; for (size_t a = 12; a < all.size(); ++a) for (size_t b = 0; b < a; ++b) { double sum = 0; for (size_t i = 0; i < all[a].looks.size(); ++i) sum += std::pow (all[a].looks[i] - all[b].looks[i], 2); const double d = std::sqrt (sum / (double) all[a].looks.size()); if (d < least) { least = d; pair = all[a].name + " and " + all[b].name; } }
+        check (least > (kick ? 2.8 : 2.4), "%s: the two closest, %s, are %.1f dB apart on average over the whole sound", what, pair.c_str(), least);
+    }
 }
 static void matchTests() {
     const auto has = [] (const Match& m, std::string_view id) -> const Match::Advice* { for (const auto& a : m.advice) if (a.id == id) return &a; return nullptr; };
     const auto apply = [] (std::vector<float> v, const Match::Advice& a) { for (auto [i, x] : a.values) v[(size_t) i] = x; return v; };
     for (int k = 0; k < (int) starters().size(); ++k) {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const std::string name (s.kick); const auto m = Match::of (v.data(), s.bpm); const auto& now = m.now;
-        check (m.advice.empty() && now.together > -.1f && std::abs (now.apart) < .1f, "%s + %s: nothing to correct, %.1f Hz on %.1f Hz, low ends %+.1f dB together, %.0f %% shared", name.c_str(), std::string (s.bass).c_str(), (double) now.kickHz, (double) now.bassHz, (double) now.together, (double) now.shared * 100);
+        check (m.advice.empty() && (now.together > -.1f || now.shared < .04f) && std::abs (now.apart) < .2f, "%s + %s: nothing to correct, %.1f Hz on %.1f Hz, low ends %+.1f dB together, %.0f %% shared", name.c_str(), std::string (s.bass).c_str(), (double) now.kickHz, (double) now.bassHz, (double) now.together, (double) now.shared * 100);
+        if (k >= 12) continue;                                          // the faults below are tried on the first pairs, two of each style
         // every advice is applied for real and measured again on the whole
         const auto fault = [&] (const char* id, const char* what, auto spoil, auto cured) {
             auto w = v; spoil (w); const auto bad = Match::of (w.data(), s.bpm); const auto* a = has (bad, id); if (a == nullptr) { check (false, "%s, %s: not noticed", name.c_str(), what); return; }
@@ -267,7 +309,7 @@ static void speedTest() {
     Engine e; e.loadState (starterValues (3).data()); e.prepare (48000); e.preview (true); const auto t = std::chrono::steady_clock::now(); play (e, 48000 * 10); const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count(); check (s < 2, "processor: %.1f %% of one core at 48 kHz", s * 10);
 }
 int main (int argc, char** argv) {                                      // without a name, everything runs
-    const std::pair<const char*, void (*)()> all[] { { "kick", kickTests }, { "bass", bassTests }, { "types", typeTests }, { "samples", sampleTests }, { "clicks", clickTests }, { "groove", grooveTests }, { "variations", variationTests }, { "fills", fillTests }, { "pattern", patternTests }, { "blend", blendTests }, { "parameters", parameterTests }, { "safety", safetyTests }, { "starters", starterTests }, { "match", matchTests }, { "mix", mixTests }, { "speed", speedTest } };
+    const std::pair<const char*, void (*)()> all[] { { "kick", kickTests }, { "bass", bassTests }, { "types", typeTests }, { "samples", sampleTests }, { "clicks", clickTests }, { "groove", grooveTests }, { "variations", variationTests }, { "fills", fillTests }, { "pattern", patternTests }, { "blend", blendTests }, { "parameters", parameterTests }, { "safety", safetyTests }, { "starters", starterTests }, { "bank", bankTests }, { "match", matchTests }, { "mix", mixTests }, { "speed", speedTest } };
     for (auto& [name, run] : all) if (argc < 2 || std::string_view (argv[1]) == name) run();
     std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
 }

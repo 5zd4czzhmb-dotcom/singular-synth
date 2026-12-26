@@ -53,6 +53,13 @@ struct Starter { std::string_view style, kick, bass; double bpm; std::vector<std
 const std::vector<Starter>& starters();
 std::vector<float> starterValues (int index);                       // the whole state; parameters the starter does not name take their default
 
-std::string describeJson();                                         // parameters and starters, for the interface
+/** The rest of the bank: kicks and basses that stand alone, each on its own note. Settings that are not named take their default. */
+struct Sound { std::string_view style, name; int root; std::vector<std::pair<int, float>> values; };
+const std::vector<Sound>& kickSounds();
+const std::vector<Sound>& bassSounds();
+std::vector<float> soundValues (const Sound& sound, bool kick);     // the whole state
+std::vector<Starter> pairedStarters();                              // pairs made of these sounds; they follow the first twelve in starters()
+
+std::string describeJson();                                         // parameters, starters and sounds, for the interface
 
 } // namespace kbb

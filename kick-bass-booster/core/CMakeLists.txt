@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(KickBassCore LANGUAGES CXX)
-add_library(kbb_core STATIC src/Params.cpp src/Kick.cpp src/Bass.cpp src/Drum.cpp src/Pattern.cpp src/Sample.cpp src/Engine.cpp src/Match.cpp src/Spectrum.cpp)
+add_library(kbb_core STATIC src/Params.cpp src/Sounds.cpp src/Kick.cpp src/Bass.cpp src/Drum.cpp src/Pattern.cpp src/Sample.cpp src/Engine.cpp src/Match.cpp src/Spectrum.cpp)
 target_include_directories(kbb_core PUBLIC include)
 target_compile_features(kbb_core PUBLIC cxx_std_20)
 set_target_properties(kbb_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)

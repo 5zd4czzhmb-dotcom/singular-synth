@@ -186,7 +186,8 @@ std::string formatValue (int i, float v) {
 }
 
 const std::vector<Starter>& starters() {
-    static const std::vector<Starter> list {
+    static const std::vector<Starter> all = [] {
+    std::vector<Starter> list {
         // in every pair, the kick ends on the root note of the bass, and the phase makes their low ends add up at the tempo of the pair (see Match)
         // round kick with a long body; saw bass, soft filter, no dirt
         { "Progressive", "Clean Foundation", "Round Runner", 138, {
@@ -239,7 +240,10 @@ const std::vector<Starter>& starters() {
             { K_START, 6000 }, { K_END, 49 }, { K_SWEEP, 58 }, { K_CURVE, .65f }, { K_DECAY, 100 }, { K_SUSTAIN, .7f }, { K_TAIL, 108 }, { K_RELEASE, 18 }, { K_PUNCH, .8f }, { K_CLICK, .4f }, { K_CLIP, .7f }, { K_HARD, .8f }, { K_FOLD, .1f }, { K_AGGR, .45f }, { K_LEVEL, -7.5f },
             { B_TYPE, 4 }, { B_WAVE, 3 }, { B_ROOT, 31 }, { B_SUB, .35f }, { B_CUTOFF, 520 }, { B_RES, .6f }, { B_FENV, 4 }, { B_FTIME, 30 }, { B_ATTACK, .5f }, { B_DECAY, 70 }, { B_SUSTAIN, .55f }, { B_RELEASE, 5 }, { B_CRUSH, .3f }, { B_CLIP, .4f }, { B_HARD, .7f }, { B_LEVEL, -12 }, { B_POLARITY, 1 }, { X_PHASE, 30 }, { G_GROOVE, 4 }, { G_GATE, .6f } } },
     };
+    for (auto& s : pairedStarters()) list.push_back (std::move (s));
     return list;
+    }();
+    return all;
 }
 std::vector<float> starterValues (int index) {
     std::vector<float> v; for (const auto& p : paramTable()) v.push_back (p.def);
@@ -264,7 +268,17 @@ std::string describeJson() {
         const auto v = starterValues ((int) k); for (size_t i = 0; i < v.size(); ++i) { std::snprintf (num, sizeof num, "%s%g", i ? "," : "", (double) v[i]); s += num; }
         s += "]}";
     }
-    return s + "]}";
+    s += "]";
+    for (const bool kick : { true, false }) {                           // short: only what differs from the defaults
+        const auto& bank = kick ? kickSounds() : bassSounds(); s += kick ? ",\"kicks\":[" : ",\"basses\":[";
+        for (size_t k = 0; k < bank.size(); ++k) {
+            const auto v = soundValues (bank[k], kick); s += (k ? "," : "") + std::string ("{\"style\":") + quoted (bank[k].style) + ",\"name\":" + quoted (bank[k].name) + ",\"values\":{"; bool first = true;
+            for (size_t i = 0; i < v.size(); ++i) if (v[i] != info ((int) i).def) { std::snprintf (num, sizeof num, ":%g", (double) v[i]); s += (first ? "" : ",") + quoted (info ((int) i).id) + num; first = false; }
+            s += "}}";
+        }
+        s += "]";
+    }
+    return s + "}";
 }
 
 } // namespace kbb
