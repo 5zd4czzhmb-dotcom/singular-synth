@@ -44,3 +44,6 @@ JSON, valeurs en unités réelles rangées par identifiant (`"format": "kick-bas
 
 ## Interface
 Une page web autonome embarquée dans le VST3 (WebView2 sous Windows, WKWebView sous macOS). La version navigateur est la même page avec le moteur en WebAssembly. Les courbes affichées sont calculées par les vraies voix (`previewKick`, `previewBass`). Une page n'est montrée que lorsque ses commandes agissent sur le son.
+
+## Mesurer un morceau de référence
+`tools/measure.py extrait.wav` trouve le tempo et la place du kick, superpose les temps pour effacer ce qui ne se répète pas, puis donne longueur, chute de hauteur, note, attaque et brillance du kick, note, longueur et brillance de la basse, et leur équilibre. Le même outil mesure les rendus de `kbb_render` : on compare à méthode égale. Essayé sur les 30 paires, seules puis noyées dans nappe, charleston, mélodie et MP3 : tempo juste 30 fois sur 30, mesures inchangées pour environ 24. Il se trompe surtout quand le kick n'a presque pas de grave. Les extraits d'autres artistes servent à mesurer et n'entrent jamais dans le dépôt.
