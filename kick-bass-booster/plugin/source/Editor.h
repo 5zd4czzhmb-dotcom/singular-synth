@@ -1,0 +1,22 @@
+#pragma once
+#include "Processor.h"
+#include <juce_gui_extra/juce_gui_extra.h>
+
+/** The plugin window: a local page (web/) that exchanges messages with the processor. The sound does not depend on it. */
+class KbbEditor final : public juce::AudioProcessorEditor, private juce::Timer {
+public:
+    explicit KbbEditor (KbbProcessor&);
+    ~KbbEditor() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+private:
+    void timerCallback() override;
+    void receive (const juce::var&);
+    void send (const juce::var&);
+    void sendAll();
+    KbbProcessor& processor; juce::HyperlinkButton help; bool ready = false;
+   #if JUCE_WEB_BROWSER
+    std::unique_ptr<juce::WebBrowserComponent> web;
+   #endif
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KbbEditor)
+};

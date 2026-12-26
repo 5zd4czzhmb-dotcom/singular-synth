@@ -1,0 +1,52 @@
+#include "kbb/Kick.h"
+#include "kbb/Params.h"
+#include "Dsp.h"
+
+namespace kbb {
+
+KickShape KickShape::from (const float* p, float velocity, float semitones) {
+    KickShape s; const float tune = std::exp2 (semitones / 12);
+    s.start = p[K_START] * tune; s.end = p[K_END] * tune; s.sweep = p[K_SWEEP] / 1000; s.curve = p[K_CURVE];
+    s.attack = p[K_ATTACK] / 1000; s.decay = p[K_DECAY] / 1000; s.sustain = p[K_SUSTAIN]; s.sub = p[K_SUB]; s.tail = p[K_TAIL] / 1000; s.release = p[K_RELEASE] / 1000;
+    s.punch = p[K_PUNCH]; s.click = p[K_CLICK]; s.phase = p[K_PHASE] / 360; s.velocity = velocity;
+    return s;
+}
+float KickShape::pitchAt (float t) const {
+    // falls evenly in octaves when curve is 0, faster and faster at the beginning as it grows; the end pitch is reached exactly at `sweep`
+    const float x = std::min (1.f, t / sweep), left = std::pow (1 - x, 1 + 7 * curve);
+    return end * std::pow (start / end, left);
+}
+float KickShape::ampAt (float t) const {
+    const auto held = [this] (float at) {
+        if (at < attack) return at / attack;
+        const float x = std::min (1.f, (at - attack) / decay); return sustain + (1 - sustain) * (1 - x) * (1 - x);
+    };
+    if (t < tail) return held (t);
+    if (t >= tail + release) return 0;
+    return held (tail) * (.5f + .5f * std::cos (std::numbers::pi_v<float> * (t - tail) / release));
+}
+
+void KickVoice::start (const KickShape& s, float r) {
+    shape = s; rate = r; step = 1 / r; phase = s.phase; sample = 0; cycle = s.pitchAt (0) * step; seed = 0x2545F491u; playing = true; fade = 1; fadeStep = 0; clickLow = 0;
+    punchLevel = s.punch; punchFall = std::exp (-1 / (r * .012f)); clickLevel = s.click; clickEdge = 1 - std::exp (-kTwoPi * 1800 / r); clickFall = std::exp (-1 / (r * .0016f));
+}
+void KickVoice::stop() { if (playing && fadeStep == 0) fadeStep = step / .002f; }
+
+float KickVoice::next() {
+    under = 0; if (! playing) return 0;
+    const float t = (float) sample++ * step;
+    if (t >= shape.length() || fade <= 0) { playing = false; amount = 0; return 0; }
+    float x = std::sin (kTwoPi * (float) phase); const float amp = shape.ampAt (t), pure = x;
+    if ((sample & 7) == 1) cycleStep = (shape.pitchAt (t + 8 * step) * step - cycle) / 8;       // the pitch is computed every 8 samples, and straight in between
+    phase += (double) cycle; cycle += cycleStep; phase -= std::floor (phase);
+    if (punchLevel > 1e-4f) { x = std::tanh (x * (1 + 4 * punchLevel)) / std::tanh (1 + 4 * punchLevel) * (1 + .5f * punchLevel); punchLevel *= punchFall; }
+    if (clickLevel > 1e-4f) {                                           // the same noise at every hit, without its low end
+        seed = seed * 1664525u + 1013904223u; const float n = (float) (std::int32_t) seed / 2147483648.f;
+        clickLow += clickEdge * (n - clickLow); x += (n - clickLow) * clickLevel * .9f; clickLevel *= clickFall;
+    }
+    amount = amp * shape.velocity * fade; x *= amount; fade -= fadeStep;
+    const float landed = std::min (1.f, t / shape.sweep); under = pure * amount * shape.sub * landed * landed * landed;        // comes in as the pitch lands
+    return x;
+}
+
+} // namespace kbb

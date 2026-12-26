@@ -1,0 +1,55 @@
+#pragma once
+#include "Bass.h"
+#include "Groove.h"
+#include "Kick.h"
+#include "Params.h"
+#include <array>
+#include <atomic>
+#include <memory>
+
+namespace kbb {
+
+/** The whole instrument. After prepare(), nothing here allocates, locks or touches a file: every call may come from the audio thread. */
+class Engine {
+public:
+    static constexpr int kKickFrom = 60;                                // keys from this one play the kick (60: at its own pitch), keys below play the bass
+    static int latency (double sampleRate);                             // samples
+
+    Engine(); ~Engine();
+    void prepare (double sampleRate);
+    void setParam (int index, float real);
+    void loadState (const float* values);                               // P_COUNT values
+    float param (int index) const;
+
+    void noteOn (int note, float velocity);
+    void noteOff (int note);
+    void bend (float semitones);
+    void releaseAll();
+    void panic();                                                       // silence at once
+
+    /** Before each render: the host's clock at the first sample. */
+    void transport (double bpm, double quarters, bool playing);
+    /** Plays the groove while the host is stopped. */
+    void preview (bool on);
+    bool previewing() const;
+
+    void render (float* left, float* right, int samples);
+
+    enum Meter { kickPeak, bassPeak, outPeak, limiting, position, rolling, kMeters };     // peaks since the last read; limiting: how much is taken away, 0 to 1; position in quarter notes, -1 when stopped
+    void meters (float* out);                                           // any one thread
+
+private:
+    struct Impl; std::unique_ptr<Impl> impl;
+};
+
+/** What the interface draws: the sound itself, computed by the same voices. Not for the audio thread. */
+struct Preview {
+    static constexpr int kPoints = 1024, kBands = 160;
+    std::array<float, kPoints> wave {}, pitch {}, amp {};               // pitch in Hz for the kick, filter cutoff in Hz for the bass
+    std::array<float, kBands> spectrum {};                              // dB, 20 Hz to 20 kHz in equal musical steps, loudest at 0
+    float seconds = 0, strongest = 0;                                   // strongest partial, Hz
+};
+Preview previewKick (const float* params);
+Preview previewBass (const float* params, double bpm);
+
+} // namespace kbb

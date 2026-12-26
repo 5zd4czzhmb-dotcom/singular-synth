@@ -1,0 +1,159 @@
+#include "kbb/Params.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace kbb {
+
+const std::vector<ParamInfo>& paramTable() {
+    using enum Curve;
+    static const std::vector<ParamInfo> table {
+        { "k_start",   "KICK", "Start Pitch", "Hz", 100, 12000, 2200, exponential },
+        { "k_end",     "KICK", "End Pitch",   "Hz", 25, 120, 49, exponential },
+        { "k_sweep",   "KICK", "Sweep Time",  "ms", 5, 400, 70, exponential },
+        { "k_curve",   "KICK", "Pitch Curve", "%", 0, 1, .5f },
+        { "k_attack",  "KICK", "Attack",      "ms", .1f, 20, .3f, exponential },
+        { "k_decay",   "KICK", "Decay",       "ms", 5, 800, 180, exponential },
+        { "k_sustain", "KICK", "Sustain",     "%", 0, 1, .35f },
+        { "k_tail",    "KICK", "Tail Length", "ms", 30, 1000, 190, exponential },
+        { "k_release", "KICK", "Release",     "ms", 2, 400, 35, exponential },
+        { "k_punch",   "KICK", "Punch",       "%", 0, 1, .4f },
+        { "k_click",   "KICK", "Click",       "%", 0, 1, .2f },
+        { "k_sub",     "KICK", "Sub",         "%", 0, 1, .2f },
+        { "k_drive",   "KICK", "Drive",       "%", 0, 1, .15f },
+        { "k_lowpass", "KICK", "Low Pass",    "Hz", 200, 20000, 20000, exponential },
+        { "k_phase",   "KICK", "Phase",       "deg", 0, 360, 0 },
+        { "k_level",   "KICK", "Volume",      "dB", -60, 6, -4 },
+
+        { "b_wave",    "BASS", "Waveform",    "", 0, 3, 2, choice, { "Sine", "Triangle", "Saw", "Square" }, false },
+        { "b_sub",     "BASS", "Sub",         "%", 0, 1, .3f },
+        { "b_fm",      "BASS", "FM Amount",   "%", 0, 1, 0 },
+        { "b_ratio",   "BASS", "FM Ratio",    "x", .5f, 8, 2, exponential },
+        { "b_phase",   "BASS", "Phase",       "deg", 0, 360, 0 },
+        { "b_root",    "BASS", "Groove Note", "note", 24, 47, 29, choice },
+        { "b_pitch",   "BASS", "Pitch",       "st", -24, 24, 0 },
+        { "b_fine",    "BASS", "Fine Tune",   "ct", -100, 100, 0 },
+        { "b_penv",    "BASS", "Pitch Envelope", "st", 0, 48, 0 },
+        { "b_ptime",   "BASS", "Pitch Time",  "ms", 2, 300, 15, exponential },
+        { "b_cutoff",  "BASS", "Cutoff",      "Hz", 30, 18000, 320, exponential },
+        { "b_res",     "BASS", "Resonance",   "%", 0, 1, .25f },
+        { "b_fdrive",  "BASS", "Filter Drive", "%", 0, 1, 0 },
+        { "b_fenv",    "BASS", "Filter Envelope", "oct", 0, 8, 3 },
+        { "b_ftime",   "BASS", "Filter Time", "ms", 5, 1000, 70, exponential },
+        { "b_attack",  "BASS", "Attack",      "ms", .3f, 50, 1, exponential },
+        { "b_decay",   "BASS", "Decay",       "ms", 5, 1500, 150, exponential },
+        { "b_sustain", "BASS", "Sustain",     "%", 0, 1, .7f },
+        { "b_release", "BASS", "Release",     "ms", 2, 400, 8, exponential },
+        { "b_drive",   "BASS", "Distortion",  "%", 0, 1, .15f },
+        { "b_level",   "BASS", "Volume",      "dB", -60, 6, -7 },
+
+        { "g_groove",  "GROOVE", "Groove",    "", 0, 4, 2, choice, { "Off", "Offbeat", "Rolling", "Double", "Triplet" }, false },
+        { "g_gate",    "GROOVE", "Gate",      "%", .1f, 1, .75f },
+
+        { "x_freq",    "BLEND", "Crossover Frequency", "Hz", 40, 400, 110, exponential },
+        { "x_boost",   "BLEND", "Booster",    "%", 0, 1, 0 },
+        { "x_phase",   "BLEND", "Bass Phase", "deg", 0, 180, 0 },
+
+        { "m_level",   "MASTER", "Master",    "dB", -60, 6, 0 },
+        { "m_limit",   "MASTER", "Limiter",   "%", 0, 1, 0 },
+    };
+    return table;
+}
+
+static const ParamInfo& info (int i) { return paramTable()[(size_t) i]; }
+
+float sanitise (int i, float v) {
+    const auto& p = info (i);
+    if (! std::isfinite (v)) return p.def;
+    v = std::clamp (v, p.min, p.max);
+    return p.curve == Curve::choice ? std::round (v) : v;
+}
+float toReal (int i, float n) {
+    const auto& p = info (i);
+    if (! std::isfinite (n)) return p.def;
+    n = std::clamp (n, 0.f, 1.f);
+    return sanitise (i, p.curve == Curve::exponential ? p.min * std::pow (p.max / p.min, n) : p.min + n * (p.max - p.min));
+}
+float toNormalised (int i, float v) {
+    const auto& p = info (i); v = sanitise (i, v);
+    return p.curve == Curve::exponential ? std::log (v / p.min) / std::log (p.max / p.min) : (v - p.min) / (p.max - p.min);
+}
+int findParam (std::string_view id) {
+    const auto& t = paramTable();
+    const auto at = std::find_if (t.begin(), t.end(), [&] (const ParamInfo& p) { return p.id == id; });
+    return at == t.end() ? -1 : (int) (at - t.begin());
+}
+
+std::string formatValue (int i, float v) {
+    const auto& p = info (i); v = sanitise (i, v); char s[40];
+    if (! p.choices.empty()) return std::string (p.choices[(size_t) v]);
+    if (p.unit == "note") {
+        static const char* names[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        std::snprintf (s, sizeof s, "%s%d", names[(int) v % 12], (int) v / 12 - 1);
+    }
+    else if (p.unit == "%")  std::snprintf (s, sizeof s, "%.0f %%", (double) v * 100);
+    else if (p.unit == "Hz") { if (v >= 1000) std::snprintf (s, sizeof s, "%.2f kHz", (double) v / 1000); else std::snprintf (s, sizeof s, v < 100 ? "%.1f Hz" : "%.0f Hz", (double) v); }
+    else if (p.unit == "ms") std::snprintf (s, sizeof s, v < 10 ? "%.1f ms" : "%.0f ms", (double) v);
+    else if (p.unit == "dB") { if (v <= p.min) return "Off"; std::snprintf (s, sizeof s, "%.1f dB", (double) v); }
+    else if (p.unit == "x")  std::snprintf (s, sizeof s, "%.2f x", (double) v);
+    else if (p.unit == "deg") std::snprintf (s, sizeof s, "%.0f deg", (double) v);
+    else std::snprintf (s, sizeof s, "%.1f %s", (double) v, std::string (p.unit).c_str());
+    return s;
+}
+
+const std::vector<Starter>& starters() {
+    static const std::vector<Starter> list {
+        // round kick with a long body; saw bass, soft filter, no dirt
+        { "Progressive", "Clean Foundation", "Round Runner", 138, {
+            { K_START, 1500 }, { K_END, 46 }, { K_SWEEP, 95 }, { K_CURVE, .55f }, { K_DECAY, 230 }, { K_SUSTAIN, .5f }, { K_TAIL, 215 }, { K_RELEASE, 45 }, { K_PUNCH, .35f }, { K_CLICK, .12f }, { K_DRIVE, .08f }, { K_LEVEL, -4.5f }, { X_BOOST, .2f },
+            { B_WAVE, 2 }, { B_ROOT, 30 }, { B_SUB, .5f }, { B_CUTOFF, 190 }, { B_RES, .15f }, { B_FENV, 3.2f }, { B_FTIME, 90 }, { B_ATTACK, 1.5f }, { B_DECAY, 200 }, { B_SUSTAIN, .8f }, { B_RELEASE, 12 }, { B_DRIVE, .08f }, { B_LEVEL, -6.5f }, { G_GROOVE, 2 }, { G_GATE, .8f } } },
+        // darker kick, no click; square bass driven into the filter
+        { "Twilight", "Night Shift", "Burning Square", 146, {
+            { K_START, 2400 }, { K_END, 49 }, { K_SWEEP, 80 }, { K_CURVE, .65f }, { K_DECAY, 180 }, { K_SUSTAIN, .45f }, { K_TAIL, 180 }, { K_PUNCH, .55f }, { K_CLICK, .1f }, { K_DRIVE, .3f }, { K_LOWPASS, 6500 }, { K_LEVEL, -5.5f },
+            { B_WAVE, 3 }, { B_ROOT, 28 }, { B_SUB, .35f }, { B_CUTOFF, 260 }, { B_RES, .4f }, { B_FENV, 3.6f }, { B_FTIME, 60 }, { B_DECAY, 130 }, { B_SUSTAIN, .65f }, { B_DRIVE, .3f }, { B_FDRIVE, .45f }, { B_LEVEL, -10 }, { G_GROOVE, 2 }, { G_GATE, .75f } } },
+        // woody: a sine with a little FM whose filter closes slowly
+        { "Forest", "Root Hammer", "Wet Bark", 150, {
+            { K_START, 1100 }, { K_END, 47 }, { K_SWEEP, 60 }, { K_CURVE, .4f }, { K_DECAY, 150 }, { K_SUSTAIN, .3f }, { K_TAIL, 165 }, { K_RELEASE, 40 }, { K_PUNCH, .5f }, { K_CLICK, .3f }, { K_DRIVE, .2f }, { K_LOWPASS, 4200 }, { K_SUB, .4f }, { K_LEVEL, -5.5f }, { X_BOOST, .15f },
+            { B_WAVE, 1 }, { B_ROOT, 29 }, { B_SUB, .4f }, { B_FM, .38f }, { B_RATIO, 1.5f }, { B_PENV, 5 }, { B_PTIME, 25 }, { B_CUTOFF, 520 }, { B_RES, .45f }, { B_FENV, 2.4f }, { B_FTIME, 110 }, { B_ATTACK, 2 }, { B_DECAY, 170 }, { B_SUSTAIN, .5f }, { B_RELEASE, 14 }, { B_DRIVE, .22f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .7f } } },
+        // deep and hollow: low root, resonant filter, FM at the octave
+        { "Darkpsy", "Cellar Door", "Black Throat", 158, {
+            { K_START, 3800 }, { K_END, 44 }, { K_SWEEP, 50 }, { K_CURVE, .75f }, { K_DECAY, 140 }, { K_SUSTAIN, .4f }, { K_TAIL, 150 }, { K_RELEASE, 30 }, { K_PUNCH, .6f }, { K_CLICK, .25f }, { K_DRIVE, .4f }, { K_LOWPASS, 9000 }, { K_LEVEL, -6.5f },
+            { B_WAVE, 2 }, { B_ROOT, 26 }, { B_SUB, .25f }, { B_FM, .22f }, { B_RATIO, 2 }, { B_CUTOFF, 210 }, { B_RES, .62f }, { B_FENV, 4.2f }, { B_FTIME, 48 }, { B_DECAY, 120 }, { B_SUSTAIN, .55f }, { B_FDRIVE, .35f }, { B_DRIVE, .4f }, { X_BOOST, .3f }, { B_LEVEL, -11.5f }, { G_GROOVE, 2 }, { G_GATE, .68f } } },
+        // short and sharp, everything over before the next step
+        { "Hi-Tech", "Laser Tap", "Scalpel", 185, {
+            { K_START, 7000 }, { K_END, 54 }, { K_SWEEP, 42 }, { K_CURVE, .8f }, { K_DECAY, 90 }, { K_SUSTAIN, .3f }, { K_TAIL, 95 }, { K_RELEASE, 22 }, { K_PUNCH, .7f }, { K_CLICK, .5f }, { K_DRIVE, .25f }, { K_LEVEL, -4 },
+            { B_WAVE, 2 }, { B_ROOT, 31 }, { B_SUB, .2f }, { B_PENV, 12 }, { B_PTIME, 6 }, { B_CUTOFF, 240 }, { B_RES, .3f }, { B_FENV, 5 }, { B_FTIME, 26 }, { B_ATTACK, .5f }, { B_DECAY, 60 }, { B_SUSTAIN, .5f }, { B_RELEASE, 5 }, { B_DRIVE, .25f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .6f } } },
+        // clipped kick and metallic FM on a ternary grid
+        { "Psycore", "Bone Breaker", "Rust Engine", 200, {
+            { K_START, 5200 }, { K_END, 52 }, { K_SWEEP, 65 }, { K_CURVE, .6f }, { K_DECAY, 110 }, { K_SUSTAIN, .6f }, { K_TAIL, 115 }, { K_RELEASE, 20 }, { K_PUNCH, .8f }, { K_CLICK, .35f }, { K_SUB, .5f }, { K_DRIVE, .75f }, { K_LEVEL, -8.5f }, { X_BOOST, .2f },
+            { B_WAVE, 0 }, { B_ROOT, 28 }, { B_SUB, .15f }, { B_FM, .7f }, { B_RATIO, 3 }, { B_CUTOFF, 700 }, { B_RES, .35f }, { B_FENV, 3.5f }, { B_FTIME, 35 }, { B_ATTACK, .5f }, { B_DECAY, 80 }, { B_SUSTAIN, .6f }, { B_RELEASE, 6 }, { B_DRIVE, .7f }, { B_LEVEL, -11 }, { G_GROOVE, 4 }, { G_GATE, .62f } } },
+    };
+    return list;
+}
+std::vector<float> starterValues (int index) {
+    std::vector<float> v; for (const auto& p : paramTable()) v.push_back (p.def);
+    for (const auto& [i, x] : starters()[(size_t) index].values) v[(size_t) i] = sanitise (i, x);
+    return v;
+}
+
+std::string describeJson() {
+    std::string s = "{\"params\":["; char num[96];
+    const auto quoted = [] (std::string_view t) { return "\"" + std::string (t) + "\""; };
+    for (int i = 0; i < P_COUNT; ++i) {
+        const auto& p = info (i);
+        s += (i ? "," : "") + std::string ("{\"id\":") + quoted (p.id) + ",\"group\":" + quoted (p.group) + ",\"name\":" + quoted (p.name) + ",\"unit\":" + quoted (p.unit);
+        std::snprintf (num, sizeof num, ",\"min\":%g,\"max\":%g,\"def\":%g,\"curve\":%d", (double) p.min, (double) p.max, (double) p.def, (int) p.curve); s += num;
+        if (! p.choices.empty()) { s += ",\"choices\":["; for (size_t k = 0; k < p.choices.size(); ++k) s += (k ? "," : "") + quoted (p.choices[k]); s += "]"; }
+        s += "}";
+    }
+    s += "],\"starters\":[";
+    for (size_t k = 0; k < starters().size(); ++k) {
+        const auto& t = starters()[k]; std::snprintf (num, sizeof num, ",\"bpm\":%g,\"values\":[", t.bpm);
+        s += (k ? "," : "") + std::string ("{\"style\":") + quoted (t.style) + ",\"kick\":" + quoted (t.kick) + ",\"bass\":" + quoted (t.bass) + num;
+        const auto v = starterValues ((int) k); for (size_t i = 0; i < v.size(); ++i) { std::snprintf (num, sizeof num, "%s%g", i ? "," : "", (double) v[i]); s += num; }
+        s += "]}";
+    }
+    return s + "]}";
+}
+
+} // namespace kbb

@@ -1,0 +1,129 @@
+// Tests of the engine alone. Each one measures the sound that comes out.
+#include "kbb/Engine.h"
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+#include <numbers>
+#include <random>
+using namespace kbb;
+
+static long allocations = 0;
+void* operator new (std::size_t n) { ++allocations; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+
+static int failures = 0;
+template <typename... A> static void check (bool ok, const char* format, A... a) { if (! ok) ++failures; std::printf (ok ? "ok   " : "FAIL "); if constexpr (sizeof... (a) == 0) std::printf ("%s", format); else std::printf (format, a...); std::printf ("\n"); }
+using Audio = std::vector<float>;
+static Audio play (Engine& e, int n, int block = 256) { Audio l ((size_t) n), r ((size_t) n); for (int i = 0; i < n; i += block) e.render (&l[(size_t) i], &r[(size_t) i], std::min (block, n - i)); return l; }
+static float peak (const Audio& x, size_t from = 0, size_t to = ~size_t {}) { float p = 0; for (size_t i = from; i < std::min (to, x.size()); ++i) p = std::max (p, std::abs (x[i])); return p; }
+static double pitch (const Audio& x, double sr, size_t from, size_t to) {
+    double first = -1, last = 0; int n = 0; for (size_t i = from + 1; i < std::min (to, x.size()); ++i) if (x[i - 1] < 0 && x[i] >= 0) { last = (double) i - 1 + x[i - 1] / (double) (x[i - 1] - x[i]); if (first < 0) first = last; else ++n; }
+    return n ? n * sr / (last - first) : 0;
+}
+static double level (const Audio& x, double hz, double sr, size_t from, size_t n) {      // amplitude of one partial, very low leakage
+    double re = 0, im = 0, total = 0; for (size_t i = 0; i < n; ++i) { const double t = 2 * std::numbers::pi * (double) i / (double) n, w = .35875 - .48829 * std::cos (t) + .14128 * std::cos (2 * t) - .01168 * std::cos (3 * t), a = 2 * std::numbers::pi * hz * (double) i / sr; re += w * x[from + i] * std::cos (a); im += w * x[from + i] * std::sin (a); total += w; } return 2 * std::hypot (re, im) / total;
+}
+static void plainKick (Engine& e) { for (int i : { K_PUNCH, K_CLICK, K_DRIVE, K_SUB }) e.setParam (i, 0); e.setParam (K_LOWPASS, 20000); e.setParam (K_SUSTAIN, 1); e.setParam (K_LEVEL, -6); }
+static void plainBass (Engine& e) { for (int i : { B_SUB, B_FM, B_FENV, B_DRIVE, B_RES, B_PENV }) e.setParam (i, 0); e.setParam (B_CUTOFF, 18000); e.setParam (B_SUSTAIN, 1); e.setParam (B_LEVEL, -6); }
+static void settle (Engine& e) { play (e, 4096); }
+
+static void kickTests() {
+    for (double sr : { 44100., 48000., 96000. }) {
+        Engine e; e.prepare (sr); plainKick (e); e.setParam (K_END, 50); e.setParam (K_SWEEP, 60); e.setParam (K_TAIL, 600); settle (e); e.noteOn (60, 1); const auto x = play (e, (int) sr);
+        const double hz = pitch (x, sr, (size_t) (.08 * sr), (size_t) (.58 * sr)); check (std::abs (hz - 50) < .1, "kick ends on 50 Hz at %.0f Hz: %.3f", sr, hz);
+        check (peak (x, (size_t) ((.6 + .035) * sr) + (size_t) Engine::latency (sr) + 40) < 1e-4f, "kick is over when tail and release are over");
+    }
+    Engine e; plainKick (e); e.setParam (K_START, 1000); e.setParam (K_END, 100); e.setParam (K_SWEEP, 400); e.setParam (K_CURVE, 0); e.setParam (K_TAIL, 600); settle (e); e.noteOn (60, 1); const auto x = play (e, 48000);
+    const size_t mid = 9600 + (size_t) Engine::latency (48000); const double hz = pitch (x, 48000, mid - 480, mid + 480); check (std::abs (hz - 316.2) < 8, "even sweep: half way in octaves after half the time (316 Hz): %.1f", hz);
+    e.noteOn (72, 1); const auto up = play (e, 48000); check (std::abs (pitch (up, 48000, 21000, 28000) - 200) < .5, "the key an octave up plays the kick an octave up");
+    { Engine a; settle (a); a.noteOn (60, 1); auto one = play (a, 24000); a.noteOn (60, 1); auto two = play (a, 24000); float worst = 0; for (size_t i = 0; i < one.size(); ++i) worst = std::max (worst, std::abs (one[i] - two[i])); check (worst < 1e-4f, "every hit is the same: %g", (double) worst); }
+}
+
+static void bassTests() {
+    const char* names[] { "sine", "triangle", "saw", "square" };
+    for (int w = 0; w < 4; ++w) for (int note : { 24, 29, 41 }) {
+        Engine e; plainBass (e); e.setParam (B_WAVE, (float) w); settle (e); e.noteOn (note, 1); const auto x = play (e, 72000); const double hz = pitch (x, 48000, 12000, 72000), want = 440 * std::exp2 ((note - 69) / 12.);
+        check (std::abs (1200 * std::log2 (hz / want)) < 1, "%s, note %d in tune: %.2f Hz", names[w], note, hz);
+    }
+    for (int w = 1; w < 4; ++w) {       // a very high note, far above any bass: anything that is not a harmonic is folding
+        Engine e; plainBass (e); e.setParam (B_WAVE, (float) w); e.setParam (B_PITCH, 24); e.setParam (B_FINE, 37); settle (e); e.noteOn (59, .5f); const auto x = play (e, 60000); const double f = 440 * std::exp2 ((59 + 24 + .37 - 69) / 12); double worst = 0;
+        for (double hz = 100; hz < 18000; hz += 23.7) { const double near = hz / f - std::round (hz / f); if (std::abs (near * f) > 25) worst = std::max (worst, level (x, hz, 48000, 9000, 48000)); }
+        const double db = 20 * std::log10 (worst / level (x, f, 48000, 9000, 48000)); check (db < -70, "%s without folding at %.0f Hz: %.1f dB", names[w], f, db);
+    }
+    { Engine e; plainBass (e); e.setParam (B_WAVE, 3); e.setParam (B_CUTOFF, 200); settle (e); e.noteOn (45, 1); const auto x = play (e, 60000); const double a = level (x, 110, 48000, 9000, 48000), b = level (x, 990, 48000, 9000, 48000); Engine o; plainBass (o); o.setParam (B_WAVE, 3); settle (o); o.noteOn (45, 1); const auto y = play (o, 60000);
+      const double cut = 20 * std::log10 (b / a) - 20 * std::log10 (level (y, 990, 48000, 9000, 48000) / level (y, 110, 48000, 9000, 48000)); check (cut < -45 && cut > -60, "filter: 990 Hz lowered by %.1f dB more than 110 Hz with a 200 Hz cutoff", -cut); }
+    { Engine e; plainBass (e); settle (e); e.noteOn (29, 1); play (e, 12000); e.noteOff (29); const auto x = play (e, 12000); check (peak (x, 2400) < 1e-4f, "bass stops after its release"); }
+}
+
+static float roughest (const Audio& x) { float m = 0; for (size_t i = 3; i < x.size(); ++i) m = std::max (m, std::abs (x[i] - 3 * x[i - 1] + 3 * x[i - 2] - x[i - 3])); return m; }
+static void clickTests() {
+    { Engine e; plainBass (e); e.setParam (B_WAVE, 0); e.setParam (B_ATTACK, 5); settle (e); e.noteOn (36, 1); const float calm = roughest (play (e, 9600)); float worst = 0; for (int k = 0; k < 40; ++k) { e.noteOn (30 + k % 9, 1); worst = std::max (worst, roughest (play (e, 1000 + 37 * k))); } check (worst < .004f, "a bass note cut by the next one does not click: %.5f (one note alone %.5f)", (double) worst, (double) calm); }
+    { Engine e; plainKick (e); e.setParam (K_START, 100); e.setParam (K_END, 60); e.setParam (K_ATTACK, 5); settle (e); float worst = 0; for (int k = 0; k < 40; ++k) { e.noteOn (60, 1); worst = std::max (worst, roughest (play (e, 1500 + 61 * k))); } check (worst < .004f, "a kick cut by the next one does not click: %.5f", (double) worst); }
+    { Engine e; plainBass (e); e.setParam (B_WAVE, 0); settle (e); e.noteOn (36, 1); play (e, 9600); float worst = 0; std::mt19937 dice (3); for (int k = 0; k < 80; ++k) { const int i = std::array { B_CUTOFF, B_RES, B_DRIVE, B_LEVEL, M_LEVEL, X_FREQ, X_BOOST, X_PHASE, M_LIMIT, B_FDRIVE }[(size_t) (k % 10)]; e.setParam (i, toReal (i, (float) (dice() % 1000) / (i == B_DRIVE ? 3000 : 1000))); worst = std::max (worst, roughest (play (e, 960))); } check (worst < .02f, "knobs turned at random while a note plays do not click: %.5f", (double) worst); }
+}
+
+static std::vector<int> onsets (const std::vector<std::pair<long, GrooveEvent>>& all, GrooveEvent::Kind k) { std::vector<int> v; for (auto& [at, e] : all) if (e.kind == k) v.push_back ((int) at); return v; }
+static void grooveTests() {
+    std::array<GrooveEvent, Groove::kMax> out {}; const int perBeat[] { 0, 1, 3, 2, 2 };
+    for (double bpm : { 138., 145.37, 200. }) for (int pattern = 1; pattern <= 4; ++pattern) for (int block : { 1, 64, 441, 1024 }) {
+        const double sr = 44100, step = bpm / 60 / sr; Groove g; std::vector<std::pair<long, GrooveEvent>> all; const long total = (long) (32 / step) - 8;
+        std::mt19937 dice (9); for (long at = 0; at < total; at += block) { const double noise = ((double) (dice() % 2001) / 1000 - 1) * 1e-6; const int n = (int) std::min<long> (block, total - at); const int c = g.run (pattern, .75f, (double) at * step + noise, step, n, out); for (int i = 0; i < c; ++i) all.push_back ({ at + out[(size_t) i].offset, out[(size_t) i] }); }
+        const auto kicks = onsets (all, GrooveEvent::kick), bass = onsets (all, GrooveEvent::bass), offs = onsets (all, GrooveEvent::bassOff); bool ok = kicks.size() == 32 && (int) bass.size() == 32 * perBeat[pattern] && offs.size() == bass.size(); int worst = 0;
+        std::array<double, 4> steps {}; double length = 0; Groove::steps (pattern, steps, length);
+        for (size_t i = 0; ok && i < kicks.size(); ++i) worst = std::max (worst, std::abs (kicks[i] - (int) std::ceil ((double) i / step - 1e-6)));
+        for (size_t i = 0; ok && i < bass.size(); ++i) { const double q = (double) (i / (size_t) perBeat[pattern]) + steps[i % (size_t) perBeat[pattern]]; worst = std::max (worst, std::abs (bass[i] - (int) std::ceil (q / step - 1e-6))); worst = std::max (worst, std::abs (offs[i] - (int) std::ceil ((q + length * .75) / step - 1e-6))); }
+        for (size_t i = 1; i < all.size(); ++i) ok = ok && all[i].first >= all[i - 1].first;
+        if (! ok || worst > 1 || (bpm == 200 && block == 441)) check (ok && worst <= 1, "groove %d, %.2f BPM, blocks of %d: %zu kicks, %zu basses, at most %d sample away", pattern, bpm, block, kicks.size(), bass.size(), worst);
+    }
+    { Groove g; int kicks = 0; double q = 0; const double sr = 48000; for (int b = 0; b < 4000; ++b) { const double bpm = 140 + 40 * std::sin (b * .01), step = bpm / 60 / sr; const int c = g.run (2, .75f, q, step, 256, out); for (int i = 0; i < c; ++i) kicks += out[(size_t) i].kind == GrooveEvent::kick; q += step * 256 * (1 + .0005 * std::sin (b)); } check (kicks == (int) std::ceil (q), "moving tempo: %d kicks for %.2f beats", kicks, q); }
+    { Groove g; int kicks = 0; const double step = 150. / 60 / 48000; for (int loop = 0; loop < 5; ++loop) for (int b = 0; b < 300; ++b) { const int c = g.run (2, .75f, 4 + b * 256 * step, step, 256, out); for (int i = 0; i < c; ++i) kicks += out[(size_t) i].kind == GrooveEvent::kick; } check (kicks == 5 * 4, "host loop of 4 beats, 5 times: %d kicks", kicks); }
+    { auto take = [] (int block) { Engine e; e.loadState (starterValues (2).data()); e.prepare (48000); Audio all; for (int i = 0; i < 96000; i += block) { e.transport (150, i * 150. / 60 / 48000, true); const auto x = play (e, block, block); all.insert (all.end(), x.begin(), x.end()); } all.resize (96000); return all; };
+      const auto a = take (512), b = take (37); float worst = 0; for (size_t i = 0; i < a.size(); ++i) worst = std::max (worst, std::abs (a[i] - b[i])); check (worst < 2e-3f && peak (a) > .2f, "same loop with blocks of 512 and 37: %g apart", (double) worst); }
+    { Engine e; e.loadState (starterValues (0).data()); e.prepare (48000); e.transport (138, 3.2, true); play (e, 24000); e.transport (138, 3.9, false); play (e, 24000); check (peak (play (e, 4800)) < 1e-4f, "silence once the host stops"); e.preview (true); const auto x = play (e, 48000); check (peak (x) > .2f, "Play works with the host stopped"); e.preview (false); play (e, 24000); check (peak (play (e, 4800)) < 1e-4f, "and stops"); }
+    { Engine e; e.loadState (starterValues (0).data()); e.prepare (48000); e.setParam (K_LEVEL, -60); e.noteOn (45, 1); e.preview (true); play (e, 9600); const auto x = play (e, 48000); check (std::abs (pitch (x, 48000, 0, 48000) - 110) < 1, "a held key takes the bass over from the groove: %.1f Hz", pitch (x, 48000, 0, 48000)); }
+}
+
+static void blendTests() {
+    const auto plain = [] (Engine& e) { plainKick (e); plainBass (e); e.setParam (B_WAVE, 0); e.setParam (G_GROOVE, 0); };
+    { const auto take = [&] (float degrees) { Engine e; plain (e); e.setParam (X_PHASE, degrees); e.prepare (48000); e.noteOn (31, 1); return play (e, 48000); }; const auto zero = take (0), half = take (180), some = take (90); double same = 0, all = 0; for (size_t i = 9600; i < zero.size(); ++i) { same += (zero[i] + half[i]) * (zero[i] + half[i]); all += zero[i] * zero[i]; }
+      check (10 * std::log10 (same / all) < -40, "bass phase at 180 degrees turns the wave upside down: %.1f dB left over", 10 * std::log10 (same / all)); double dot = 0, a2 = 0, b2 = 0; for (size_t i = 9600; i < zero.size(); ++i) { dot += zero[i] * some[i]; a2 += zero[i] * zero[i]; b2 += some[i] * some[i]; } const double angle = std::acos (dot / std::sqrt (a2 * b2)) * 180 / std::numbers::pi; check (std::abs (angle - 90) < 4 && std::abs (a2 / b2 - 1) < .01, "at 90 degrees, a 49 Hz bass is turned by %.1f degrees at the same level", angle); }
+    { const auto lows = [&] (float boost, bool kick, int note) { Engine e; plain (e); e.setParam (X_BOOST, boost); e.setParam (B_LEVEL, -14); e.setParam (K_LEVEL, kick ? -60.f : -6.f); e.setParam (K_TAIL, 1000); e.setParam (K_DECAY, 800); e.prepare (48000); e.noteOn (note, 1); if (kick) e.noteOn (60, 1); const auto x = play (e, 48000); return level (x, 440 * std::exp2 ((note - 69) / 12.), 48000, 12000, 24000); };
+      const double up = 20 * std::log10 (lows (1, false, 31) / lows (0, false, 31)), high = 20 * std::log10 (lows (1, false, 59) / lows (0, false, 59)), room = 20 * std::log10 (lows (1, true, 31) / lows (0, true, 31));
+      check (up > 3.5 && up < 6.5 && high < up - 2, "Booster lifts a 49 Hz bass by %.1f dB, a 247 Hz one by %.1f dB", up, high); check (room < -4, "and lowers it by %.1f dB while the kick sounds", -room); }
+    { float top = 0; Engine e; e.loadState (starterValues (5).data()); e.setParam (M_LIMIT, 1); e.setParam (M_LEVEL, 6); e.prepare (48000); e.preview (true); const auto x = play (e, 96000); top = peak (x); float m[Engine::kMeters]; e.meters (m); check (top <= .895f && m[Engine::limiting] > .1f, "limiter pushed to the end: peak %.3f, %.0f %% taken away", (double) top, (double) m[Engine::limiting] * 100); }
+    { Engine a, b; for (auto* e : { &a, &b }) { plain (*e); e->setParam (K_LEVEL, -12); } b.setParam (M_LIMIT, .0001f); a.prepare (48000); b.prepare (48000); a.noteOn (60, 1); b.noteOn (60, 1); const auto x = play (a, 24000), y = play (b, 24000); float worst = 0; for (size_t i = 0; i < x.size(); ++i) worst = std::max (worst, std::abs (x[i] - y[i])); check (worst < 1e-3f, "a quiet sound goes through the limiter untouched: %g", (double) worst); }
+}
+
+static Audio song (const std::vector<float>& v, double sr = 48000) { Engine e; e.loadState (v.data()); e.prepare (sr); e.transport (150, 0, false); e.preview (true); Audio x = play (e, (int) (sr * 1.6)); e.preview (false); e.bend (0); return x; }
+static void parameterTests() {
+    std::vector<float> base = starterValues (3); base[B_PENV] = 7; base[G_GROOVE] = 2; const auto a = song (base); int silent = 0;
+    for (int i = 0; i < P_COUNT; ++i) { auto v = base; const float n = toNormalised (i, v[(size_t) i]); v[(size_t) i] = toReal (i, n > .5f ? n - .3f : n + .3f); const auto b = song (v); double d = 0, s = 0; for (size_t k = 1; k < a.size(); ++k) { const double x = a[k] - a[k - 1], y = b[k] - b[k - 1]; d += (x - y) * (x - y); s += x * x; } const double db = 10 * std::log10 (d / s + 1e-12); if (db < -45) { ++silent; std::printf ("     %s barely changes the sound: %.1f dB\n", std::string (paramTable()[(size_t) i].id).c_str(), db); } }
+    check (silent == 0, "all %d parameters change the sound", (int) P_COUNT);
+    bool round = true; for (int i = 0; i < P_COUNT; ++i) for (float n : { 0.f, .21f, .5f, 1.f }) { const float r = toReal (i, n); round = round && std::abs (toReal (i, toNormalised (i, r)) - r) <= 1e-3f * std::max (1.f, std::abs (r)); round = round && findParam (paramTable()[(size_t) i].id) == i; } check (round, "values survive the trip to the host and back");
+}
+static void safetyTests() {
+    std::mt19937 dice (11); const auto roll = [&] { return (float) (dice() % 10001) / 10000; }; float top = 0; bool finite = true;
+    for (int k = 0; k < 150; ++k) { Engine e; for (int i = 0; i < P_COUNT; ++i) e.setParam (i, toReal (i, k % 3 ? roll() : std::round (roll()))); e.prepare (k % 2 ? 44100 : 96000); e.transport (60 + 200 * roll(), 0, false); e.preview (true); for (int j = 0; j < 12; ++j) { const int i = (int) (dice() % P_COUNT); e.setParam (i, toReal (i, roll())); e.noteOn ((int) (dice() % 128), roll()); for (float v : play (e, 1500, 1 + (int) (dice() % 600))) { finite = finite && std::isfinite (v); top = std::max (top, std::abs (v)); } } }
+    check (finite && top <= 1, "150 random sounds, knobs and keys: always finite, peak %.3f", (double) top);
+    { Engine e; e.setParam (B_CUTOFF, std::nanf ("")); check (std::isfinite (e.param (B_CUTOFF)), "a value that is not a number is refused"); }
+    { Engine e; e.loadState (starterValues (5).data()); e.prepare (48000); Audio l (512), r (512); const long before = allocations; e.preview (true); for (int k = 0; k < 400; ++k) { e.setParam (k % P_COUNT, toReal (k % P_COUNT, .4f)); e.noteOn (30 + k % 60, .8f); e.transport (150, k, k % 7 == 0); e.render (l.data(), r.data(), 512); e.noteOff (30 + k % 60); } check (allocations == before, "no memory allocated while playing: %ld", allocations - before); }
+}
+static void starterTests() {
+    for (int k = 0; k < (int) starters().size(); ++k) {
+        const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const auto kick = previewKick (v.data()), bass = previewBass (v.data(), s.bpm); float a = 0, b = 0; for (float x : kick.wave) a = std::max (a, std::abs (x)); for (float x : bass.wave) b = std::max (b, std::abs (x));
+        Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true); const auto x = play (e, 96000); double rms = 0; for (float y : x) rms += y * y; rms = 10 * std::log10 (rms / (double) x.size());
+        const double beat = 60 / s.bpm; check (a > .45f && a < .95f && b > .2f && b < .75f && a > b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
+    }
+    for (double sr : { 44100., 96000., 192000. }) { const auto a = song (starterValues (0), 48000), b = song (starterValues (0), sr); check (std::abs (peak (a) - peak (b)) < .03f, "same level at %.0f Hz: %.3f and %.3f", sr, (double) peak (b), (double) peak (a)); }
+}
+static void speedTest() {
+    Engine e; e.loadState (starterValues (3).data()); e.prepare (48000); e.preview (true); const auto t = std::chrono::steady_clock::now(); play (e, 48000 * 10); const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count(); check (s < 2, "processor: %.1f %% of one core at 48 kHz", s * 10);
+}
+int main (int argc, char** argv) {                                      // without a name, everything runs
+    const std::pair<const char*, void (*)()> all[] { { "kick", kickTests }, { "bass", bassTests }, { "clicks", clickTests }, { "groove", grooveTests }, { "blend", blendTests }, { "parameters", parameterTests }, { "safety", safetyTests }, { "starters", starterTests }, { "speed", speedTest } };
+    for (auto& [name, run] : all) if (argc < 2 || std::string_view (argv[1]) == name) run();
+    std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
+}

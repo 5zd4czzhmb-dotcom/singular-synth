@@ -1,0 +1,65 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <kbb/Engine.h>
+#include <atomic>
+#include <bitset>
+
+class HostParam;
+
+/** Connects the engine to the host: MIDI, transport, automation, project recall. The values live in `real`, in real units; any thread may write them. */
+class KbbProcessor final : public juce::AudioProcessor {
+public:
+    KbbProcessor();
+    void prepareToPlay (double, int) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlock (juce::AudioBuffer<double>&, juce::MidiBuffer&) override { jassertfalse; }
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "KICK BASS BOOSTER"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 1.5; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return getName(); }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // ---- message thread, used by the editor
+    using Values = std::array<float, kbb::P_COUNT>;
+    float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
+    Values values() const { Values v; for (int i = 0; i < kbb::P_COUNT; ++i) v[(size_t) i] = value (i); return v; }
+    void editParam (int index, float real);                    // a knob moved in the interface
+    void endGestures();
+    void load (const Values&);                                 // a whole sound: the host is told about every value that changes
+    void playNote (int note, float velocity);                  // velocity 0: note off
+    void play (bool on) { engine.preview (on); }
+    bool playing() const { return engine.previewing(); }
+    const juce::AudioProcessorParameter* hostParameter (int i) const;
+    std::vector<int> takeChangesForUi();
+    bool takeFullRefresh() { return fullRefresh.exchange (false); }
+    juce::var names() const { const juce::ScopedLock l (nameLock); return soundNames; }
+    void setNames (const juce::var& v) { const juce::ScopedLock l (nameLock); soundNames = v; }
+    void meters (float* out) { engine.meters (out); }
+    double tempo() const { return bpm.load (std::memory_order_relaxed); }
+    int editorWidth = 0;                                       // 0: never opened
+
+private:
+    friend class HostParam;
+    void hostSetParam (int index, float real);                 // any thread
+    void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
+
+    kbb::Engine engine; std::array<std::atomic<float>, kbb::P_COUNT> real; std::atomic<double> bpm { 145 };
+    static constexpr int kWords = (kbb::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
+    static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
+    template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (const auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) use (w * 32 + b); }
+    Flags audioDirty {}, uiDirty {};
+    std::array<HostParam*, kbb::P_COUNT> hostParams {}; std::bitset<kbb::P_COUNT> inGesture;
+    struct Key { int note; float velocity; }; juce::AbstractFifo keyFifo { 128 }; std::array<Key, 128> keys {};
+    juce::CriticalSection nameLock; juce::var soundNames; std::atomic<bool> fullRefresh { false };
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KbbProcessor)
+};
