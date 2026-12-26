@@ -1,9 +1,10 @@
 // C interface between the engine and JavaScript: one module instance is one engine.
 #include "kbb/Engine.h"
+#include <algorithm>
 #include <emscripten/emscripten.h>
 using namespace kbb;
 #define API extern "C" EMSCRIPTEN_KEEPALIVE
-static Engine engine; static float left[4096], right[4096], state[P_COUNT], meter[Engine::kMeters]; static std::string json; static Preview picture;
+static Engine engine; static float left[4096], right[4096], state[P_COUNT], meter[Engine::kMeters]; static std::string json; static Preview picture; static std::vector<float> incoming; static SamplePtr sounds[2];
 API void kb_prepare (double sr) { engine.prepare (sr); }
 API float* kb_left() { return left; }
 API float* kb_right() { return right; }
@@ -20,6 +21,11 @@ API void kb_play (int on) { engine.preview (on != 0); }
 API float* kb_meters() { engine.meters (meter); return meter; }
 API int kb_meter_count() { return Engine::kMeters; }
 API const char* kb_describe() { json = describeJson(); return json.c_str(); }
-API const float* kb_kick() { picture = previewKick (state); return picture.wave.data(); }                     // wave, pitch, amp, spectrum, seconds, strongest: one block
-API const float* kb_bass (double bpm) { picture = previewBass (state, bpm); return picture.wave.data(); }
+API const float* kb_kick() { picture = previewKick (state, sounds[0]); return picture.wave.data(); }                     // wave, pitch, amp, spectrum, seconds, strongest: one block
+API const float* kb_bass (double bpm) { picture = previewBass (state, bpm, sounds[1]); return picture.wave.data(); }
 API int kb_picture_size() { return (int) (sizeof (Preview) / sizeof (float)); }
+API float* kb_incoming (int n) { incoming.resize ((size_t) n); return incoming.data(); }                      // fill it, then kb_sample
+API int kb_sample (int slot, int n, double rate) {                      // the key it sounds like, or -1 when nothing can be heard; no frames: removes the sound
+    const float* one = incoming.data(); auto s = n > 0 ? Sample::make (&one, 1, n, rate) : nullptr; incoming = {}; if (n > 0 && ! s) return -1;
+    sounds[slot] = s; engine.setSample ((Engine::Slot) slot, s); return s ? std::clamp (detectNote (*s, 36), 12, 83) : 0;
+}

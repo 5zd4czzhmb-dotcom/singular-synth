@@ -9,6 +9,7 @@ class KickBassCore {
     const x = this.x;
     if (m.t === "p") x.kb_param(m.i, m.v);
     else if (m.t === "load") { new Float32Array(x.memory.buffer, x.kb_state(), x.kb_count()).set(m.state); x.kb_load(); }
+    else if (m.t === "sample") { const at = x.kb_incoming(m.data.length); new Float32Array(x.memory.buffer, at, m.data.length).set(m.data); x.kb_sample(m.slot, m.data.length, m.rate); }
     else if (m.t === "on") x.kb_on(m.n, m.v);
     else if (m.t === "off") x.kb_off(m.n);
     else if (m.t === "tempo") x.kb_tempo(m.bpm);

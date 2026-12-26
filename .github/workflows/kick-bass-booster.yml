@@ -50,11 +50,14 @@ jobs:
           W="$GITHUB_WORKSPACE"; if [ "$RUNNER_OS" = Windows ]; then W=$(cygpath -m "$W"); extra="-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$W/packages"; fi
           cmake -B "$W/b/plugin" -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_UI="$W/b/web/plugin.html" ${{ matrix.args }} $extra
       - name: Build
-        run: cmake --build ../b/plugin --config Release --parallel 4 --target KickBassBooster_VST3 kbb_host_test
+        run: cmake --build ../b/plugin --config Release --parallel 4 --target KickBassBooster_VST3 kbb_host_test kbb_store_test
       - name: Find the results
         run: |
           cd "$GITHUB_WORKSPACE"; V=$(find "$PWD/b/plugin" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/b/plugin" -name "kbb_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -m "$V"); T=$(cygpath -m "$T"); fi
           echo "V=$V" >> "$GITHUB_ENV"; echo "T=$T" >> "$GITHUB_ENV"
+      - name: Import and project recall
+        run: |
+          S=$(find ../b/plugin -name "kbb_store_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); "$S"
       - name: Loaded like a DAW does
         run: '"$T" "$V"'
       - name: Window, with a picture

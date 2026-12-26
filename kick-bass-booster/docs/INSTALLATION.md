@@ -1,6 +1,6 @@
 # Installer KICK BASS BOOSTER dans FL Studio
 
-Version 0.1, premier essai : garde une copie de tes projets importants avant de l'utiliser.
+Version 0.2, version d'essai : garde une copie de tes projets importants avant de l'utiliser.
 
 ## Windows (10 ou 11, 64 bits)
 1. Ferme FL Studio et décompresse `KICK-BASS-BOOSTER-Windows.zip`.
@@ -19,6 +19,8 @@ Le plugin n'est pas signé. Si Windows bloque le zip : clic droit, **Propriété
 - Lance la lecture dans FL Studio : le kick et la basse suivent le tempo. Groove **Off** pour tout jouer depuis le piano roll.
 - Piano roll : à partir de **C5**, le kick ; en dessous, la basse.
 - Potard : glisse vers le haut ou le bas, **Maj** pour la précision, double-clic pour la valeur de départ.
+
+- Pages **Kick** et **Bass** (type **Sample**) : bouton **Import**, ou glisse un fichier sur la page.
 
 ## À vérifier dans FL Studio
 - Le plugin apparaît, s'ouvre et joue.

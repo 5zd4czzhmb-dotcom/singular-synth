@@ -8,9 +8,11 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 44 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 6 sons de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste grandira (`b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 99 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
-- `Bass` : oscillateur anti-repliement, sub, FM, filtre en échelle avec sa saturation, enveloppes de volume, filtre et hauteur.
+- `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
+- `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
+- `Shape` : distorsions (x4) et partie linéaire de chaque bus, avec l'image stéréo. La largeur ne change jamais la somme mono, et rien ne s'élargit sous **Mono Under**.
 - `Groove` : motifs fixes d'un temps (phase 1) calculés depuis la position de l'hôte, à l'échantillon près. Triplet est une vraie division par trois.
 - `Engine` : voix, suréchantillonnage x4, partage du grave, limiteur.
 - Après `prepare()`, le moteur n'alloue rien, ne verrouille rien et ne touche à aucun fichier. Un test compte les allocations.
@@ -22,7 +24,7 @@ Sous **Crossover**, la basse s'efface pendant que le kick sonne, et **Booster** 
 Les notes à partir de 60 (C5 dans FL Studio) jouent le kick, celles en dessous la basse. Une note de basse tenue prend la place de la basse du groove. Latence déclarée : 100 échantillons à 48 kHz.
 
 ## État sauvegardé
-JSON, valeurs en unités réelles rangées par identifiant (`"format": "kick-bass-booster"`). Une valeur absente prend celle de départ, une valeur inconnue est ignorée : les anciens projets restent lisibles.
+JSON, valeurs en unités réelles rangées par identifiant (`"format": "kick-bass-booster"`). Une valeur absente prend celle de départ, une valeur inconnue est ignorée : les anciens projets restent lisibles. Les samples importés sont dans le projet, en FLAC 24 bits.
 
 ## Interface
 Une page web autonome embarquée dans le VST3 (WebView2 sous Windows, WKWebView sous macOS). La version navigateur est la même page avec le moteur en WebAssembly. Les courbes affichées sont calculées par les vraies voix (`previewKick`, `previewBass`). Une page n'est montrée que lorsque ses commandes agissent sur le son.

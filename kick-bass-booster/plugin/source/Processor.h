@@ -1,6 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <kbb/Engine.h>
+#include "SampleStore.h"
 #include <atomic>
 #include <bitset>
 
@@ -29,6 +29,9 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+private:
+    kbb::Engine engine;                                        // first: the samples hand their sounds to it
+public:
     // ---- message thread, used by the editor
     using Values = std::array<float, kbb::P_COUNT>;
     float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
@@ -46,6 +49,7 @@ public:
     void setNames (const juce::var& v) { const juce::ScopedLock l (nameLock); soundNames = v; }
     void meters (float* out) { engine.meters (out); }
     double tempo() const { return bpm.load (std::memory_order_relaxed); }
+    SampleStore samples { engine };
     int editorWidth = 0;                                       // 0: never opened
 
 private:
@@ -53,7 +57,7 @@ private:
     void hostSetParam (int index, float real);                 // any thread
     void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
 
-    kbb::Engine engine; std::array<std::atomic<float>, kbb::P_COUNT> real; std::atomic<double> bpm { 145 };
+    std::array<std::atomic<float>, kbb::P_COUNT> real; std::atomic<double> bpm { 145 };
     static constexpr int kWords = (kbb::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
     static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
     template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (const auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) use (w * 32 + b); }

@@ -10,7 +10,7 @@ bash wasm/build.sh build/web && build/core/kbb_render --table > build/web/table.
 python3 web/build.py build/web build/web/table.json
 # plugin (JUCE 9.0.7 est téléchargé si JUCE_DIR est vide)
 cmake -B build/plugin -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_UI=$PWD/build/web/plugin.html
-cmake --build build/plugin --config Release --target KickBassBooster_VST3 kbb_host_test
+cmake --build build/plugin --config Release --target KickBassBooster_VST3 kbb_host_test kbb_store_test
 ```
 
 Sous Windows, ajouter `-DJUCE_WEBVIEW2_PACKAGE_LOCATION=<dossier>` avec le paquet NuGet Microsoft.Web.WebView2. La recette exacte est dans `.github/workflows/kick-bass-booster.yml`, qui compile et teste chaque envoi sur la branche `kick-bass-booster`.
