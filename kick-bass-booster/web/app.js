@@ -16,7 +16,7 @@ function format(i, v) {
     case "%": return `${Math.round(v * 100)} %`;
     case "Hz": return v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${v.toFixed(v < 100 ? 1 : 0)} Hz`;
     case "ms": return `${v.toFixed(v < 10 ? 1 : 0)} ms`;
-    case "dB": return v <= p.min ? "Off" : `${v.toFixed(1)} dB`;
+    case "dB": return v <= -60 ? "Off" : `${v.toFixed(1)} dB`;
     case "x": return `${v.toFixed(2)} x`;
     case "deg": return `${Math.round(v)}°`;
     default: return `${v.toFixed(1)} ${p.unit}`;
@@ -51,7 +51,7 @@ class Knob {
   to(n) { const v = real(this.i, n); if (v !== state[this.i]) set(this.i, v); }
   arc(a, b) { const at = (x) => { const r = (135 + 270 * x) * Math.PI / 180; return `${(28 + 24.5 * Math.cos(r)).toFixed(2)} ${(28 + 24.5 * Math.sin(r)).toFixed(2)}`; }; return `M${at(a)}A24.5 24.5 0 ${b - a > .667 ? 1 : 0} 1 ${at(b)}`; }
   show() {
-    const n = norm(this.i, state[this.i]), text = format(this.i, state[this.i]), r = (135 + 270 * n) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), two = P[this.i].min < 0 && P[this.i].unit !== "dB";
+    const n = norm(this.i, state[this.i]), text = format(this.i, state[this.i]), r = (135 + 270 * n) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), two = P[this.i].min === -P[this.i].max;
     this.v.setAttribute("d", two ? this.arc(Math.min(.5, n), Math.max(.5, n) + .002) : this.arc(0, Math.max(n, .002))); this.h.setAttribute("d", `M${28 + 6 * c} ${28 + 6 * s}L${28 + 13.5 * c} ${28 + 13.5 * s}`);
     this.b.textContent = text; this.e.setAttribute("aria-valuenow", Math.round(n * 100)); this.e.setAttribute("aria-valuetext", text);
   }

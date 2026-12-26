@@ -54,23 +54,16 @@ struct Ladder {
     std::array<float, 4> s {}; float G = 0, b = 1;
     void reset() { s.fill (0); }
     void tune (float hz, float rate) { const float g = std::tan (std::numbers::pi_v<float> * std::min (hz, rate * .45f) / rate); G = g / (1 + g); b = 1 / (1 + g); }
-    float process (float x, float resonance) {
+    float process (float x, float resonance, int mode = 0) {            // mode: low, band or high pass
         const float k = 3.85f * resonance;
         const float state = b * (G * G * G * s[0] + G * G * s[1] + G * s[2] + s[3]);
         const float y4 = (G * G * G * G * x + state) / (1 + k * G * G * G * G);
         float u = std::tanh ((x - k * y4) * .5f) * 2.f + kHush;
-        for (auto& z : s) { const float v = (u - z) * G, y = v + z; z = y + v; u = y; }
+        const float in = u; float y[4]; int n = 0;
+        for (auto& z : s) { const float v = (u - z) * G; u = v + z; z = u + v; y[n++] = u; }
+        if (mode == 1) return 3 * (y[1] - 2 * y[2] + y[3]) * (1 + .3f * k);
+        if (mode == 2) return in - 4 * y[0] + 6 * y[1] - 4 * y[2] + y[3];
         return u * (1 + .6f * k);                                       // gives back part of the bass that resonance takes away
-    }
-};
-
-/** Two-pole Butterworth low pass. */
-struct LowPass {
-    float a = 0, b = 0, g = 0, h = 1;
-    void reset() { a = b = 0; }
-    void tune (float hz, float rate) { g = std::tan (std::numbers::pi_v<float> * std::min (hz, rate * .45f) / rate); h = 1 / (1 + g * (g + std::numbers::sqrt2_v<float>)); }
-    float process (float x) {
-        const float v1 = h * (a + g * (x + kHush - b)), v2 = b + g * v1; a = 2 * v1 - a; b = 2 * v2 - b; return v2;
     }
 };
 
@@ -79,6 +72,24 @@ struct Drive {
     float gain = 1, scale = 1, mix = 0;
     void set (float amount) { gain = std::exp2 (amount * 5.f); scale = 1 / std::tanh (gain); mix = std::min (1.f, amount * 8.f); }
     float process (float x) const { return mix < 1e-5f ? x : x + mix * (std::tanh (x * gain) * scale - x); }
+};
+
+/** Two-pole filter whose shape can change while it plays. A shelf or bell at 0 dB leaves the sound untouched. */
+struct Svf {
+    float a = 0, b = 0, a1 = 1, a2 = 0, a3 = 0, m0 = 1, m1 = 0, m2 = 0;
+    void reset() { a = b = 0; }
+    void low (float hz, float rate, float k) { coefficients (warp (hz, rate), k); m0 = m1 = 0; m2 = 1; }                       // k: 1 / Q
+    void high (float hz, float rate, float k) { coefficients (warp (hz, rate), k); m0 = 1; m1 = -k; m2 = -1; }
+    void band (float hz, float rate, float k) { coefficients (warp (hz, rate), k); m0 = m2 = 0; m1 = k; }
+    void bell (float hz, float rate, float q, float db) { const float A = std::exp2 (db * .0830482f), k = 1 / (q * A); coefficients (warp (hz, rate), k); m0 = 1; m1 = k * (A * A - 1); m2 = 0; }
+    void lowShelf (float hz, float rate, float db) { const float A = std::exp2 (db * .0830482f); coefficients (warp (hz, rate) / std::sqrt (A), 1.4142f); m0 = 1; m1 = 1.4142f * (A - 1); m2 = A * A - 1; }
+    void highShelf (float hz, float rate, float db) { const float A = std::exp2 (db * .0830482f); coefficients (warp (hz, rate) * std::sqrt (A), 1.4142f); m0 = A * A; m1 = 1.4142f * (1 - A) * A; m2 = 1 - A * A; }
+    float process (float x) {
+        const float v3 = x + kHush - b, v1 = a1 * a + a2 * v3, v2 = b + a2 * a + a3 * v3; a = 2 * v1 - a; b = 2 * v2 - b; return m0 * x + m1 * v1 + m2 * v2;
+    }
+private:
+    static float warp (float hz, float rate) { return std::tan (std::numbers::pi_v<float> * std::min (hz, rate * .45f) / rate); }
+    void coefficients (float g, float k) { a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2; }
 };
 
 /** One-pole low pass; the input minus its output is the matching high pass. */
@@ -104,18 +115,17 @@ public:
     static constexpr float kCeiling = .89f;                              // -1 dB
     static int latency (double rate) { return std::clamp ((int) std::lround (rate * .0015), 8, kMost); }
     void prepare (double rate) { length = latency (rate); back = 1 - std::exp (-1 / (float) (rate * .06)); reset(); }
-    void reset() { sound.fill (0); wanted.fill (1); held.fill (1); sum = (double) length; at = 0; gain = 1; }
-    float process (float x, float push, float on) {                      // push: gain before the ceiling; on: 0 only delays
-        x *= push; const float need = std::abs (x) > kCeiling ? kCeiling / std::abs (x) : 1.f;
+    void reset() { sound.fill (0); right.fill (0); wanted.fill (1); held.fill (1); sum = (double) length; at = 0; gain = 1; }
+    void process (float& l, float& r, float push, float on) {            // push: gain before the ceiling; on: 0 only delays
+        l *= push; r *= push; const float loud = std::max (std::abs (l), std::abs (r)), need = loud > kCeiling ? kCeiling / loud : 1.f;
         wanted[(size_t) at] = need; float least = 1; for (int i = 0; i < length; ++i) least = std::min (least, wanted[(size_t) i]);
         gain = least < gain ? least : gain + back * (least - gain);      // held over the whole look-ahead, then averaged over it
         sum += (double) gain - (double) held[(size_t) at]; held[(size_t) at] = gain; const int next = at + 1 == length ? 0 : at + 1;
-        const float out = sound[(size_t) at]; sound[(size_t) at] = x; at = next;
-        return out + on * (out * (float) (sum / length) - out);
+        const float turn = 1 + on * ((float) (sum / length) - 1), oldL = sound[(size_t) at], oldR = right[(size_t) at]; sound[(size_t) at] = l; right[(size_t) at] = r; at = next; l = oldL * turn; r = oldR * turn;
     }
     float cut() const { return 1 - (float) (sum / length); }            // 0: untouched
 private:
-    static constexpr int kMost = 320; std::array<float, kMost> sound {}, wanted {}, held {}; int length = 72, at = 0; double sum = 72; float gain = 1, back = 0;
+    static constexpr int kMost = 320; std::array<float, kMost> sound {}, right {}, wanted {}, held {}; int length = 72, at = 0; double sum = 72; float gain = 1, back = 0;
 };
 
 /** Leaves the signal alone below 0.8, then bends it; never above 1. */

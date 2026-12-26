@@ -8,7 +8,7 @@ KickShape KickShape::from (const float* p, float velocity, float semitones) {
     KickShape s; const float tune = std::exp2 (semitones / 12);
     s.start = p[K_START] * tune; s.end = p[K_END] * tune; s.sweep = p[K_SWEEP] / 1000; s.curve = p[K_CURVE];
     s.attack = p[K_ATTACK] / 1000; s.decay = p[K_DECAY] / 1000; s.sustain = p[K_SUSTAIN]; s.sub = p[K_SUB]; s.tail = p[K_TAIL] / 1000; s.release = p[K_RELEASE] / 1000;
-    s.punch = p[K_PUNCH]; s.click = p[K_CLICK]; s.phase = p[K_PHASE] / 360; s.velocity = velocity;
+    s.punch = p[K_PUNCH]; s.click = p[K_CLICK]; s.harmonics = p[K_HARM]; s.texture = p[K_TEXTURE]; s.phase = p[K_PHASE] / 360; s.velocity = velocity;
     return s;
 }
 float KickShape::pitchAt (float t) const {
@@ -36,13 +36,17 @@ float KickVoice::next() {
     under = 0; if (! playing) return 0;
     const float t = (float) sample++ * step;
     if (t >= shape.length() || fade <= 0) { playing = false; amount = 0; return 0; }
-    float x = std::sin (kTwoPi * (float) phase); const float amp = shape.ampAt (t), pure = x;
+    float x = std::sin (kTwoPi * (float) phase); const float amp = shape.ampAt (t), pure = x, c = shape.harmonics > 0 ? std::cos (kTwoPi * (float) phase) : 0.f;
     if ((sample & 7) == 1) cycleStep = (shape.pitchAt (t + 8 * step) * step - cycle) / 8;       // the pitch is computed every 8 samples, and straight in between
     phase += (double) cycle; cycle += cycleStep; phase -= std::floor (phase);
+    if (shape.harmonics > 0) { x = (x + shape.harmonics * (1.1f * pure * c + .4f * pure * (4 * c * c - 1))) / (1 + .5f * shape.harmonics); }      // sines at two and three times the pitch
     if (punchLevel > 1e-4f) { x = std::tanh (x * (1 + 4 * punchLevel)) / std::tanh (1 + 4 * punchLevel) * (1 + .5f * punchLevel); punchLevel *= punchFall; }
-    if (clickLevel > 1e-4f) {                                           // the same noise at every hit, without its low end
+    const bool clicking = clickLevel > 1e-4f;
+    if (clicking || shape.texture > 0) {                                // the same noise at every hit, without its low end
         seed = seed * 1664525u + 1013904223u; const float n = (float) (std::int32_t) seed / 2147483648.f;
-        clickLow += clickEdge * (n - clickLow); x += (n - clickLow) * clickLevel * .9f; clickLevel *= clickFall;
+        clickLow += clickEdge * (n - clickLow); const float hiss = n - clickLow;
+        if (clicking) { x += hiss * clickLevel * .9f; clickLevel *= clickFall; }
+        x += hiss * shape.texture * 1.1f * std::abs (pure);             // grain that follows the wave
     }
     amount = amp * shape.velocity * fade; x *= amount; fade -= fadeStep;
     const float landed = std::min (1.f, t / shape.sweep); under = pure * amount * shape.sub * landed * landed * landed;        // comes in as the pitch lands
