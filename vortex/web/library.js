@@ -29,7 +29,10 @@ function renameSound(n) {
 function setFav(n, yes) { yes ? favs.add(n) : favs.delete(n); if (native) post({ t: "favs", list: [...favs] }); else memory.put("vortex-favs", [...favs]); }
 async function exportSound() {
   if (native) return post({ t: "folder" }); const n = name, blob = new Blob([JSON.stringify(own() && !dirty ? own().data : snapshot(n, $("#lib-family").value))], { type: "application/json" }), file = new File([blob], n.replace(/[^\w -]/g, "") + ".vortex.json", { type: "application/json" });
-  try { if (small.matches && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; } const a = el("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (window.claude?.use) {                                       // inside claude.ai a page may only save through the viewer
+    const d = await window.claude.use("downloads").catch(() => null); if (!d) return notice("L'export n'est pas possible dans cette vue."); try { await d.save({ filename: file.name, data: file }); } catch (e) { if (e.code !== "declined") notice("Le fichier n'a pas pu être enregistré."); } return;
+  }
+  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function importSounds(files) {
   let last = null, audio = null; for (const f of files) { try { const raw = JSON.parse(await f.text()), v = readSound(raw); if (!v) throw 0; while (sounds().some((s) => s.name === v.name)) v.name = v.name.replace(/( \d+)?$/, (m) => ` ${(+m || 1) + 1}`); const data = { format: "vortex", version: 1, ...v, macros: v.macros.flatMap(([p, d], i) => (p >= 0 ? [[i, P[p].id, d]] : [])) }; last = { name: v.name, category: v.category, data }; mine.push(last); audio = typeof raw.sample?.audio === "string" && raw.sample.audio.length > 100 ? raw.sample : null; } catch { notice(`« ${f.name} » n'est pas un son de VORTEX.`); } } if (last) { keepMine(); drawLibrary(); if (audio) { const s = atob(audio.audio), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); await loadFile(new File([b], audio.name || "Sample")); cuts(audio.slices || [0]); } play(last); dirty = false; title(); }
