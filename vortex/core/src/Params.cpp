@@ -126,6 +126,18 @@ static std::vector<ParamInfo> build() {
     unit (P_WIDE, "wide_on", "STEREO"); set (P_WIDTH, "wide_width", "STEREO", "Width", 0, 2, 1, Linear, "%"); set (P_WIDEMONO, "wide_mono", "STEREO", "Mono Below", 20, 500, 20, Log, "Hz");
     unit (P_DLY, "delay_on", "DELAY"); set (P_DLYMIX, "delay_mix", "DELAY", "Mix", 0, 1, 0, Linear, "%"); list (P_DLYTIME, "delay_time", "DELAY", "Time", { "1/2", "1/4", "1/8.", "1/8", "1/8T", "1/16.", "1/16", "1/16T", "1/32.", "1/32", "1/64" }, 5); set (P_DLYFB, "delay_fb", "DELAY", "Repeat", 0, 1, .45f, Linear, "%"); set (P_DLYTONE, "delay_tone", "DELAY", "Tone", -1, 1, 0, Linear, "%"); set (P_DLYSPREAD, "delay_spread", "DELAY", "Ping-pong", 0, 1, 1, Linear, "%"); set (P_DLYDUCK, "delay_duck", "DELAY", "Duck", 0, 1, .3f, Linear, "%");
     unit (P_REV, "reverb_on", "REVERB"); set (P_REVMIX, "reverb_mix", "REVERB", "Mix", 0, 1, 0, Linear, "%"); set (P_REVSIZE, "reverb_size", "REVERB", "Size", 0, 1, .5f, Linear, "%"); set (P_REVDECAY, "reverb_decay", "REVERB", "Decay", .1f, 20, 1.6f, Log, "s"); set (P_REVDAMP, "reverb_damp", "REVERB", "Damp", 500, 18000, 6500, Log, "Hz"); set (P_REVCUT, "reverb_cut", "REVERB", "Low Cut", 20, 2000, 250, Log, "Hz"); set (P_REVPRE, "reverb_pre", "REVERB", "Pre-delay", .0005f, .25f, .01f, Log, "s"); set (P_REVDUCK, "reverb_duck", "REVERB", "Duck", 0, 1, .3f, Linear, "%");
+    for (int l = 0; l < kLfos; ++l) {
+        const auto n = std::to_string (l + 1); const auto id = "lfo" + n + "_", g = "LFO " + n; const auto p = [l] (int f) { return lfoParam (l, f); };
+        list (p (lfo::Shape), id + "shape", g, "Shape", { "Sine", "Triangle", "Ramp up", "Ramp down", "Square", "Steps", "Drift" }, 0);
+        list (p (lfo::Speed), id + "speed", g, "Speed", { "Hz", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4.", "1/4", "1/8.", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 7);
+        set (p (lfo::Rate), id + "rate", g, "Rate", .02f, 60, 2, Log, "/s");
+        list (p (lfo::Start), id + "start", g, "Follows", { "Song", "Note" }, WithSong);
+        set (p (lfo::Phase), id + "phase", g, "Phase", 0, 360, 0, Linear, "deg");
+        set (p (lfo::Rise), id + "rise", g, "Rise", .001f, 8, .001f, Log, "s");
+    }
+    set (P_MENVA, "menv_a", "MOD ENV", "Attack", .0002f, 8, .001f, Log, "s"); set (P_MENVD, "menv_d", "MOD ENV", "Decay", .002f, 12, .2f, Log, "s"); set (P_MENVS, "menv_s", "MOD ENV", "Sustain", 0, 1, 0, Linear, "%"); set (P_MENVR, "menv_r", "MOD ENV", "Release", .003f, 12, .1f, Log, "s");
+    for (int k = 0; k < kLinks; ++k) set (P_DEPTH + k, "mat" + std::to_string (k + 1) + "_depth", "MATRIX", "Depth " + std::to_string (k + 1), -1, 1, 0, Linear, "%");
+    set (P_PITCH, "pitch", "PITCH", "Transpose", -48, 48, 0, Linear, "st");
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
@@ -197,7 +209,8 @@ std::string describeJson() {
     s += "],\"algos\":[";
     for (int a = 0; a < kAlgorithms; ++a) { const auto& g = algorithm (a); s += (a ? ",{" : "{") + std::string ("\"name\":") + quote (g.name) + ",\"carriers\":" + std::to_string (g.carriers) + ",\"mod\":["; for (int o = 0; o < kOps; ++o) s += (o ? "," : "") + std::to_string (g.mod[o]); s += "]}"; }
     s += "],\"presets\":["; const auto& all = demoPresets();
-    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"pattern\":" + std::to_string (all[i].pattern) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "]}"; }
+    for (size_t i = 0; i < all.size(); ++i) { s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (all[i].name) + ",\"category\":" + quote (all[i].category) + ",\"sample\":" + (all[i].sample ? "true" : "false") + ",\"pattern\":" + std::to_string (all[i].pattern) + ",\"values\":["; for (size_t k = 0; k < all[i].values.size(); ++k) s += (k ? ",[" : "[") + std::to_string (all[i].values[k].first) + "," + num (all[i].values[k].second) + "]"; s += "],\"links\":["; for (size_t k = 0; k < all[i].links.size(); ++k) { const auto& x = all[i].links[k]; s += (k ? ",[" : "[") + std::to_string (x.source) + "," + std::to_string (x.param) + "," + std::to_string (x.via) + "]"; } s += "]}"; }
+    s += "],\"sources\":["; for (int k = 0; k < kSources; ++k) s += (k ? ",{" : "{") + std::string ("\"id\":") + quote (sourceInfo (k).id) + ",\"name\":" + quote (sourceInfo (k).name) + "}";
     s += "],\"macro\":" + std::to_string ((int) P_MACRO) + ",\"actions\":["; for (int a = 0; a < kActions; ++a) { const auto& i = actionInfo (a); s += (a ? ",{" : "{") + std::string ("\"id\":") + quote (i.id) + ",\"name\":" + quote (i.name) + ",\"amount\":" + quote (i.amount) + "}"; }
     s += "],\"routes\":["; for (int r = 0; r < kRoutes; ++r) { const auto& x = defaultRoutes()[(size_t) r]; s += (r ? ",[" : "[") + std::to_string (x.param) + "," + num (x.depth) + "]"; }
     s += "],\"patterns\":["; for (size_t i = 0; i < patterns().size(); ++i) { const auto& p = patterns()[i]; s += (i ? ",{" : "{") + std::string ("\"name\":") + quote (p.name) + ",\"length\":" + std::to_string (p.length) + ",\"rate\":" + std::to_string (p.rate) + ",\"held\":" + (p.held ? "true" : "false") + ",\"steps\":["; for (int k = 0; k < 16 << p.length; ++k) { int f[kStepFields]; stepFields (p.steps[(size_t) k], f); s += k ? ",[" : "["; for (int j = 0; j < kStepFields; ++j) s += (j ? "," : "") + std::to_string (f[j]); s += "]"; } s += "]}"; }

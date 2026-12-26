@@ -1,6 +1,6 @@
 # Installer VORTEX dans FL Studio
 
-Version 0.6 : le moteur FM, les samples, le séquenceur de glitch, les notes longues découpées, le spectral, huit effets, les macros et tes propres presets. Garde une copie de tes projets importants avant de les utiliser avec une version d'essai.
+Version 0.7 : le moteur FM, les LFO et la matrice de modulation, les samples, le séquenceur de glitch, les notes longues découpées, le spectral, huit effets, les macros et tes propres presets. Garde une copie de tes projets importants avant de les utiliser avec une version d'essai.
 
 ## Windows (10 ou 11, 64 bits)
 1. Ferme FL Studio et décompresse `VORTEX-Windows.zip`.

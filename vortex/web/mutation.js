@@ -11,7 +11,7 @@ const stepCount = () => 16 << val[id.mut_len], perBank = () => (small.matches ? 
 
 // ---------------------------------------------------------------- the steps
 function sendSteps(at = 0, n = STEPS) { post({ t: "steps", at, list: steps.slice(at, at + n) }); }
-function sendPatch() { sendSteps(); routes.forEach(([param, depth], i) => post({ t: "route", i, param, depth })); }
+function sendPatch() { sendSteps(); routes.forEach(([param, depth], i) => post({ t: "route", i, param, depth })); sendLinks(); }
 function touched(at, n) { sendSteps(at, n); if (!dirty) { dirty = true; title(); } patternName(); keep(); }
 function remember() { past.push(JSON.stringify([steps, val[id.mut_len], val[id.mut_rate]])); if (past.length > 40) past.shift(); $("#q-undo").disabled = false; }
 function undo() { const s = past.pop(); if (!s) return; let l, q; [steps, l, q] = JSON.parse(s); if (l !== val[id.mut_len]) set(id.mut_len, l); if (q !== val[id.mut_rate]) set(id.mut_rate, q); gestureEnd(); $("#q-undo").disabled = !past.length; touched(0, STEPS); }
@@ -129,4 +129,4 @@ function drawSkull(g, w, h, d, level) {
   if (glow > 0.01) { g.globalCompositeOperation = "lighter"; for (const [x, y, q, m] of [[358, 258, 46, 1], [570, 255, 44, 1], [463, 488, 64, 0.8]]) { const X = (x / 932) * w, Y = (y / 750) * h, Q = (q / 932) * w; g.save(); g.beginPath(); g.arc(X, Y, Q, 0, 7); g.clip(); g.globalAlpha = Math.min(1, glow * m); for (let n = 0; n < 2; n++) g.drawImage(art, (X - Q) * k, (Y - Q) * k, 2 * Q * k, 2 * Q * k, X - Q, Y - Q, 2 * Q, 2 * Q); const z = g.createRadialGradient(X, Y, 0, X, Y, Q); z.addColorStop(0, "#a685d8"); z.addColorStop(0.5, "#6b4c9055"); z.addColorStop(1, "#0000"); g.globalAlpha = Math.min(0.45, glow * 0.45 * m); g.fillStyle = z; g.fillRect(X - Q, Y - Q, 2 * Q, 2 * Q); g.restore(); } }
   g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
 }
-const LIVE = 13;                                                 // where the picture of the sound starts in what the engine sends
+const LFO_AT = 13, PUSH_AT = 22, LIVE = 38;                                                 // where the picture of the sound starts in what the engine sends

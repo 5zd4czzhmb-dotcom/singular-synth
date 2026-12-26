@@ -10,7 +10,7 @@
   <div id="presets"><button id="prev" type="button" aria-label="Son précédent">&lt;</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Choisir un son">Init</button><button id="next" type="button" aria-label="Son suivant">&gt;</button><div id="cats" role="group" aria-label="Catégories"></div><div id="list" hidden></div></div>
   <div class="acts"><button id="riff" type="button" aria-pressed="false" title="Joue une courte séquence à 190 BPM avec le son choisi">Riff</button><button id="init" type="button" title="Son neutre : un seul opérateur, une onde sinus">Init</button><button id="panic" type="button" title="Coupe immédiatement toutes les notes">Panic</button></div>
   <div id="master"></div>
-  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="main" aria-selected="true">Main</button><button role="tab" type="button" data-tab="synth" aria-selected="false">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="mutation" aria-selected="false">Mutation</button><button role="tab" type="button" data-tab="spectral" aria-selected="false">Spectral</button><button role="tab" type="button" data-tab="fx" aria-selected="false">FX</button><button role="tab" type="button" data-tab="modulation" aria-selected="false">Mod</button><button role="tab" type="button" data-tab="presets" aria-selected="false">Presets</button></nav>
+  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="main" aria-selected="true">Main</button><button role="tab" type="button" data-tab="synth" aria-selected="false">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="mutation" aria-selected="false">Mutation</button><button role="tab" type="button" data-tab="spectral" aria-selected="false">Spectral</button><button role="tab" type="button" data-tab="fx" aria-selected="false">FX</button><button role="tab" type="button" data-tab="lfo" aria-selected="false">LFO</button><button role="tab" type="button" data-tab="modulation" aria-selected="false">Mod</button><button role="tab" type="button" data-tab="presets" aria-selected="false">Presets</button></nav>
 </header>
 <main>
   <div id="skull" class="page-main"><canvas id="scope" aria-hidden="true"></canvas></div>
@@ -27,11 +27,13 @@
   <section id="mutation" class="panel page-mutation"></section>
   <section id="spectral" class="panel page-spectral"></section>
   <div id="fx" class="page-fx"></div>
+  <div id="lfo" class="page-lfo"></div>
   <div id="modulation" class="page-modulation"><section id="macro-edit" class="panel"></section></div>
   <section id="library" class="panel page-presets"><div class="bar" id="lib-bar"><h2>Presets</h2></div><div id="cards"></div></section>
 </main>
 <footer><div class="wheels"><div id="bend" title="Pitch bend"></div><div id="wheel" title="Molette de modulation"></div><span>Pitch</span><span>Mod</span></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div><div id="macros"></div><div id="strip"></div></footer>
 </div>
+<p id="arm" hidden><span></span><button type="button">Cancel</button></p>
 <p id="notice" role="alert" hidden></p>
 <!--DATA-->
 <script>/*APP*/</script>

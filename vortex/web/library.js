@@ -4,15 +4,15 @@ const FAMILIES = ["FM Screech", "Hi-Tech Stab", "Psy Bass", "Acid", "Alien", "Me
 let mine = [], favs = new Set(), shown = [], sure = 0;           // mine: { name, category, file (plugin) or data (web) }
 const memory = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, put(k, v) { try { const s = JSON.stringify(v); localStorage.setItem(k, s); return localStorage.getItem(k) === s; } catch { return false; } } };
 const own = () => mine.find((s) => s.name === name), sounds = () => [{ name: "Init", category: "Neutral", k: -1 }, ...mine, ...PRESETS.map((p, k) => ({ name: p.name, category: p.category, k }))];
-const snapshot = (n, category) => ({ format: "vortex", version: 1, name: n, category, params: Object.fromEntries(P.map((p, i) => [p.id, val[i]])), steps: steps.map((s) => [...s]), macros: routes.flatMap(([p, d], i) => (p >= 0 ? [[i, P[p].id, d]] : [])) });
+const snapshot = (n, category) => ({ format: "vortex", version: 1, name: n, category, params: Object.fromEntries(P.map((p, i) => [p.id, val[i]])), steps: steps.map((s) => [...s]), macros: routes.flatMap(([p, d], i) => (p >= 0 ? [[i, P[p].id, d]] : [])), matrix: linksOut() });
 /** what a file holds, checked; null when it is not a sound of VORTEX */
 function readSound(v) {
   if (v?.format !== "vortex" || typeof v.params !== "object" || !v.params) return null; const table = Array.from({ length: 64 }, () => [-1, 0]); if (Array.isArray(v.macros)) for (const m of v.macros) if (m?.length === 3 && table[m[0]] && id[m[1]] !== undefined) table[m[0]] = [id[m[1]], clamp(+m[2] || 0, -1, 1)];
-  return { name: String(v.name || "Sound").slice(0, 60), category: FAMILIES.includes(v.category) ? v.category : "Glitch", params: v.params, steps: (Array.isArray(v.steps) ? v.steps : []).filter((s) => Array.isArray(s) && s.length >= 7), macros: Array.isArray(v.macros) ? table : ROUTES };
+  return { name: String(v.name || "Sound").slice(0, 60), category: FAMILIES.includes(v.category) ? v.category : "Glitch", params: v.params, steps: (Array.isArray(v.steps) ? v.steps : []).filter((s) => Array.isArray(s) && s.length >= 7), macros: Array.isArray(v.macros) ? table : ROUTES, matrix: Array.isArray(v.matrix) ? v.matrix : [] };
 }
 function openSound(s) {
   if (s.k !== undefined) return choose(s.k); if (native) return post({ t: "open", file: s.file }); const v = readSound(s.data); if (!v) return notice("Ce son est illisible.");
-  loadAll(P.map((p) => { const x = +v.params[p.id]; return p.id in v.params && isFinite(x) ? clamp(x, p.min, p.max) : p.def; }), s.name, false, true, { steps: v.steps, routes: v.macros }); if (val[id.smp_on] && !smp.frames) loadDemo();
+  loadAll(P.map((p) => { const x = +v.params[p.id]; return p.id in v.params && isFinite(x) ? clamp(x, p.min, p.max) : p.def; }), s.name, false, true, { steps: v.steps, routes: v.macros, links: linksIn(v.matrix) }); if (val[id.smp_on] && !smp.frames) loadDemo();
 }
 function play(s) { openSound(s); if (riffOn) riff(true); }
 const keepMine = () => { if (memory.put("vortex-sounds", mine.map((s) => s.data))) return true; notice("Ce navigateur ne garde pas les sons. Utilise Export pour en faire un fichier."); return false; };

@@ -30,7 +30,7 @@ VortexProcessor::VortexProcessor() : AudioProcessor (BusesProperties().withOutpu
         auto p = std::make_unique<HostParam> (*this, i); hostParams[(size_t) i] = p.get(); group->addChild (std::move (p));
     }
     addParameterGroup (std::move (group));
-    for (int i = 0; i < kSteps; ++i) storeStep (i, {}); for (int i = 0; i < kRoutes; ++i) storeRoute (i, defaultRoutes()[(size_t) i]);
+    for (int i = 0; i < kSteps; ++i) storeStep (i, {}); for (int i = 0; i < kRoutes; ++i) storeRoute (i, defaultRoutes()[(size_t) i]); for (int i = 0; i < kLinks; ++i) storeLink (i, {});
     startTimerHz (10);
 }
 VortexProcessor::~VortexProcessor() { stopTimer(); samples.release (engine); }
@@ -44,7 +44,9 @@ void VortexProcessor::timerCallback() { if (const int n = latencyNow(); getSampl
 void VortexProcessor::passPatch() {
     for (int w = 0; w < 4; ++w) if (const auto bits = stepDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setStep (w * 32 + b, step (w * 32 + b));
     for (int w = 0; w < 2; ++w) if (const auto bits = routeDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setRoute (w * 32 + b, route (w * 32 + b));
+    if (const auto bits = linkDirty.exchange (0, std::memory_order_acquire)) for (int k = 0; k < kLinks; ++k) if (bits >> k & 1) engine.setLink (k, link (k));
 }
+void VortexProcessor::editLink (int i, const Link& l) { if (i >= 0 && i < kLinks && ! (l == link (i))) { storeLink (i, l); dirty = true; } }
 void VortexProcessor::editStep (int i, const Step& s) { if (i >= 0 && i < kSteps && ! (s == step (i))) { storeStep (i, s); dirty = true; } }
 void VortexProcessor::editRoute (int i, const Route& r) { if (i >= 0 && i < kRoutes && ! (r == route (i))) { storeRoute (i, r); dirty = true; } }
 
@@ -90,6 +92,7 @@ juce::var VortexProcessor::patch() const {
     auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
     { juce::Array<juce::var> all; int last = kSteps; while (last > 0 && step (last - 1) == Step {}) --last; for (int i = 0; i < last; ++i) { int f[kStepFields]; stepFields (step (i), f); juce::Array<juce::var> a; for (int x : f) a.add (x); all.add (a); } o->setProperty ("steps", all); }
     { juce::Array<juce::var> all; for (int i = 0; i < kRoutes; ++i) if (const auto r = route (i); r.param >= 0) all.add (juce::Array<juce::var> { i, juce::String (t[(size_t) r.param].id), (double) r.depth }); o->setProperty ("macros", all); }
+    { juce::Array<juce::var> all; for (int i = 0; i < kLinks; ++i) if (const auto l = link (i); l.on()) all.add (juce::Array<juce::var> { i, juce::String (sourceInfo (l.source).id), juce::String (t[(size_t) l.param].id), juce::String (l.via == NoSource ? "" : sourceInfo (l.via).id) }); o->setProperty ("matrix", all); }
     if (const auto s = samples.toVar(); ! s.isVoid()) o->setProperty ("sample", s);
     return root;
 }
@@ -113,6 +116,7 @@ void VortexProcessor::applyPatch (const juce::var& v) {
     { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); }
     { const auto* all = v["steps"].getArray(); for (int i = 0; i < kSteps; ++i) { Step s; if (all != nullptr && i < all->size()) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() >= 7) { int f[kStepFields]; const int n = juce::jmin (kStepFields, a->size()); for (int k = 0; k < n; ++k) f[k] = (int) a->getReference (k); s = cleanStep (f, n); } storeStep (i, s); } }
     { auto table = defaultRoutes(); if (const auto* all = v["macros"].getArray()) { table = {}; for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 3) if (const int i = (int) a->getReference (0); i >= 0 && i < kRoutes) table[(size_t) i] = cleanRoute (findParam (a->getReference (1).toString().toStdString()), (float) (double) a->getReference (2)); } for (int i = 0; i < kRoutes; ++i) storeRoute (i, table[(size_t) i]); }
+    { std::array<Link, kLinks> table {}; if (const auto* all = v["matrix"].getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 4) if (const int i = (int) a->getReference (0); i >= 0 && i < kLinks) { const auto id = [&] (int n) { return a->getReference (n).toString().toStdString(); }; table[(size_t) i] = cleanLink (findSource (id (1).c_str()), findParam (id (2)), findSource (id (3).c_str())); } for (int i = 0; i < kLinks; ++i) storeLink (i, table[(size_t) i]); }
 }
 
 void VortexProcessor::event (const juce::var& m) {

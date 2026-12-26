@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Vortex VERSION 0.6.0 LANGUAGES C CXX)
+project(Vortex VERSION 0.7.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()

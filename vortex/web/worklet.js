@@ -23,6 +23,7 @@ class VortexCore {
       }
       case "steps": m.list.forEach((s, k) => { new Int32Array(x.memory.buffer, x.vx_ints(), s.length).set(s); x.vx_step(m.at + k); }); break;
       case "route": x.vx_route(m.i, m.param, m.depth); break;
+      case "link": x.vx_link(m.i, m.source, m.param, m.via); break;
       case "slices": new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_slices(m.slices.length); break;
       case "riff": if (this.riff?.last >= 0) x.vx_off(this.riff.last); if (m.notes) { this.riff = { ...m, step: 0, at: 0, last: -1 }; } else { this.riff = null; x.vx_transport(this.bpm, 0, 0); } this.bpm = m.bpm || this.bpm; break;   // notes: [note, velocity, length in steps] or 0
     }

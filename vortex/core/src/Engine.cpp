@@ -3,6 +3,7 @@
 #include "Mutation.h"
 #include "Spectral.h"
 #include "Fx.h"
+#include "Modulation.h"
 #include <utility>
 
 namespace vortex {
@@ -19,6 +20,7 @@ struct Voice {
     float subAmp = 0, noiseAmp = 0, crossMem = 0; std::array<float, 2> noiseLp {};
     Svf flt[2][2]; Svf::Coef coef { 0, 2, 1 }; bool fresh = true;
     Envelope senv; bool reading = false; double at = 0, from = 0, to = 0; bool sliced = false; float smpAmp = 0, open = 0;       // sample: position from the start of the region, in frames
+    Mover mover; std::array<float, kLinks> push {}, was {};                 // the matrix: what each line adds, and where it had put its knob
     bool active() const { return note >= 0; }
 };
 bool needsDip (int i) {                                      // choices that would click if they changed under a sounding note
@@ -27,10 +29,14 @@ bool needsDip (int i) {                                      // choices that wou
 }
 }
 
+/** Knobs that each note reads for itself: the matrix moves them note by note. The others follow the last note played. */
+bool ofVoice (int i) { return i < P_QUALITY || (i > P_VOLUME && i < P_MON) || i == P_PITCH; }
+
 struct Engine::Impl {
     double rate = 48000; std::array<float, P_COUNT> raw {}, target {}, now {}, before {};    // what was asked, the same with the macros, the smoothed value, the value a chunk ago
     std::array<Route, kRoutes> routes = defaultRoutes(); Mutation mutation; Spectral spectral; Fx fx;
-    std::array<Voice, kSlots> voices; uint64_t clock = 0;
+    std::array<Link, kLinks> links {}; std::array<int, kLinks> places {}; int voiceLinks = 0, commonLinks = 0; Mover last; std::array<float, kLinks> push {}, was {}, keep {}, keepBefore {}; std::array<double, kLfos> songTurns {}, freeTurns {}; std::array<std::atomic<float>, 2 * kLfos + 1 + kLinks> shown {};
+    std::array<Voice, kSlots> voices; uint64_t clock = 0, strikes = 0;
     std::array<int, 128> stack {}; int stackSize = 0; bool pedal = false; float lastPitch = -1;
     float bendTo = 0, bend = 0, wheelTo = 0, wheel = 0, touchTo = 0, touch = 0;
     float dip = 1, hold = 0; float stepFm = 0, stepPitch = 0;
@@ -47,7 +53,7 @@ struct Engine::Impl {
 
     void reset() {
         for (auto& v : voices) v = Voice {}; for (auto& ch : down) for (auto& h : ch) h.reset(); for (auto& x : pad) x.fill (0);
-        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); spectral.reset(); fx.reset(); stackSize = 0; pedal = false; lastPitch = -1; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
+        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); spectral.reset(); fx.reset(); stackSize = 0; pedal = false; lastPitch = -1; last = {}; push = {}; freeTurns = {}; for (auto& x : shown) x = 0; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
     }
     bool sounding() const { for (auto& v : voices) if (v.active()) return true; return false; }
     bool ringing() const { return sounding() || spectral.sounding() || fx.sounding(); }
@@ -57,20 +63,20 @@ struct Engine::Impl {
         target[(size_t) i] = push == 0 ? raw[(size_t) i] : toReal (i, std::clamp (toNorm (i, raw[(size_t) i]) + push, 0.f, 1.f));
     }
     void put (int i, float v) { raw[(size_t) i] = sanitise (i, v); aim (i); if (i >= P_MACRO && i < P_MACRO + kMacros) for (int k = 0; k < 8; ++k) if (const int to = routes[(size_t) ((i - P_MACRO) * 8 + k)].param; to >= 0) aim (to); }
-    static bool afterVoices (int i) { return i >= P_SPC || i == P_VOLUME; }                   // still heard when the last voice has gone, if a tail rings
+    static bool afterVoices (int i) { return (i >= P_SPC && i < P_LFO) || i == P_VOLUME; }                   // still heard when the last voice has gone, if a tail rings
     void settle() { const bool tail = ringing(); for (int i = 0; i < P_COUNT; ++i) if (! tail || ! afterVoices (i)) now[(size_t) i] = before[(size_t) i] = target[(size_t) i]; bend = bendTo; wheel = wheelTo; touch = touchTo; }
 
     // ------------------------------------------------------------ notes
     void start (Voice& v, int note, float vel, float from) {
-        v = Voice {}; v.note = note; v.velocity = vel; v.held = true; v.age = ++clock; v.pitch = from >= 0 && p (P_GLIDE) > .0005f ? from : (float) note; v.sweep = 1;
-        for (int o = 0; o < kOps; ++o) { v.env[(size_t) o].trigger(); v.phase[(size_t) o] = (uint32_t) (int64_t) (p (opParam (o, op::Phase)) / 360.f * 4294967296.0); }
+        v = Voice {}; v.note = note; v.velocity = vel; v.held = true; v.age = ++clock; v.pitch = from >= 0 && p (P_GLIDE) > .0005f ? from : (float) note; v.sweep = 1; v.mover.velocity = vel; v.mover.note = (float) note; v.mover.strike ((uint32_t) v.age * 40503u); last = v.mover;
+        for (int o = 0; o < kOps; ++o) { v.env[(size_t) o].trigger(); v.phase[(size_t) o] = (uint32_t) (int64_t) (atStart (v, opParam (o, op::Phase), p (opParam (o, op::Phase))) / 360.f * 4294967296.0); }
         v.fenv.trigger(); startSample (v);
     }
     const SampleData* audio() const { return sample != nullptr && sample->data != nullptr && sample->data->frames > 0 ? sample->data.get() : nullptr; }
     void startSample (Voice& v) {
         v.reading = false; v.smpAmp = 0; const auto* s = audio(); if (s == nullptr || ! choice (P_SON)) return; v.sliced = choice (P_SMODE) == Slices; v.at = 0;
         if (v.sliced) { const int k = v.note - choice (P_SROOT); if (k < 0 || k >= sliceCount) return; v.from = slices[(size_t) k]; v.to = k + 1 < sliceCount ? slices[(size_t) k + 1] : s->frames; }
-        else { const float a = target[P_SSTART], b = target[P_SEND]; v.from = (double) std::min (a, b) * s->frames; v.to = (double) std::max (a, b) * s->frames; }
+        else { const float a = atStart (v, P_SSTART, target[P_SSTART]), b = atStart (v, P_SEND, target[P_SEND]); v.from = (double) std::min (a, b) * s->frames; v.to = (double) std::max (a, b) * s->frames; }
         if (v.to - v.from < 16) return; v.reading = true; v.senv.kill(); v.senv.trigger();
     }
     /** Mono with a sample that starts over at each note: a new voice, so that the old position can fade. */
@@ -86,7 +92,7 @@ struct Engine::Impl {
             const bool overlapping = stackSize > 0; if (stackSize < 128) stack[(size_t) stackSize++] = note;
             Voice* current = nullptr; for (auto& v : voices) if (v.active() && v.fadeStep >= 0) current = &v;
             if (current && (current->held || current->sustained) && ! ownVoice()) {
-                current->note = note; current->held = true; if (! overlapping || choice (P_PLAY) == Mono) { current->velocity = vel; current->sweep = 1; for (auto& e : current->env) e.trigger(); current->fenv.trigger(); }
+                current->note = note; current->held = true; if (! overlapping || choice (P_PLAY) == Mono) { current->velocity = current->mover.velocity = vel; strike (*current); } current->mover.note = (float) note;
                 return;
             }
             if (current) steal (*current); start (slot(), note, vel, from); return;
@@ -100,29 +106,55 @@ struct Engine::Impl {
         }
         start (slot(), note, vel, from);
     }
+    void strike (Voice& v) { v.sweep = 1; for (auto& e : v.env) e.trigger(); v.fenv.trigger(); v.mover.strike ((uint32_t) ++strikes * 40503u + 7u); }
     /** A step of the sequencer plays the held notes again. */
     void again() {
         const bool sampled = choice (P_SON) && audio() != nullptr; const uint64_t last = clock;
         for (auto& v : voices) if (v.active() && (v.held || v.sustained) && v.fadeStep >= 0 && v.age <= last) {
             if (sampled) { if (v.fresh) continue; const int note = v.note; const float vel = v.velocity, from = v.pitch; const bool held = v.held, sus = v.sustained; steal (v); auto& w = slot(); start (w, note, vel, from); w.held = held; w.sustained = sus; }
-            else if (! v.fresh) { v.sweep = 1; for (auto& e : v.env) e.trigger(); v.fenv.trigger(); }
+            else if (! v.fresh) strike (v);
         }
     }
     void steal (Voice& v) { v.fadeStep = -1.f / (float) (.003 * rate); }
     Voice& slot() { Voice* best = &voices[0]; for (auto& v : voices) { if (! v.active()) return v; if (v.fadeStep < 0 && (best->fadeStep >= 0 || v.fade < best->fade)) best = &v; } return *best; }
-    void letGo (Voice& v) { v.held = false; if (pedal) { v.sustained = true; return; } v.sustained = false; for (auto& e : v.env) e.release(); v.fenv.release(); if (choice (P_SMODE) != OneShot || choice (P_SLOOP) != NoLoop) v.senv.release(); }
+    void letGo (Voice& v) { v.held = false; if (pedal) { v.sustained = true; return; } v.sustained = false; for (auto& e : v.env) e.release(); v.fenv.release(); v.mover.env.release(); if (choice (P_SMODE) != OneShot || choice (P_SLOOP) != NoLoop) v.senv.release(); }
     void off (int note) {
         if (stackSize > 0) {
             const bool top = stack[(size_t) (stackSize - 1)] == note; for (int i = 0; i < stackSize; ++i) if (stack[(size_t) i] == note) { std::copy (stack.begin() + i + 1, stack.begin() + stackSize, stack.begin() + i); --stackSize; break; }
             if (top && stackSize > 0 && choice (P_PLAY) != Poly) {                                                               // back to the key still held
                 const int back = stack[(size_t) (stackSize - 1)]; lastPitch = (float) back;
-                for (auto& v : voices) if (v.active() && v.held && v.fadeStep >= 0) { if (ownVoice()) { const float vel = v.velocity, from = v.pitch; steal (v); start (slot(), back, vel, from); break; } v.note = back; if (choice (P_PLAY) == Mono) { for (auto& e : v.env) e.trigger(); v.fenv.trigger(); v.sweep = 1; } }
+                for (auto& v : voices) if (v.active() && v.held && v.fadeStep >= 0) { if (ownVoice()) { const float vel = v.velocity, from = v.pitch; steal (v); start (slot(), back, vel, from); break; } v.note = back; v.mover.note = (float) back; if (choice (P_PLAY) == Mono) strike (v); }
                 return;
             }
         }
         for (auto& v : voices) if (v.active() && v.held && v.note == note) letGo (v);
     }
     void allOff() { pedal = false; stackSize = 0; for (auto& v : voices) if (v.active() && (v.held || v.sustained)) letGo (v); }
+
+    // ------------------------------------------------------------ the matrix
+    void sortLinks() {                                            // voice lines first in `places`, the others from the end; lines that move the same knob side by side
+        voiceLinks = commonLinks = 0; const auto fill = [this] (bool own, int& count, int from) { for (int k = 0; k < kLinks; ++k) if (links[(size_t) k].on() && ofVoice (links[(size_t) k].param) == own) { bool first = true; for (int j = 0; j < k; ++j) first = first && links[(size_t) j].param != links[(size_t) k].param; if (first) for (int j = k; j < kLinks; ++j) if (links[(size_t) j].on() && links[(size_t) j].param == links[(size_t) k].param) places[(size_t) (from + count++)] = j; } };
+        fill (true, voiceLinks, 0); fill (false, commonLinks, voiceLinks);
+    }
+    void link (int k, const Link& l) { links[(size_t) k] = l; sortLinks(); push[(size_t) k] = 0; was.fill (NAN); for (auto& v : voices) { v.push[(size_t) k] = 0; v.was.fill (NAN); } }
+    using Values = std::array<float, kSources>;
+    Values read (const Mover& m) const {
+        Values x {}; for (int l = 0; l < kLfos; ++l) { const auto q = [&] (int f) { return now[(size_t) lfoParam (l, f)]; }; const float rise = q (lfo::Rise); const bool own = q (lfo::Start) > 0; x[(size_t) (Lfo1 + l)] = lfoShape ((int) q (lfo::Shape), (own ? m.turns[(size_t) l] : songTurns[(size_t) l]) + q (lfo::Phase) / 360.f, (own ? m.seed : 77u) + (uint32_t) l * 977u) * (rise > .0015f ? std::min (1.f, m.age / rise) : 1.f); }
+        x[ModEnv] = m.env.v; x[FromVelocity] = m.velocity; x[FromWheel] = wheel; x[FromTouch] = touch; x[FromBend] = bend; x[FromKey] = std::clamp ((m.note - 60) / 36, -1.f, 1.f); x[FromRandom] = chosen (m.seed + 3u); return x;
+    }
+    float adds (int k, const Values& x) const { const auto& l = links[(size_t) k]; const float depth = now[(size_t) (P_DEPTH + k)] * x[(size_t) l.source]; if (l.via == NoSource) return depth; const float by = x[(size_t) l.via]; const bool both = l.via <= Lfo4 || l.via >= FromBend; return depth * (both ? .5f + .5f * by : by); }
+    static float moved (int i, float real, float by) { return by == 0 ? real : toReal (i, std::clamp (toNorm (i, real) + by, 0.f, 1.f)); }
+    float atStart (const Voice& v, int param, float real) const { float by = 0; for (int k = 0; k < voiceLinks; ++k) if (links[(size_t) places[(size_t) k]].param == param) by += adds (places[(size_t) k], read (v.mover)); return moved (param, real, by); }
+    void advance (Mover& m, float dt) { m.age += dt; const double beats = mutation.tempo() / 60 * dt; for (int l = 0; l < kLfos; ++l) { const double length = lfoBeats (choice (lfoParam (l, lfo::Speed))); m.turns[(size_t) l] += length > 0 ? beats / length : p (lfoParam (l, lfo::Rate)) * dt; } m.env.step (dt, p (P_MENVA), p (P_MENVD), p (P_MENVS), p (P_MENVR)); }
+    /** Puts the moved values in place of the knobs, for the lines from..to of `places`; `putBack` gives them back. */
+    void lay (int from, int to, const Values& x, std::array<float, kLinks>& smooth, std::array<float, kLinks>& past, bool fresh, float k) {
+        for (int a = from; a < to;) {
+            const int first = places[(size_t) a]; const auto i = (size_t) links[(size_t) first].param; float by = 0;
+            for (; a < to && links[(size_t) places[(size_t) a]].param == (int) i; ++a) { const int j = places[(size_t) a]; auto& s = smooth[(size_t) j]; const float want = adds (j, x); s = fresh ? want : s + k * (want - s); if (std::abs (s - want) < 1e-5f) s = want; by += s; }
+            keep[(size_t) first] = now[i]; keepBefore[(size_t) first] = before[i]; const float v = moved ((int) i, now[i], by); auto& w = past[(size_t) first]; before[i] = fresh || std::isnan (w) ? v : w; now[i] = w = v;
+        }
+    }
+    void putBack (int from, int to) { int done = -1; for (int a = from; a < to; ++a) { const int j = places[(size_t) a], i = links[(size_t) j].param; if (i == done) continue; done = i; now[(size_t) i] = keep[(size_t) j]; before[(size_t) i] = keepBefore[(size_t) j]; } }
 
     // ------------------------------------------------------------ sound
     static bool heard (const Envelope& e, float sustain) { return e.stage == Envelope::Attack || (e.stage == Envelope::Decay && sustain > 0) || e.v > 2e-5f; }
@@ -159,7 +191,7 @@ struct Engine::Impl {
         // pitch
         const float glide = p (P_GLIDE), aim = (float) v.note + stepPitch; v.pitch = glide > .0005f ? aim + (v.pitch - aim) * std::exp (-dt * 4 / glide) : aim;
         const float sweep = v.sweep; v.sweep *= std::exp (-dt * 5 / p (P_PDEC));
-        const float st = v.pitch + bend * p (P_BEND) + p (P_PENV) * .5f * (sweep + v.sweep), hz = 440.f * semis (st - 69), base = hz / srate;
+        const float st = v.pitch + p (P_PITCH) + bend * p (P_BEND) + p (P_PENV) * .5f * (sweep + v.sweep), hz = 440.f * semis (st - 69), base = hz / srate;
         // envelopes and levels, ramped over the chunk
         const float velAmp = 1 - p (P_VELAMP) * (1 - v.velocity * v.velocity), fm = p (P_FM) * (1 - p (P_VELFM) * (1 - v.velocity)) + wheel * p (P_WHEELFM) * 2, push = std::max (0.f, fm + stepFm * (stepFm > 0 ? 1.6f : fm));
         std::array<float, kOps> a0 = v.amp, a1; bool alive = false; float inc[kOps]; std::array<float, kOps> x0 = v.index, x1; int modes[kOps]; int carriers = 0;
@@ -265,13 +297,21 @@ struct Engine::Impl {
         bend += k * (bendTo - bend); wheel += k * (wheelTo - wheel); touch += k * (touchTo - touch); if (std::abs (wheel - wheelTo) < 1e-5f) wheel = wheelTo;
         const auto curve = [] (float x) { return x * x * (3 - 2 * x); }; const float d0 = curve (dip);
         if (! waiting && hold > 0) hold -= dt; else dip = std::clamp (dip + (waiting ? -1 : 1) * dt / .003f, 0.f, 1.f);        // stays shut while the filters flush
+        for (int l = 0; l < kLfos; ++l) { const double turn = lfoBeats (choice (lfoParam (l, lfo::Speed))); auto& f = freeTurns[(size_t) l]; if (turn <= 0) f = std::fmod (f + p (lfoParam (l, lfo::Rate)) * dt, 1048576.); songTurns[(size_t) l] = turn > 0 ? mutation.position() / turn : f; }
+        const float quick = 1 - std::exp (-dt / .0012f); if (commonLinks > 0) lay (voiceLinks, voiceLinks + commonLinks, read (last), push, was, false, quick);
         const int stages = choice (P_QUALITY), os = 1 << stages, m = n * os; std::fill_n (bufL.begin(), m, 0.f); std::fill_n (bufR.begin(), m, 0.f);
         int mask = 0; for (int o = 0; o < kOps; ++o) if (choice (opParam (o, op::On))) mask |= 1 << o;
         const Mutation::Settings cutting { choice (P_MON) > 0, p (P_MMIX), p (P_MAMT), p (P_MCHANCE), p (P_MCHAOS), choice (P_MLEN), choice (P_MRATE), p (P_MSWING), p (P_MHUMAN), p (P_MSMOOTH), p (P_MLOW), p (P_MDECAY), p (P_MRISE), p (P_MWIDTH), p (P_MSHIFT), p (P_MRES), p (P_MSWEEP), choice (P_MNOTES) > 0, choice (P_MRETRIG) > 0, p (P_BLO), p (P_BHI) };
         const auto live = mutation.begin (n, cutting); stepFm += (1 - std::exp (-dt / .0015f)) * (live.fm - stepFm); if (std::abs (stepFm - live.fm) < 1e-4f) stepFm = live.fm; stepPitch = live.pitch; if (live.fired) again();
         int alive = 0; float env[kOps] {}; uint64_t newest = 0;
         for (auto& v : voices) if (v.active()) { if (v.age > newest) newest = v.age; }
-        for (auto& v : voices) if (v.active()) { const bool shown = v.age == newest; voice (v, n, os, mask); if (v.active()) { ++alive; if (shown) playhead = where (v); if (shown) for (int o = 0; o < kOps; ++o) env[o] = (mask >> o & 1) ? v.env[(size_t) o].v : 0; } }
+        for (auto& v : voices) if (v.active()) {
+            const bool latest = v.age == newest; advance (v.mover, dt); if (latest) { last = v.mover; }
+            if (voiceLinks > 0) { lay (0, voiceLinks, read (v.mover), v.push, v.was, v.fresh, quick); if (latest) for (int a = 0; a < voiceLinks; ++a) { const auto j = (size_t) places[(size_t) a]; push[j] = v.push[j]; } } voice (v, n, os, mask); 
+            if (v.active()) { ++alive; if (latest) playhead = where (v); if (latest) for (int o = 0; o < kOps; ++o) env[o] = (mask >> o & 1) ? v.env[(size_t) o].v : 0; } if (voiceLinks > 0) putBack (0, voiceLinks);
+        }
+        if (newest == 0) { last.env.release(); advance (last, dt); for (int a = 0; a < voiceLinks; ++a) push[(size_t) places[(size_t) a]] = 0; }
+        { const auto x = read (last); for (int l = 0; l < kLfos; ++l) { const auto s = (size_t) l; const bool own = choice (lfoParam (l, lfo::Start)) == WithNote; const double t = (own ? last.turns[s] : songTurns[s]) + p (lfoParam (l, lfo::Phase)) / 360; shown[s] = (float) (t - std::floor (t)); shown[s + kLfos] = x[s + Lfo1]; } shown[2 * kLfos] = x[ModEnv]; for (int k2 = 0; k2 < kLinks; ++k2) shown[(size_t) (2 * kLfos + 1 + k2)] = links[(size_t) k2].on() ? push[(size_t) k2] : 0.f; }
         if (alive == 0) playhead = -1; count = alive; for (int o = 0; o < kOps; ++o) light[(size_t) o] = env[o];
         for (int c = 0; c < 2; ++c) { auto* x = c ? bufR.data() : bufL.data(); for (int s = stages - 1; s >= 0; --s) down[c][(size_t) s].run (x, n << s); }
         // master: volume, DC removal, alignment, and a limiter curve that leaves everything under -2 dB untouched
@@ -301,6 +341,7 @@ struct Engine::Impl {
             L[i] = out[0]; R[i] = out[1]; pl = std::max (pl, std::abs (out[0])); pr = std::max (pr, std::abs (out[1])); scope[(size_t) sp].store (.5f * (out[0] + out[1]), std::memory_order_relaxed); sp = (sp + 1) & (kScope - 1);
         }
         scopePos.store (sp, std::memory_order_relaxed); const float fall = std::exp (-dt / .18f); peakL = std::max (pl, peakL * fall); peakR = std::max (pr, peakR * fall); limit = std::max (std::min (over, 1.f), limit * fall);
+        if (commonLinks > 0) putBack (voiceLinks, voiceLinks + commonLinks);
     }
     static float gain (float db) { return db <= -60 ? 0.f : std::pow (10.f, db / 20); }
 };
@@ -319,6 +360,7 @@ float Engine::param (int i) const { return d->raw[(size_t) i]; }
 float Engine::effective (int i) const { return d->target[(size_t) i]; }
 void Engine::setStep (int i, const Step& s) { if (i >= 0 && i < kSteps) d->mutation.steps[(size_t) i] = s; }
 void Engine::setRoute (int i, const Route& r) { if (i < 0 || i >= kRoutes) return; const int old = std::exchange (d->routes[(size_t) i], r).param; if (old >= 0) d->aim (old); if (r.param >= 0) d->aim (r.param); }
+void Engine::setLink (int i, const Link& l) { if (i >= 0 && i < kLinks && ! (d->links[(size_t) i] == l)) d->link (i, l); }
 void Engine::transport (double bpm, double ppq, bool playing) { d->mutation.transport (bpm, ppq, playing); }
 void Engine::noteOn (int n, float v) { d->on (n, std::min (v, 1.f)); }
 void Engine::noteOff (int n) { d->off (n); }
@@ -334,7 +376,7 @@ void Engine::allNotesOff() { d->allOff(); }
 void Engine::panic() { d->reset(); if (d->pending && d->retired == nullptr) d->swapSample(); }
 void Engine::render (float* L, float* R, int n) { while (n > 0) { const int k = std::min (n, kChunk); d->chunk (L, R, k); L += k; R += k; n -= k; } }
 int Engine::activeVoices() const { return d->count; }
-void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; o[5 + kOps] = d->mutation.shownStep; o[6 + kOps] = d->mutation.shownAction; }
+void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; o[5 + kOps] = d->mutation.shownStep; o[6 + kOps] = d->mutation.shownAction; for (size_t i = 0; i < d->shown.size(); ++i) o[(size_t) kSound + i] = d->shown[i]; }
 const std::atomic<float>* Engine::scope() const { return d->scope.data(); }
 int Engine::scopePos() const { return d->scopePos; }
 }

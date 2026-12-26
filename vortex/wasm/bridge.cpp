@@ -20,6 +20,7 @@ API void vx_bend (float v) { engine.pitchBend (v); }
 API void vx_wheel (float v) { engine.modWheel (v); }
 API void vx_transport (double bpm, double quarters, int playing) { engine.transport (bpm, quarters, playing != 0); }
 API void vx_route (int i, int param, float depth) { engine.setRoute (i, cleanRoute (param, depth)); }
+API void vx_link (int i, int source, int param, int via) { engine.setLink (i, cleanLink (source, param, via)); }
 API int vx_count() { return P_COUNT; }
 API int vx_display_size() { return Engine::kMeters + Engine::kScope; }
 API float* vx_display() { engine.meters (display); const int at = engine.scopePos(); for (int i = 0; i < Engine::kScope; ++i) display[Engine::kMeters + i] = engine.scope()[(at + i) % Engine::kScope]; return display; }

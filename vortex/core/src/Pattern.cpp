@@ -1,5 +1,6 @@
 #include "vortex/Pattern.h"
 #include "vortex/Params.h"
+#include "Modulation.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -18,6 +19,24 @@ Step cleanStep (const int* given, int count) {
 void stepFields (const Step& s, int* o) { o[0] = s.action; o[1] = s.volume; o[2] = s.pitch; o[3] = s.pan; o[4] = s.chance; o[5] = s.amount; o[6] = s.gate; o[7] = s.tone; o[8] = s.fm; o[9] = s.band; }
 
 bool routable (int i) { return i >= 0 && i < P_COUNT && ! (i >= P_MACRO && i < P_MACRO + kMacros) && paramTable()[(size_t) i].smoothed(); }
+bool linkable (int i) { return routable (i) && (i < P_LFO || i == P_PITCH); }
+Link cleanLink (int source, int param, int via) { if (source <= NoSource || source >= kSources || ! linkable (param)) return {}; return { (std::int8_t) source, (std::int8_t) (via > NoSource && via < kSources ? via : NoSource), (std::int16_t) param }; }
+static const SourceInfo sources[kSources] { { "", "-" }, { "lfo1", "LFO 1" }, { "lfo2", "LFO 2" }, { "lfo3", "LFO 3" }, { "lfo4", "LFO 4" }, { "env", "Mod Env" }, { "vel", "Velocity" }, { "wheel", "Mod Wheel" }, { "touch", "Aftertouch" }, { "bend", "Pitch Bend" }, { "key", "Key" }, { "random", "Random" } };
+const SourceInfo& sourceInfo (int i) { return sources[i > 0 && i < kSources ? i : 0]; }
+int findSource (const char* id) { for (int i = 1; i < kSources; ++i) if (std::string (id) == sources[i].id) return i; return NoSource; }
+double lfoBeats (int speed) { static constexpr double b[] { 0, 32, 16, 8, 4, 2, 1.5, 1, .75, .5, 1. / 3, .25, 1. / 6, .125 }; return b[std::clamp (speed, 0, 13)]; }
+float lfoShape (int shape, double turns, uint32_t seed) {
+    const double whole = std::floor (turns); const float x = (float) (turns - whole); const auto k = (uint32_t) (int64_t) whole * 2654435761u + seed;
+    switch (shape) {
+        case LSine: return std::sin (2 * kPi * x);
+        case LTriangle: return x < .25f ? 4 * x : x < .75f ? 2 - 4 * x : 4 * x - 4;
+        case LRampUp: return 2 * x - 1;
+        case LRampDown: return 1 - 2 * x;
+        case LSquare: return x < .5f ? 1.f : -1.f;
+        case LSteps: return chosen (k);
+        default: { const float a = chosen (k), b = chosen (k + 2654435761u); return a + (b - a) * x * x * (3 - 2 * x); }
+    }
+}
 Route cleanRoute (int param, float depth) { if (! routable (param) || ! std::isfinite (depth)) return {}; return { param, std::clamp (depth, -1.f, 1.f) }; }
 const std::array<Route, kRoutes>& defaultRoutes() {
     static const auto all = [] {

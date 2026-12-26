@@ -1,7 +1,7 @@
 # État des fonctions
 
 ## Fait et testé automatiquement
-6 opérateurs (ratio, accord fin, phase, niveau, panoramique, feedback, ADSR) ; ondes sinus, triangle, scie, carré ; modulation PM, FM, AM, anneau ; modulation croisée 1 > 2 ; 12 algorithmes ; sub, bruit ; fold, drive ; filtre 5 types avec enveloppe ; balayage de hauteur ; poly 1 à 16 voix, mono, legato, glide ; vélocité, pitch bend, molette, aftertouch, pédale ; suréchantillonnage 1x à 8x ; limiteur de sécurité ; 220 paramètres automatisables ; projet enregistré et relu ; Init ; 31 sons de démonstration.
+6 opérateurs (ratio, accord fin, phase, niveau, panoramique, feedback, ADSR) ; ondes sinus, triangle, scie, carré ; modulation PM, FM, AM, anneau ; modulation croisée 1 > 2 ; 12 algorithmes ; sub, bruit ; fold, drive ; filtre 5 types avec enveloppe ; balayage de hauteur ; poly 1 à 16 voix, mono, legato, glide ; vélocité, pitch bend, molette, aftertouch, pédale ; suréchantillonnage 1x à 8x ; limiteur de sécurité ; 265 paramètres automatisables ; projet enregistré et relu ; Init ; 38 sons.
 
 **Samples (phase 2)** : import WAV, AIFF, FLAC, OGG et MP3, 60 secondes au plus ; bouton Load ou fichier déposé dans la fenêtre ; sample enregistré dans le projet ; lecture suivant le clavier, note de base, hauteur en demi-tons et centièmes ; début et fin ; reverse ; boucle avant ou aller-retour avec fondu ; mode One shot ; mode Slices (une tranche par touche, 128 au plus) ; découpe en grille, par détection des attaques et à la main ; forme d'onde avec zoom, sélection, défilement et tête de lecture ; enveloppe, volume, panoramique ; passage dans fold, drive et filtre, ou sortie directe.
 
@@ -15,9 +15,13 @@
 
 **Presets** : enregistrer, remplacer, renommer, supprimer, favoris, recherche, familles, import et export. Le motif, les macros et, dans le plugin, le sample sont dans le fichier. Même format dans le plugin et sur le web.
 
+**LFO et matrice (phase 6)** : quatre LFO (sinus, triangle, rampes, carré, pas au hasard, dérive), calés sur le tempo de 8 mesures à 1/32, ou libres de 0,02 à 60 Hz ; départ sur le morceau ou sur la note, phase, arrivée progressive. Une enveloppe de modulation. Matrice de 16 lignes : onze sources (LFO, enveloppe, vélocité, molette, aftertouch, pitch bend, touche, hasard par note) vers tous les réglages continus, avec une deuxième source qui dose la première. Chaque note a son propre mouvement pour les réglages de voix ; les effets et la mutation suivent la dernière note. Les profondeurs sont automatisables. « Send to a knob » : une touche sur la source, une touche sur le potard. Un point violet montre la position réelle du potard. En mode Long note, chaque pas relance l'enveloppe et les LFO réglés sur Note. Nouveau potard Transpose, modulable.
+
+**Banque de sons** : 38 sons, attaque courte et mouvement calé sur le tempo. Cinq nappes hors sujet retirées en 0.7, douze sons ajoutés, volumes égalisés. La sélection attend l'écoute de Theo.
+
 **Macros** : FM, Mutation, Glitch, Filter, Drive, Length, Chaos, Space. Chacune déplace jusqu'à 8 réglages, liaisons modifiables, automatisables, enregistrées dans le projet. Un anneau de couleur montre sur chaque potard où la macro l'emmène.
 
-**Interface** : huit pages. Le crâne du cadran suit le séquenceur : il est découpé par l'action en cours, ses orbites et sa gueule s'éclairent avec le niveau.
+**Interface** : neuf pages. Le crâne du cadran suit le séquenceur : il est découpé par l'action en cours, ses orbites et sa gueule s'éclairent avec le niveau.
 
 ## À vérifier par une personne
 Tout ce qui se passe dans FL Studio : glisser un fichier depuis le navigateur de FL Studio ou l'explorateur (le trajet du fichier est testé, pas le geste), fenêtre du bouton Load, chargement, piano roll, clic droit, clips d'automation, réouverture d'un projet. L'oreille : aucun test ne dit si un son est bon.
@@ -25,11 +29,11 @@ Tout ce qui se passe dans FL Studio : glisser un fichier depuis le navigateur de
 ## Partiel
 - Hauteur du sample : elle change aussi la durée, comme sur un sampler classique. Le time stretching n'est pas commencé ; les grains existent dans le séquenceur, pas comme mode de lecture du sample.
 - Navigateur : le sample importé n'est pas gardé après rechargement de la page. Le plugin, lui, le garde dans le projet.
-- Interface : « Modulation matrix » montre les sept liaisons câblées, pas encore librement assignables. Generate / Mutate / Lock auront leur place quand leur moteur existera.
+- Matrice : les choix (type de filtre, algorithme, durée du delay) et les LFO eux-mêmes ne se modulent pas. Pas encore de LFO dessiné à la main. Generate / Mutate / Lock auront leur place quand leur moteur existera.
 - Mutation : chaque pas choisit les bandes qu'il touche, mais une seule action à la fois : pas encore un stutter sur les médiums et un shift sur les aigus en même temps. Les pas du motif sont dans le projet, mais pas automatisables un par un. Filter et Length occupent la place des macros Spectral et Movement du cahier des charges.
 - Spectral : pas encore de réglage par pas, ni de passage progressif entre deux spectres gelés.
 - Effets : deux ordres possibles, pas encore un déplacement libre de chaque effet. Pas de flanger ni de chorus.
-- Presets : 31 sons d'origine sur les 300 prévus. Dans la version web, les sons enregistrés restent dans le navigateur de l'appareil : Export en fait des fichiers.
+- Presets : 38 sons d'origine sur les 300 prévus. Dans la version web, les sons enregistrés restent dans le navigateur de l'appareil : Export en fait des fichiers.
 
 ## Pas commencé
-Dans le moteur FM : wavetable, hard sync, phase distortion. Pour les samples : time stretching, lecture granulaire. Puis : actions différentes par bande au même pas, LFO, matrice libre, Generate, Mutate, Lock, Revert, les 300 presets, l'installateur.
+Dans le moteur FM : wavetable, hard sync, phase distortion. Pour les samples : time stretching, lecture granulaire. Puis : actions différentes par bande au même pas, Generate, Mutate, Lock, Revert, les 300 presets, l'installateur.

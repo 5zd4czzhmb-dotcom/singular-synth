@@ -1,6 +1,7 @@
 #pragma once
 // Every parameter of VORTEX, once. The plugin, the web version, presets and projects all use this table.
 // The text id is what projects and automation refer to: never rename or reuse one. New parameters go at the end of their enum.
+#include "Modulation.h"
 #include <string>
 #include <vector>
 
@@ -30,9 +31,12 @@ enum Param {
     P_FXORDER, P_CRUSH, P_CRUSHMIX, P_CRUSHBITS, P_CRUSHRATE, P_COMB, P_COMBMIX, P_COMBTUNE, P_COMBRING, P_COMBTONE, P_PHAS, P_PHASMIX, P_PHASRATE, P_PHASDEPTH, P_PHASRES,
     P_PUNCH, P_PUNCHAMT, P_PUNCHATT, P_PUNCHREL, P_EQ, P_EQLOW, P_EQMID, P_EQFREQ, P_EQHIGH, P_WIDE, P_WIDTH, P_WIDEMONO,
     P_DLY, P_DLYMIX, P_DLYTIME, P_DLYFB, P_DLYTONE, P_DLYSPREAD, P_DLYDUCK, P_REV, P_REVMIX, P_REVSIZE, P_REVDECAY, P_REVDAMP, P_REVCUT, P_REVPRE, P_REVDUCK,
+    // phase 6: LFOs, modulation envelope, depth of each line of the matrix
+    P_LFO, P_LFO_LAST = P_LFO + 23, P_MENVA, P_MENVD, P_MENVS, P_MENVR, P_DEPTH, P_DEPTH_LAST = P_DEPTH + 15, P_PITCH,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
+constexpr int lfoParam (int l, int field) { return P_LFO + l * 6 + field; }
 
 enum class Curve { Linear, Square, Log, List };     // List: choices, switches and whole numbers
 struct ParamInfo {
@@ -58,7 +62,7 @@ struct Algorithm { const char* name; unsigned char mod[kOps]; unsigned char carr
 constexpr int kAlgorithms = 12;
 const Algorithm& algorithm (int index);
 
-struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; bool sample = false; int pattern = 0; };   // differences from Init
+struct Preset { const char* name; const char* category; std::vector<std::pair<int, float>> values; bool sample = false; int pattern = 0; std::vector<Link> links {}; };   // differences from Init
 const std::vector<Preset>& demoPresets();
 void presetState (int index, float* values);         // -1 or out of range: Init
 
