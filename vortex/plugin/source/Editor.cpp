@@ -20,8 +20,8 @@ VortexEditor::VortexEditor (VortexProcessor& p) : AudioProcessorEditor (p), proc
     if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
     else { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffeceae4)); addAndMakeVisible (help); }
     int w = processor.editorWidth, h = processor.editorHeight;       // read first: setting the limits already calls resized()
-    if (w == 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900); const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1240.f, .86f * (float) area.getHeight() / 780.f); w = juce::roundToInt (1240 * k); h = juce::roundToInt (780 * k); }
-    setResizable (true, true); setResizeLimits (940, 620, 2880, 1800); setSize (w, h); startTimerHz (40);
+    if (w == 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900); const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1344.f, .86f * (float) area.getHeight() / 756.f); w = juce::roundToInt (1344 * k); h = juce::roundToInt (756 * k); }
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio (16.0 / 9.0); setResizeLimits (960, 540, 2880, 1620); setSize (w, juce::roundToInt (w * 9.f / 16.f)); startTimerHz (40);
 }
 VortexEditor::~VortexEditor() { stopTimer(); processor.endGestures(); const var off (object ({ { "t", "alloff" } })); processor.event (off); }
 void VortexEditor::resized() { processor.editorWidth = getWidth(); processor.editorHeight = getHeight(); if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60)); }
@@ -31,7 +31,7 @@ void VortexEditor::paint (juce::Graphics& g) {
 }
 void VortexEditor::sendInit() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
-    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
 void VortexEditor::receive (const var& m) {

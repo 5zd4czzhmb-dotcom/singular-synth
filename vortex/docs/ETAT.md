@@ -11,7 +11,7 @@ Tout ce qui se passe dans FL Studio : glisser un fichier depuis le navigateur de
 ## Partiel
 - Hauteur du sample : elle change aussi la durée, comme sur un sampler classique. Time stretching et granulaire ne sont pas commencés.
 - Navigateur : le sample importé n'est pas gardé après rechargement de la page. Le plugin, lui, le garde dans le projet.
-- Interface : provisoire, deux pages (Synth et Sample). Les huit pages viennent en phase 7.
+- Interface : quatre pages (Main, Synth, Sample, Presets), d'après la photo de référence. Mutation, Spectral, séquenceur de glitch, FX de destruction et Generate / Mutate y prendront place quand leur moteur existera. Le panneau « Destruction FX » contient seulement la saturation, le repliement, le bruit et le glissement de hauteur ; « Modulation matrix » montre les sept liaisons câblées, pas encore librement assignables ; « Spectral filter » est le filtre avec le spectre de la sortie, pas un traitement spectral.
 - Presets : les 13 sons de démonstration seulement, pas d'enregistrement ni de navigateur.
 
 ## Pas commencé

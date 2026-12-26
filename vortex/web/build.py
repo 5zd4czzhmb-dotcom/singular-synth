@@ -4,8 +4,8 @@ index.html is the web version (engine included); plugin.html is what the VST3 em
 import base64, json, pathlib, sys
 here = pathlib.Path(__file__).parent; out = pathlib.Path(sys.argv[1]); b64 = lambda p: base64.b64encode(p.read_bytes()).decode(); read = lambda n: (here / n).read_text("utf-8")
 uri = lambda n, t: f"data:{t};base64,{b64(here / 'art' / n)}"
-css = read("style.css").replace("FONT500", uri("barlow-semi-condensed-latin-500-normal.woff2", "font/woff2")).replace("FONT600", uri("barlow-semi-condensed-latin-600-normal.woff2", "font/woff2")).replace("HOUSING", uri("housing.webp", "image/webp"))
-page = read("index.html").replace("/*STYLE*/", css).replace("<!--LOGO-->", read("art/logo.svgpart")).replace('id="rotor"', f'id="rotor" src="{uri("rotor.webp", "image/webp")}"')
+css = read("style.css").replace("url(FONT500)", f"url({uri("barlow-semi-condensed-latin-500-normal.woff2", "font/woff2")})").replace("url(FONT600)", f"url({uri("barlow-semi-condensed-latin-600-normal.woff2", "font/woff2")})").replace("url(RIG)", f"url({uri("rig.webp", "image/webp")})").replace("url(DIAL)", f"url({uri("dial.webp", "image/webp")})").replace("url(LOGO)", f"url({uri("logo.webp", "image/webp")})").replace("url(METAL)", f"url({uri("metal.webp", "image/webp")})").replace("url(CAP)", f"url({uri("cap.webp", "image/webp")})")
+page = read("index.html").replace("/*STYLE*/", css)
 app = read("app.js"); worklet = read("worklet.js"); table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"), ensure_ascii=False)
 assert "</script" not in app + worklet + table
 # pure ASCII: some web views do not read the declared encoding

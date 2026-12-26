@@ -1,21 +1,22 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>VORTEX synthesizer</title>
-<meta name="claude:search" content="A playable FM synthesizer for hi-tech psytrance and hi-tech core, called VORTEX. Six operators, twelve routings, folding, drive, filter and a touch keyboard, driven by the engine of the VST3 plugin. Black industrial look with a mechanical turbine that turns with the sound. Similar to an FM synth or a virtual instrument.">
+<meta name="claude:search" content="A playable FM synthesizer for hi-tech psytrance and hi-tech core, called VORTEX. Six operators, twelve routings, folding, drive, filter and a touch keyboard, driven by the engine of the VST3 plugin. Worn black metal look with a sabre-toothed skull in a gear ring, live meters and spectrum. Similar to an FM synth or a virtual instrument.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,"><meta name="theme-color" content="#0a0a0b">
 <style>/*STYLE*/</style></head>
-<body data-tab="fm">
+<body data-tab="main">
+<div id="rig">
 <header>
-  <svg id="logo" viewBox="0 0 252 40" role="img" aria-label="VORTEX"><!--LOGO--></svg>
-  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="fm" aria-selected="true">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="tone" aria-selected="false">Tone</button></nav>
-  <div id="presets"><button id="prev" type="button" aria-label="Son précédent">‹</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Sons de démonstration de la phase 1">Init</button><button id="next" type="button" aria-label="Son suivant">›</button><div id="list" hidden></div></div>
+  <div id="logo" role="img" aria-label="VORTEX"></div>
+  <div id="presets"><button id="prev" type="button" aria-label="Son précédent">&lt;</button><button id="preset" type="button" aria-haspopup="true" aria-expanded="false" title="Choisir un son">Init</button><button id="next" type="button" aria-label="Son suivant">&gt;</button><div id="cats" role="group" aria-label="Catégories"></div><div id="list" hidden></div></div>
   <div class="acts"><button id="riff" type="button" aria-pressed="false" title="Joue une courte séquence à 190 BPM avec le son choisi">Riff</button><button id="init" type="button" title="Son neutre : un seul opérateur, une onde sinus">Init</button><button id="panic" type="button" title="Coupe immédiatement toutes les notes">Panic</button></div>
-  <div class="out" title="Niveau de sortie. Le voyant s'allume quand le limiteur de sécurité agit."><i><b id="ml"></b></i><i><b id="mr"></b></i><span id="count">0 voices</span><em id="limit">Limit</em></div>
+  <div id="master"></div>
+  <nav id="tabs" role="tablist"><button role="tab" type="button" data-tab="main" aria-selected="true">Main</button><button role="tab" type="button" data-tab="synth" aria-selected="false">Synth</button><button role="tab" type="button" data-tab="sample" aria-selected="false">Sample</button><button role="tab" type="button" data-tab="presets" aria-selected="false">Presets</button></nav>
 </header>
 <main>
-  <section id="stage"><img id="rotor" alt=""><canvas id="scope" aria-hidden="true"></canvas></section>
-  <section id="fm" class="panel"></section>
-  <section id="opsbox" class="panel"><div id="ops"></div><div id="edit"></div></section>
-  <section id="sample" class="panel">
+  <div id="skull" class="page-main"><canvas id="scope" aria-hidden="true"></canvas></div>
+  <div id="main" class="page-main"></div>
+  <div id="synth" class="page-synth"><section id="fm" class="panel"></section><section id="opsbox" class="panel"><div id="ops"></div><div id="edit"></div></section><div id="tone"></div></div>
+  <section id="sample" class="panel page-sample"><h2>Sample mutator</h2>
     <div class="bar"><span id="s-on"></span><button id="s-load" type="button">Load</button><input id="s-file" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac" hidden><button id="s-demo" type="button" title="Une mesure de voix et de percussions synthétiques, pour essayer">Demo</button><button id="s-clear" type="button">Remove</button><p id="s-name">No sample</p>
       <button id="z-out" type="button" aria-label="Zoom arrière">−</button><button id="z-in" type="button" aria-label="Zoom avant">+</button><button id="z-all" type="button" title="Tout voir, ou voir la sélection">All</button></div>
     <div id="wave"><canvas id="w-main" role="img" aria-label="Forme d'onde"></canvas><canvas id="w-map" aria-hidden="true"></canvas><p id="s-drop">Drop a WAV, AIFF, MP3 or FLAC here</p></div>
@@ -23,9 +24,10 @@
       <label class="tool" title="Découpe en parties égales"><span>Grid</span><select id="s-grid"><option value="0">-</option><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label><label class="tool wide" title="Trouve les attaques. Plus à droite : plus de points."><span>Detect</span><input id="s-sens" type="range" min="0" max="1" step="0.05" value="0.5"></label><span id="s-count"></span></div>
     <div id="s-knobs"></div>
   </section>
-  <div id="tone"></div>
+  <section id="library" class="panel page-presets"><h2>Presets</h2><div id="cards"></div></section>
 </main>
-<footer><div class="wheels"><div id="bend" title="Pitch bend"><span>Bend</span></div><div id="wheel" title="Molette de modulation"><span>Mod</span></div></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div></footer>
+<footer><div class="wheels"><div id="bend" title="Pitch bend"></div><div id="wheel" title="Molette de modulation"></div><span>Pitch</span><span>Mod</span></div><div class="oct"><button id="up" type="button" aria-label="Octave au-dessus">+</button><span id="oct">C4</span><button id="down" type="button" aria-label="Octave au-dessous">−</button></div><div id="keys"></div><div id="macros"></div></footer>
+</div>
 <p id="notice" role="alert" hidden></p>
 <!--DATA-->
 <script>/*APP*/</script>
