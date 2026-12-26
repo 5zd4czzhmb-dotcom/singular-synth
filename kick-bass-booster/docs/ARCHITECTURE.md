@@ -8,7 +8,7 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 130 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 138 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
@@ -53,3 +53,5 @@ Une page web autonome embarquée dans le VST3 (WebView2 sous Windows, WKWebView 
 La banque ne fait que grandir par la fin : un preset livré n'est ni retiré ni modifié, et son numéro (`HT_P06`, `FR_K11`, `DK_B16`...) vient de sa place dans son style. Un kick recalé à l'audit reste, marqué `DEPRECATED_KEEP` (`keptButReplaced()`), et sa correction s'ajoute sous le nom `*_FIX`.
 
 `kbb_audit <style> [bpm]` mesure chaque paire : durées, collision (temps où les deux graves sont à moins de 20 dB de leur maximum), continu, repliement deux octaves plus haut, lisibilité de chaque note de basse, crête. `tools/lots.py` en tire l'index numéroté, les fiches JSON d'un lot et le tableau d'audit.
+
+`Space.h` ajoute à la basse, après sa distorsion, un peigne accordé sur la note (réinjection bornée à 0,93 et courbée), trois formants (a e i o u) et deux grains relus dans une mémoire tampon, aux mêmes places à chaque note. Les graves passent à côté (deux pôles à 110 Hz). `b_circuit` choisit le filtre : ladder ou ladder à diodes. À zéro, tout est hors du trajet : les rendus des anciens presets sont identiques bit à bit.

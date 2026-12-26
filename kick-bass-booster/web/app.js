@@ -145,11 +145,12 @@ function hit(what) { rex.own = performance.now(); rexNote(what === "kick"); if (
 function build(table, values) {
   P = table.params; starters = table.starters; sounds = table; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
-    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
+    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replaceAll("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
     makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix(); buildRex(); buildKeyboard();
   }
   refresh();
 }
+$("#turnover").onclick = () => { const on = $("#color").classList.toggle("over"); $("#turnover").setAttribute("aria-pressed", on); };
 for (const b of $$("[data-page]")) b.onclick = () => go(b.dataset.page);
 for (const b of $$("[data-pick]")) b.onclick = () => pick(b.dataset.pick, +b.dataset.by);
 for (const b of $$("[data-hit]")) b.onclick = () => hit(b.dataset.hit);

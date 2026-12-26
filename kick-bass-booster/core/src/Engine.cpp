@@ -2,12 +2,13 @@
 #include "Dsp.h"
 #include "Mix.h"
 #include "Shape.h"
+#include "Space.h"
 #include <mutex>
 
 namespace kbb {
 
 /** Controls that go to the sound of a bus and move while it plays: each one is smoothed. */
-static constexpr int kLive[] { B_NOTCH, B_NFREQ, B_DC, K_BODY, K_BRIGHT, K_SAT, K_CLIP, K_HARD, K_FOLD, K_HIGHPASS, K_RES, K_FENV, K_WARM, K_AGGR, K_WEIGHT, K_TRANS, K_POLARITY, K_WIDTH,
+static constexpr int kLive[] { B_NOTCH, B_NFREQ, B_DC, B_COMB, B_CTUNE, B_VOWEL, B_VPOS, B_GRAIN, B_GSIZE, B_GPITCH, K_BODY, K_BRIGHT, K_SAT, K_CLIP, K_HARD, K_FOLD, K_HIGHPASS, K_RES, K_FENV, K_WARM, K_AGGR, K_WEIGHT, K_TRANS, K_POLARITY, K_WIDTH,
     B_FDRIVE, B_OSC, B_SUB, B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI, B_WIDTH, B_PAN, B_MONO, B_POLARITY,
     M_KLOW, M_KMID, M_KFREQ, M_KHIGH, M_KMUTE, M_BLOW, M_BMID, M_BFREQ, M_BHIGH, M_BMUTE, M_DMUTE, M_LOW, M_MID, M_FREQ, M_HIGH, M_TRANS, M_SAT, M_CLIP };
 
@@ -17,7 +18,7 @@ struct Engine::Impl {
     struct Own { std::array<std::pair<int, float>, Look::kMost> values {}; int count = 0; } own[2]; double place = -1; bool muted[3] {}; std::array<DrumVoice, 8> drums; int drumNow = 0; Smooth drumGain; Drive drumDirt; std::array<float, 2 * Decimator::kDelay> drumLate {}; int drumAt = 0; int hurry = 0; double rate = 48000; float fast = 192000;
     KickVoice kicks[2]; BassVoice basses[2]; int kickNow = 0, bassNow = 0, held = -1; unsigned notes = 0; double lfo = 0;
     Decimator kickDown, bassDown; Svf kickTone, kickCut; std::array<Smooth, P_COUNT> live {}; int tick = 0; float kickAir = 0, bassAir = 0;
-    Dirt kickDirt, bassDirt; Tone kickShape, bassShape; Split kickLow1, bassLow1, roomSmooth, still; Svf hollow; Turn turn; Limiter limiter; Smooth crossover, boost, phase, push, limitOn; Smooth kickDrive, kickOpen, kickGain, bassDrive, bassGain, cutoff, resonance, master, bend;
+    Dirt kickDirt, bassDirt; Tone kickShape, bassShape; Split kickLow1, bassLow1, roomSmooth, still; Svf hollow; Space space; Turn turn; Limiter limiter; Smooth crossover, boost, phase, push, limitOn; Smooth kickDrive, kickOpen, kickGain, bassDrive, bassGain, cutoff, resonance, master, bend;
     ThreeBand kickEq[2], bassEq[2], masterEq[2]; Transient hits; Bend warmth[2], roundOff[2]; float power[3] {}, slowly = 0; std::array<std::atomic<float>, kRecent> heard {}; std::atomic<unsigned> heardAt { 0 };
     Sequencer groove; std::array<GrooveEvent, Sequencer::kMax> events {};
     double bpm = 145, quarters = 0, ownClock = 0; bool hostPlaying = false; std::atomic<bool> wantPreview { false }; bool wasRolling = false;
@@ -52,6 +53,7 @@ struct Engine::Impl {
         kicks[kickNow].stop(); kickNow ^= 1; kicks[kickNow].start (KickShape::from (p, velocity, semitones), sound[kickSample], fast);
     }
     void hitBass (float note, float velocity, float seconds = 0) {
+        space.strike();
         const float from = basses[bassNow].active() ? basses[bassNow].pitch() : note; basses[bassNow].stop(); bassNow ^= 1; basses[bassNow].start (note, from, velocity, notes++, p, sound[bassSample], fast, seconds);
     }
     void hitDrum (DrumKind kind, float semitones, float velocity, float seconds) {
@@ -65,6 +67,7 @@ struct Engine::Impl {
         kickCut.high (at (K_HIGHPASS), (float) rate, 1.4142f);
         kickDirt.fold = at (K_FOLD); kickDirt.sat = at (K_SAT); kickDirt.clip = at (K_CLIP); kickDirt.hard = at (K_HARD); kickDirt.aggression = at (K_AGGR);
         bassDirt.fold = at (B_FOLD); bassDirt.sat = at (B_SAT); bassDirt.clip = at (B_CLIP); bassDirt.hard = at (B_HARD); bassDirt.aggression = at (B_AGGR); bassDirt.crush = at (B_CRUSH); bassDirt.multi = at (B_MULTI);
+        { const float sway = at (B_MOVE) * std::sin (kTwoPi * (float) lfo); space.tune ({ at (B_COMB), at (B_CTUNE) * std::exp2 (sway * .25f), at (B_VOWEL), at (B_VPOS) + .4f * sway, at (B_GRAIN), at (B_GSIZE), at (B_GPITCH), noteToHz (basses[bassNow].pitch() + p[B_PITCH] + p[B_FINE] / 100) }); }
         hollow.band (std::clamp (at (B_NFREQ) * std::exp2 (at (B_MOVE) * std::sin (kTwoPi * (float) lfo) * 1.5f), 40.f, 12000.f), (float) rate, .7f);        // Movement sweeps the notch as it does the filter
     }
     void equalise() {
@@ -96,7 +99,7 @@ struct Engine::Impl {
             kickAir += .06f * (std::exp (-std::min (1.f, age) / .012f) - kickAir); bassAir += .06f * (std::exp (-std::min (1.f, basses[bassNow].age()) / .014f) - bassAir);
             float kickSide = 0, bassSide = 0, kick = kickDown.process (k.data()); const float tone = kickCut.process (kick); kick += std::clamp ((std::log2 (at (K_HIGHPASS)) - 4.33f) * 5, 0.f, 1.f) * (tone - kick);
             const float trans = at (K_TRANS); kick = kickShape.process (kick * (1 + kickAir * (trans > 0 ? 1.4f : .85f) * trans), kickSide);
-            const float amount = boost.next(); turn.set (phase.next(), (float) rate); float dry = bassDown.process (b.data()); dry -= at (B_NOTCH) * hollow.process (dry); dry -= at (B_DC) * still.low (dry);
+            const float amount = boost.next(); turn.set (phase.next(), (float) rate); float dry = bassDown.process (b.data()); dry -= at (B_NOTCH) * hollow.process (dry); if (space.active()) dry = space.process (dry); dry -= at (B_DC) * still.low (dry);
             float bass = bassShape.process (turn.process (dry) * (1 + 1.4f * bassAir * at (B_PUNCH)), bassSide);
             kick = kickEq[0].process (kick) * (1 - at (M_KMUTE)); kickSide = kickEq[1].process (kickSide) * (1 - at (M_KMUTE)); bass = bassEq[0].process (bass) * (1 - at (M_BMUTE)); bassSide = bassEq[1].process (bassSide) * (1 - at (M_BMUTE));
             // Booster: under the crossover the bass steps back while the kick sounds, and the low end comes up by as much as 6 dB, bent softly so that it does not run away
@@ -132,7 +135,7 @@ void Engine::prepare (double sr) {
     e.hits.prepare ((float) sr); for (int k = 0; k < 2; ++k) { e.warmth[k].reset(); e.roundOff[k].reset(); } std::fill (e.power, e.power + 3, 0.f); e.slowly = 1 - std::exp (-1 / (float) (sr * .3));
     for (auto& x : e.heard) x.store (0, std::memory_order_relaxed);
     e.kickCut.reset(); e.tick = 0; e.notes = 0; e.lfo = 0; e.kickAir = e.bassAir = 0;
-    e.bend.jump (0); e.kickDown.reset(); e.bassDown.reset(); e.kickTone.reset(); e.limiter.prepare (sr); e.roomSmooth.tune (80, (float) sr); e.still.tune (8, (float) sr); e.still.z = 0; e.hollow.reset(); for (auto* s : { &e.kickLow1, &e.bassLow1, &e.roomSmooth, &e.turn.split }) s->z = 0; e.groove.reset(); e.ownClock = 0; panic();
+    e.bend.jump (0); e.kickDown.reset(); e.bassDown.reset(); e.kickTone.reset(); e.limiter.prepare (sr); e.roomSmooth.tune (80, (float) sr); e.still.tune (8, (float) sr); e.still.z = 0; e.hollow.reset(); e.space.prepare ((float) sr); for (auto* s : { &e.kickLow1, &e.bassLow1, &e.roomSmooth, &e.turn.split }) s->z = 0; e.groove.reset(); e.ownClock = 0; panic();
 }
 void Engine::panic() {
     auto& e = *impl; for (auto& k : e.kicks) k = {}; for (auto& b : e.basses) b.reset(); for (auto& d : e.drums) d.reset(); e.drumLate.fill (0);

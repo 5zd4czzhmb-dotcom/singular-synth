@@ -68,7 +68,7 @@ struct BassVoice::State {
     double modulator = 0, sub = 0, modStep = 0, subStep = 0; float feedback = 0, index = 0, table = 0;
     enum { attack, decay, release } stage = attack; int tick = 0; long samples = 0; bool playing = false; BassType type = BassType::psy;
     float attackStep = 1, decayFall = 0, releaseFall = 0, wanderCut = 0, wanderPitch = 0, wanderGoal[2] {}; std::uint32_t seed = 1;
-    Ladder ladder; Split droop; bool backwards = false; float hold = 0, goal = 1; Svf vowel[2]; float breath = 0; SamplePlayer player;
+    Ladder ladder; DiodeLadder diode; Split droop; bool backwards = false; float hold = 0, goal = 1; Svf vowel[2]; float breath = 0; SamplePlayer player;
 
     float roll() { seed = seed * 1664525u + 1013904223u; return (float) (std::int32_t) seed / 2147483648.f; }
     void control (const float* p, const BassMotion& m) {
@@ -87,7 +87,7 @@ struct BassVoice::State {
         if (backwards) { const float left = 3000 * std::max (0.f, hold - t); pitchEnv = std::exp (-left / p[B_PTIME]); filterEnv = std::exp (-left / p[B_FTIME]); goal = p[B_SUSTAIN] + (1 - p[B_SUSTAIN]) * std::exp (-left / p[B_DECAY]); goal *= std::min (1.f, .35f + .65f * t / std::max (.01f, hold)); }       // the envelopes end where they usually start
         const float amount = p[B_FM] * p[B_FM]; index = type == BassType::fm ? (.3f + .9f * p[B_FM]) * (.35f + .65f * filterEnv) : amount * 1.2f;      // in the FM type the brightness of the FM follows the filter envelope
         table = p[B_TABLE] + p[B_MOVE] * m.lfo * .35f;
-        const float cut = std::min (20000.f, m.cutoff * std::exp2 (p[B_FENV] * filterEnv + p[B_MOVE] * m.lfo * 1.5f + organic * wanderCut)); ladder.tune (std::max (20.f, cut), rate);
+        const float cut = std::min (20000.f, m.cutoff * std::exp2 (p[B_FENV] * filterEnv + p[B_MOVE] * m.lfo * 1.5f + organic * wanderCut)); if (p[B_CIRCUIT] > .5f) diode.tune (std::max (20.f, cut), rate); else ladder.tune (std::max (20.f, cut), rate);
         if (type == BassType::organic) {                                // a mouth that closes from "a" to "o" as the filter envelope falls, and moves with Movement
             const float open = std::clamp (.15f + .85f * filterEnv + .4f * p[B_MOVE] * m.lfo + .3f * organic * wanderCut, 0.f, 1.f); vowel[0].band (320 + 480 * open, rate, .22f); vowel[1].band (750 + 1100 * open, rate, .16f);
         }
@@ -138,7 +138,7 @@ float BassVoice::next (const float* p, const BassMotion& m) {
     if (s.type == BassType::analog) { main -= .8f * s.droop.low (main); main = 1.15f * (std::tanh (1.5f * main + .3f) - .2913f); }          // sagging, leaning waves: no straight lines
     if (s.type == BassType::organic) { s.breath += .08f * (s.roll() - s.breath); const float in = main + .5f * s.breath; main = .45f * main + 1.3f * s.vowel[0].process (in) + .9f * s.vowel[1].process (in); }
     const float low = std::sin (kTwoPi * (float) s.sub); s.sub += s.subStep; s.sub -= std::floor (s.sub);
-    const float dirt = m.drive * m.drive, x = s.ladder.process (main * m.osc * (1 + 5 * dirt), m.resonance, (int) p[B_FMODE]) / (1 + 2.2f * dirt) * (1 - .5f * m.sub) + low * m.sub * .7f;
+    const float dirt = m.drive * m.drive, into = main * m.osc * (1 + 5 * dirt), x = (p[B_CIRCUIT] > .5f ? s.diode.process (into, m.resonance, (int) p[B_FMODE]) : s.ladder.process (into, m.resonance, (int) p[B_FMODE])) / (1 + 2.2f * dirt) * (1 - .5f * m.sub) + low * m.sub * .7f;
     return x * s.level * s.velocity * s.fade * s.tone;
 }
 

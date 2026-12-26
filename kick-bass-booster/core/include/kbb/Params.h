@@ -18,7 +18,7 @@ enum Param : int {
     B_TYPE, B_WAVE, B_OSC, B_SUB, B_DETUNE, B_FM, B_RATIO, B_TABLE, B_PHASE,        // bass: oscillators
     BS_KEY, BS_START, BS_END, BS_REVERSE, BS_LOOP,                  // bass: the imported sample
     B_ROOT, B_PITCH, B_FINE, B_PENV, B_PTIME, B_GLIDE,                  // bass: pitch
-    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME, B_NOTCH, B_NFREQ,            // bass: filter
+    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME, B_NOTCH, B_NFREQ, B_CIRCUIT, B_COMB, B_CTUNE, B_VOWEL, B_VPOS, B_GRAIN, B_GSIZE, B_GPITCH,            // bass: filter
     B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE, B_REVERSE,                      // bass: amplitude
     B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_ORGANIC, B_MOVE, B_MRATE,          // bass: character
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion

@@ -67,6 +67,26 @@ struct Ladder {
     }
 };
 
+/** Four poles that lean on each other, as in a chain of diodes: softer slope near the cutoff, squelch instead of a whistle, and the lows give way when it resonates. Zero-delay feedback. */
+struct DiodeLadder {
+    std::array<float, 4> s {}, row {}, fall {}, turn {}; float g = 0, through = 0;
+    void reset() { s.fill (0); }
+    void tune (float hz, float rate) {
+        g = 1.25f * std::tan (std::numbers::pi_v<float> * std::min (hz, rate * .3f) / rate);
+        // the four equations (1 + 2g) y1 - g y2 = s1 + g u ... (1 + g) y4 - g y3 = s4, solved once for these settings
+        float before = 0; for (size_t i = 0; i < 4; ++i) { const float d = (i == 3 ? 1 + g : 1 + 2 * g) - g * before; turn[i] = 1 / d; fall[i] = before = i == 3 ? 0.f : g / d; }
+        for (size_t k = 0; k < 4; ++k) { float y = 0; for (size_t i = 0; i < 4; ++i) y = ((i == k ? 1.f : 0.f) + (i > 0 ? g * y : 0.f)) * turn[i]; row[k] = y; } through = g * row[0];       // what y4 owes to each memory, and to the input
+    }
+    float process (float x, float resonance, int mode = 0) {
+        const float k = 17 * resonance, y4 = (row[0] * s[0] + row[1] * s[1] + row[2] * s[2] + row[3] * s[3] + through * x) / (1 + k * through), u = std::tanh ((x - k * y4) * .5f) * 2.f + kHush;
+        std::array<float, 4> y; float last = 0; for (size_t i = 0; i < 4; ++i) y[i] = last = (s[i] + (i == 0 ? g * u : g * last)) * turn[i]; for (size_t i = 3; i-- > 0;) y[i] += fall[i] * y[i + 1];
+        for (size_t i = 0; i < 4; ++i) s[i] = 2 * y[i] - s[i];
+        if (mode == 1) return 2.2f * (y[1] - y[3]) * (1 + .12f * k);
+        if (mode == 2) return u - 2 * y[0] + y[1];
+        return y[3] * (1 + .5f * k);
+    }
+};
+
 /** Drive from clean (0) to heavy (1). Quiet sounds get louder, loud ones do not: the peak stays near 1. */
 struct Drive {
     float gain = 1, scale = 1, mix = 0;
