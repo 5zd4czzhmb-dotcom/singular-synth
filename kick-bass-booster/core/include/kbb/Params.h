@@ -26,7 +26,8 @@ enum Param : int {
     G_GROOVE, G_SLOT, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
     G_FILL, D_LEVEL, D_TUNE, D_DECAY, D_DRIVE,                      // fills: how much of them plays, and their drums
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
-    M_LEVEL, M_LIMIT,
+    M_KLOW, M_KMID, M_KFREQ, M_KHIGH, M_KMUTE, M_BLOW, M_BMID, M_BFREQ, M_BHIGH, M_BMUTE, M_DMUTE,       // mix: the channels
+    M_LOW, M_MID, M_FREQ, M_HIGH, M_TRANS, M_SAT, M_CLIP, M_LEVEL, M_LIMIT,                              // mix: the master, in the order of the sound
     P_COUNT
 };
 

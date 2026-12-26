@@ -2,6 +2,7 @@
 #include "BinaryData.h"
 #include "Focus.h"
 #include <kbb/Match.h>
+#include <kbb/Spectrum.h>
 using namespace kbb; using juce::String; using juce::var;
 static constexpr int kWidth = 1344, kHeight = 756;
 static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
@@ -68,6 +69,7 @@ void KbbEditor::receive (const var& m) {
         analysis.removeAllJobs (false, 0); analysis.addJob ([self = juce::Component::SafePointer<KbbEditor> (this), v = processor.values(), bpm = processor.tempo(), kick = processor.samples.current (0), bass = processor.samples.current (1), serial = (int) m["serial"]] {
             const auto text = String::fromUTF8 (Match::of (v.data(), bpm, kick, bass).json().c_str()); juce::MessageManager::callAsync ([self, text, serial] { if (self != nullptr) self->send (object ({ { "t", "match" }, { "data", text }, { "serial", serial } })); }); });
     }
+    else if (t == "watch") watching = m["on"];
     else if (t == "audition") auditionPreset (m);
     else if (t == "preset-save") {
         auto p = m["preset"]; auto* o = p.getDynamicObject(); if (o == nullptr) return; 
@@ -128,5 +130,6 @@ void KbbEditor::timerCallback() {
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> list; for (int i : changed) list.add (juce::Array<var> { i, (double) processor.value (i) }); send (object ({ { "t", "p" }, { "list", list } })); }
     if (const int in = processor.samples.takeImported()) for (int k = 0; k < 2; ++k) if (in >> k & 1) send (object ({ { "t", "imported" }, { "slot", k }, { "sample", processor.samples.describe (k) } }));
     if (const auto e = processor.samples.takeError(); e.isNotEmpty()) send (object ({ { "t", "error" }, { "text", e } }));
-    float v[Engine::kMeters]; processor.meters (v); juce::Array<var> d; for (float x : v) d.add ((double) x); send (object ({ { "t", "m" }, { "d", d }, { "bpm", processor.tempo() } }));
+    float v[Engine::kMeters]; processor.meters (v); juce::Array<var> d; for (float x : v) d.add ((double) x); var bands; if (watching && ticks % 2 == 0) { std::array<float, Spectrum::kSamples> last; processor.recent (last.data(), Spectrum::kSamples); juce::Array<var> list; for (float x : Spectrum::of (last.data(), processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000)) list.add ((double) x); bands = list; }
+    send (object ({ { "t", "m" }, { "d", d }, { "s", bands }, { "bpm", processor.tempo() } }));
 }

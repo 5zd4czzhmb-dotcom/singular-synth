@@ -1,5 +1,6 @@
 // C interface between the engine and JavaScript: one module instance is one engine.
 #include "kbb/Match.h"
+#include "kbb/Spectrum.h"
 #include <algorithm>
 #include <emscripten/emscripten.h>
 using namespace kbb;
@@ -19,6 +20,10 @@ API void kb_quiet() { engine.releaseAll(); }
 API void kb_tempo (double bpm) { engine.transport (bpm, 0, false); }
 API void kb_play (int on) { engine.preview (on != 0); }
 API float* kb_meters() { engine.meters (meter); return meter; }
+API const float* kb_recent() { static float last[Spectrum::kSamples]; engine.recent (last, Spectrum::kSamples); return last; }
+API int kb_recent_size() { return Spectrum::kSamples; }
+API const float* kb_spectrum (double rate) { static std::array<float, Spectrum::kBands> bands; bands = Spectrum::of (incoming.data(), rate); return bands.data(); }      // of kb_recent_size() samples put in kb_incoming
+API int kb_spectrum_size() { return Spectrum::kBands; }
 API int kb_meter_count() { return Engine::kMeters; }
 API const char* kb_describe() { json = describeJson(); return json.c_str(); }
 API const float* kb_kick() { picture = previewKick (state, sounds[0]); return picture.wave.data(); }                     // wave, pitch, amp, spectrum, seconds, strongest: one block

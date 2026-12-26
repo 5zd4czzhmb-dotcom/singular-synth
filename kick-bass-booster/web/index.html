@@ -8,7 +8,7 @@
 <div id="stage">
   <header>
     <img id="logo" src="ART_TITLE" alt="Kick Bass Booster">
-    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button><button type="button" data-page="fills">FILLS</button><button type="button" data-page="presets">PRESETS</button></nav>
+    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button><button type="button" data-page="fills">FILLS</button><button type="button" data-page="presets">PRESETS</button><button type="button" data-page="mix">MIX</button></nav>
     <div id="clock"><label class="tempo"><span><input id="bpm" type="number" min="60" max="300" step="1" aria-label="Tempo in BPM">BPM</span><small id="source">Your tempo</small></label>
     <button type="button" id="play">Play</button><button type="button" id="undo">Undo</button><button type="button" id="redo">Redo</button></div>
   </header>
@@ -79,6 +79,13 @@
         <div class="panel browse"><div class="head"><h2 id="mnames"></h2><span class="hint" id="mstate"></span></div><canvas data-draw="match" role="img" aria-label="Spectra of the kick and the bass, and what they share"></canvas><p class="legend"><i class="wave"></i>Kick <i class="low"></i>Bass <i class="both"></i>Shared by both</p><table><thead><tr><th></th><th>Kick</th><th>Bass</th><th>Together</th></tr></thead><tbody id="mrows"></tbody></table></div>
         <div class="panel side"><h2>SUGGESTIONS, NOTHING CHANGES WITHOUT YOU</h2><div id="madvice"></div></div>
       </div>
+    </section>
+    <section class="page" id="mix">
+      <div class="panel" id="scope"><div class="head"><h2>OUTPUT SPECTRUM</h2><span class="hint" id="cut"></span><button type="button" id="clip" aria-label="Clip light: touch to reset">No clip</button></div><canvas data-draw="analyser" role="img" aria-label="Spectrum of the output, 20 Hz to 20 kHz"></canvas></div>
+      <div class="groups"><div class="panel strip-kick"><div class="head"><h2>KICK</h2><button type="button" data-toggle="m_kmute" data-name="Mute"></button></div><div class="knobs" data-knobs="m_klow:Low m_kmid:Mid m_kfreq:Mid_Freq m_khigh:High"></div><div class="knobs" data-knobs="k_trans:Attack k_drive:Drive k_width:Width k_level"></div><canvas data-draw="vu-kick" role="img" aria-label="Kick level"></canvas><p class="hint" id="vu-kick"></p></div>
+        <div class="panel strip-bass"><div class="head"><h2>BASS</h2><button type="button" data-toggle="m_bmute" data-name="Mute"></button></div><div class="knobs" data-knobs="m_blow:Low m_bmid:Mid m_bfreq:Mid_Freq m_bhigh:High"></div><div class="knobs" data-knobs="b_punch:Attack b_drive:Drive b_width:Width b_level"></div><canvas data-draw="vu-bass" role="img" aria-label="Bass level"></canvas><p class="hint" id="vu-bass"></p></div>
+        <div class="panel strip-drums"><div class="head"><h2>DRUMS</h2></div><div class="knobs" data-knobs="d_level:Volume g_fill:Fills"></div><button type="button" data-toggle="m_dmute" data-name="Mute"></button></div>
+        <div class="panel strip-out"><div class="head"><h2>MASTER</h2></div><div class="knobs" data-knobs="m_low:Low m_mid:Mid m_freq:Mid_Freq m_high:High m_trans:Attack"></div><div class="knobs" data-knobs="x_boost:Booster m_sat:Saturate m_clip m_limit m_level:Output"></div><canvas data-draw="vu-out" role="img" aria-label="Output level, left and right"></canvas><p class="hint" id="vu-out"></p></div></div>
     </section>
   </main>
 </div>

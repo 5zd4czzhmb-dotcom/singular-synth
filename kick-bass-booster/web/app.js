@@ -28,7 +28,7 @@ function format(i, v) {
 }
 const get = (id) => state[index[id]];
 function set(i, v, tell = true) { state[i] = v; if (tell) post({ t: "p", i, v }); touch(i); }
-function touch(i) { const g = P[i].id[0]; if (g === "k") dirtyPictures.kick = true; if (g === "b" || g === "g") dirtyPictures.bass = true; for (const k of knobs) if (k.i === i) k.show(); showChoices(); }
+function touch(i) { const g = P[i].id.startsWith("m_") ? P[i].id[2] : P[i].id[0]; if (g === "k") dirtyPictures.kick = true; if (g === "b" || g === "g") dirtyPictures.bass = true; for (const k of knobs) if (k.i === i) k.show(); showChoices(); }
 const endEdit = () => post({ t: "end" });
 // Undo: a copy of the sound is kept before every gesture
 const copy = () => ({ state: [...state], names: { ...names }, loops: [...loops] });
@@ -117,7 +117,7 @@ function drawMeter(c) { const s = surface(c); if (!s) return; const [g, w, h] = 
 function draw() {
   const c = (n) => $(`[data-draw="${n}"]`), k = pictures.kick, b = pictures.bass;
   if (page === "main") { drawWave(c("kick-small"), k, BONE); drawWave(c("bass-small"), b, RED); drawPattern(c("pattern")); drawCross(c("cross")); drawMeter(c("meter")); $("#db").textContent = shown[2] < .004 ? "Silent" : `${(20 * Math.log10(shown[2])).toFixed(1)} dB`; }
-  if (page === "presets" && browsing === "match") drawMatch(c("match")); if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
+  if (page === "mix") drawMix(); if (page === "presets" && browsing === "match") drawMatch(c("match")); if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
   if (page === "kick" && k) { drawWave(c("kick"), k, BONE, "kick"); drawSpectrum(c("kick-spectrum"), k, BONE); $("#kickTitle").textContent = `${names.kick.toUpperCase()}, ${Math.round(k.seconds * 1000)} MS`; const n = 69 + 12 * Math.log2(get("k_end") / 440); $("#kickNote").textContent = `Ends on ${format(index.k_end, get("k_end"))}, ${noteName(Math.round(n))} ${((n - Math.round(n)) * 100).toFixed(0).replace(/^(?=\d)/, "+")} ct`; }
   if (page === "bass" && b) { drawWave(c("bass"), b, RED, "bass"); drawSpectrum(c("bass-spectrum"), b, RED); $("#bassTitle").textContent = `${names.bass.toUpperCase()}, ONE NOTE, ${Math.round(b.seconds * 1000)} MS`; const n = get("b_root") + get("b_pitch") + get("b_fine") / 100; $("#bassNote").textContent = `Note ${noteName(Math.round(n))}, ${(440 * 2 ** ((n - 69) / 12)).toFixed(1)} Hz`; }
 }
@@ -127,10 +127,10 @@ const shown = [0, 0, 0, 0];
 function frame() {
   requestAnimationFrame(frame); if (!P.length) return;
   if (dirtyPictures.kick || dirtyPictures.bass) picture(); watchMatch();
-  shown.forEach((v, i) => { shown[i] = Math.max(meters[i], v * .9); if (shown[i] < .002) shown[i] = 0; meters[i] = 0; });
-  const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
+  settleMeters(); shown.forEach((_, i) => { shown[i] = level[i]; });
+  const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, mixKey(), scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
+function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
 function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
@@ -139,8 +139,8 @@ function hit(what) { if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); 
 function build(table, values) {
   P = table.params; starters = table.starters; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
-    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq", name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
-    makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets();
+    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
+    makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix();
   }
   refresh();
 }
@@ -173,7 +173,7 @@ if (native) {
     else if (m.t === "match") { if (m.serial === matchSerial) takeMatch(m.data); }
     else if (m.t === "imported") imported(m.slot, m.sample);
     else if (m.t === "error") say(m.text);
-    else if (m.t === "m") { m.d.slice(0, 4).forEach((v, i) => { meters[i] = Math.max(meters[i], v); }); meters[4] = m.d[4]; if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
+    else if (m.t === "m") { takeMeters(m.d, m.s); if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
   });
   addEventListener("pointerup", () => setTimeout(() => post({ t: "focus" }), 0)); post({ t: "ready" });
 } else {
@@ -210,14 +210,14 @@ if (native) {
   const start = () => waiting ||= (async () => {                 // a browser only lets sound start from a touch or a click
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}       // or the silent switch of an iPhone mutes the page
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); ctx.resume();
-    const code = $("#worklet").textContent, receive = (d) => { for (let i = 0; i < 4; i++) meters[i] = Math.max(meters[i], d[i]); meters[4] = d[4]; };
+    const code = $("#worklet").textContent, receive = ({ d, s }) => { let bands; if (s) { new Float32Array(x.memory.buffer, x.kb_incoming(s.length), s.length).set(s); bands = new Float32Array(x.memory.buffer, x.kb_spectrum(ctx.sampleRate), x.kb_spectrum_size()); } takeMeters(d, bands); };
     try {
       try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); } catch { await ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(code)); }     // a page opened from a file refuses the first way
       const node = new AudioWorkletNode(ctx, "kick-bass", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } }); node.port.onmessage = (e) => receive(e.data); node.connect(ctx.destination); send = (m) => node.port.postMessage(m); way = "worklet";
     } catch {                                                    // plays from the page itself
       const core = new KickBassCore(module, ctx.sampleRate, receive), node = keep = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = (e) => core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); node.connect(ctx.destination); send = (m) => core.message(m); way = "page";
     }
-    sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); loops.forEach((l, slot) => send({ t: "pattern", slot, data: flat(l) })); send({ t: "tempo", bpm });
+    sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); loops.forEach((l, slot) => send({ t: "pattern", slot, data: flat(l) })); send({ t: "tempo", bpm }); send({ t: "watch", on: watching });
   })();
   post = (m) => { if (["play", "on"].includes(m.t)) { if (ctx && ctx.state !== "running") ctx.resume(); start().then(() => send(m)); } else send(m); };
   build(JSON.parse($("#table").textContent)); recall(); loadPreset(factory[0]); past = []; showUndo(); window.kickBass = { get state() { return state; }, get meters() { return shown; }, get audio() { return way; }, get position() { return meters[4]; } };

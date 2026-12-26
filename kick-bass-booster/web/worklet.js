@@ -14,11 +14,12 @@ class KickBassCore {
     else if (m.t === "on") x.kb_on(m.n, m.v);
     else if (m.t === "off") x.kb_off(m.n);
     else if (m.t === "tempo") x.kb_tempo(m.bpm);
+    else if (m.t === "watch") this.watch = m.on;
     else if (m.t === "play") x.kb_play(m.on ? 1 : 0);
   }
   render(L, R) {
     const n = L.length, x = this.x; x.kb_render(n); const mem = x.memory.buffer; L.set(new Float32Array(mem, x.kb_left(), n)); R.set(new Float32Array(mem, x.kb_right(), n));
-    if ((this.since += n) >= this.rate / 45) { this.since = 0; this.post(new Float32Array(mem, x.kb_meters(), this.size).slice()); }
+    if ((this.since += n) >= this.rate / 45) { this.since = 0; const d = new Float32Array(mem, x.kb_meters(), this.size).slice(); this.post(this.watch && (this.turn = !this.turn) ? { d, s: new Float32Array(mem, x.kb_recent(), x.kb_recent_size()).slice() } : { d }); }
   }
 }
 globalThis.KickBassCore = KickBassCore;

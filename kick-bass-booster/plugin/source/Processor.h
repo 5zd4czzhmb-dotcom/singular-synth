@@ -48,6 +48,7 @@ public:
     juce::var names() const { const juce::ScopedLock l (nameLock); return soundNames; }
     void setNames (const juce::var& v) { const juce::ScopedLock l (nameLock); soundNames = v; }
     void meters (float* out) { engine.meters (out); }
+    void recent (float* out, int n) const { engine.recent (out, n); }
     double tempo() const { return bpm.load (std::memory_order_relaxed); }
     juce::var pattern (int slot) const { const juce::ScopedLock l (nameLock); return loops[(size_t) slot]; }          // a flat list of numbers, see Pattern::read; void: the basic loop
     void setPattern (int slot, const juce::var&);

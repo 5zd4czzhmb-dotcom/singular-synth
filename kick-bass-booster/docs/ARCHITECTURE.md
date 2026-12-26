@@ -25,6 +25,10 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ## Partage du grave
 Sous **Crossover**, la basse s'efface pendant que le kick sonne, et **Booster** relève le grave de l'ensemble (jusqu'à 6 dB, en douceur). **Phase** tourne la phase du grave de la basse, de 0 à 180° à 50 Hz.
 
+## Mix et master
+Chaque canal : égaliseur puis coupure, avant le partage du grave. Master, dans l'ordre : égaliseur, transitoires, saturation, soft clip, volume, limiteur, sécurité. `core/src/Mix.h` : saturation et soft clip travaillent à la fréquence de l'hôte avec un anti-repliement par intégrale (22 dB de repliement en moins à 9 kHz), sans latence ajoutée. À zéro, chaque étage laisse le son intact.
+Le moteur garde les 16384 derniers échantillons de la sortie ; `Spectrum::of` en fait 120 bandes pour l'analyseur, hors du fil audio, seulement quand la page Mix est ouverte.
+
 ## Assistant de compatibilité (`Match`)
 `Match::of` joue un temps du kick seul et de la basse seule avec le vrai moteur (l'autre reste actif mais muet, pour que le Booster agisse), mesure, puis essaie chaque correction et ne la propose que si la mesure s'améliore. Environ une demi-seconde de calcul : le plugin le fait dans un fil à part. Le résultat part en JSON, les phrases sont dans `web/presets.js`.
 

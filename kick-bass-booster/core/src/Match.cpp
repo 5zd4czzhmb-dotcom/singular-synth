@@ -10,12 +10,14 @@ struct Beat { Sound kick, bass; int first = 0; };                      // one be
 
 float db (double power) { return (float) (10 * std::log10 (power + 1e-12)); }
 /** One beat with only one of the two sounds. The other one still runs unheard, so that the Booster does what it does in the mix. */
-Sound play (std::vector<float> v, double bpm, bool kick, const SamplePtr& ks, const SamplePtr& bs) {
+constexpr float kApart = 24;                                           // rendered that much lower, far from the safety of the output, then brought back
+enum Who { kickOnly, bassOnly, bothThroughMaster };
+Sound play (std::vector<float> v, double bpm, Who who, const SamplePtr& ks, const SamplePtr& bs) {
     if (v[G_GROOVE] < 1) v[G_GROOVE] = 2;
-    v[G_SLOT] = v[G_SWING] = v[G_HUMAN] = v[G_FILL] = v[M_LEVEL] = v[M_LIMIT] = 0;
-    Engine e; e.loadState (v.data()); e.setSample (Engine::kickSample, ks); e.setSample (Engine::bassSample, bs); e.mute (! kick, kick, true); e.prepare (kRate); e.transport (bpm, 0, true);
+    v[G_SLOT] = v[G_SWING] = v[G_HUMAN] = v[G_FILL] = v[M_LIMIT] = 0; v[M_LEVEL] = -kApart; if (who != bothThroughMaster) v[M_LOW] = v[M_MID] = v[M_HIGH] = v[M_TRANS] = v[M_SAT] = v[M_CLIP] = 0;
+    Engine e; e.loadState (v.data()); e.setSample (Engine::kickSample, ks); e.setSample (Engine::bassSample, bs); e.mute (who == bassOnly, who == kickOnly, true); e.prepare (kRate); e.transport (bpm, 0, true);
     const int beat = (int) std::lround (60 / bpm * kRate), skip = Engine::latency (kRate) + beat; Sound l ((size_t) (skip + beat)), r (l.size()); e.render (l.data(), r.data(), skip + beat);
-    Sound x ((size_t) beat); for (int i = 0; i < beat; ++i) x[(size_t) i] = .5f * (l[(size_t) (skip + i)] + r[(size_t) (skip + i)]);
+    Sound x ((size_t) beat); const float up = dbToGain (kApart); for (int i = 0; i < beat; ++i) x[(size_t) i] = .5f * up * (l[(size_t) (skip + i)] + r[(size_t) (skip + i)]);
     return x;
 }
 /** Everything under `hz`, going round the beat twice so that the filter has no start. Both sounds go through the same filter: their phases stay comparable. */
@@ -61,15 +63,16 @@ int firstBass (const std::vector<float>& v, double bpm) { for (const auto& n : P
 } // namespace
 
 Match::Measure Match::measure (const float* params, double bpm, SamplePtr ks, SamplePtr bs) {
-    const std::vector<float> v (params, params + P_COUNT); return compare ({ play (v, bpm, true, ks, bs), play (v, bpm, false, ks, bs), firstBass (v, bpm) }, v);
+    const std::vector<float> v (params, params + P_COUNT); return compare ({ play (v, bpm, kickOnly, ks, bs), play (v, bpm, bassOnly, ks, bs), firstBass (v, bpm) }, v);
 }
 Match Match::of (const float* params, double bpm, SamplePtr ks, SamplePtr bs) {
     Match m; std::vector<float> v (params, params + P_COUNT); for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = sanitise (i, v[(size_t) i]);
-    const int first = firstBass (v, bpm); const Beat beat { play (v, bpm, true, ks, bs), play (v, bpm, false, ks, bs), first }; m.now = compare (beat, v); const auto& now = m.now;
+    const int first = firstBass (v, bpm); const Beat beat { play (v, bpm, kickOnly, ks, bs), play (v, bpm, bassOnly, ks, bs), first }; m.now = compare (beat, v); const auto& now = m.now;
+    if (v[M_LOW] != 0 || v[M_MID] != 0 || v[M_HIGH] != 0 || v[M_TRANS] != 0 || v[M_SAT] > 0 || v[M_CLIP] > 0) { double p = 0; for (float x : play (v, bpm, bothThroughMaster, ks, bs)) p = std::max (p, (double) std::abs (x)); m.now.peak = db (p * p) + v[M_LEVEL]; }
     if (now.kickRms < -60 || now.bassRms < -60) { m.kick.fill (-72); m.bass.fill (-72); return m; }        // one of them is silent: nothing to compare
     const auto with = [&v] (std::initializer_list<std::pair<int, float>> l) { auto w = v; for (auto [i, x] : l) w[(size_t) i] = sanitise (i, x); return w; };
     const auto advise = [&] (const char* id, std::vector<float> w, float before, float after) { Advice a { id, {}, before, after }; for (int i = 0; i < P_COUNT; ++i) if (w[(size_t) i] != v[(size_t) i]) a.values.push_back ({ i, w[(size_t) i] }); if (! a.values.empty()) m.advice.push_back (std::move (a)); };
-    const auto newKick = [&] (const std::vector<float>& w) { return compare ({ play (w, bpm, true, ks, bs), beat.bass, first }, w); }; const auto newBass = [&] (const std::vector<float>& w) { return compare ({ beat.kick, play (w, bpm, false, ks, bs), first }, w); };
+    const auto newKick = [&] (const std::vector<float>& w) { return compare ({ play (w, bpm, kickOnly, ks, bs), beat.bass, first }, w); }; const auto newBass = [&] (const std::vector<float>& w) { return compare ({ beat.kick, play (w, bpm, bassOnly, ks, bs), first }, w); };
     const auto newBoth = [&] (const std::vector<float>& w) { return measure (w.data(), bpm, ks, bs); };
 
     if (now.kickHz > 0 && std::abs (now.apart) > .6f) {                 // the kick moves, by the shortest way: the bass follows the key of the track
@@ -78,7 +81,7 @@ Match Match::of (const float* params, double bpm, SamplePtr ks, SamplePtr bs) {
     }
     if (now.shared > .04f && now.together < .5f && std::abs (now.apart) <= .6f) {                      // two sounds out of tune have no lasting phase. Turning the bass, and flipping it, go through every phase there is
         float best = now.together; std::vector<float> w; for (int turn = 0; turn < 180; turn += 30) {
-            auto t = with ({ { X_PHASE, (float) turn } }); Beat b { beat.kick, play (t, bpm, false, ks, bs), first };
+            auto t = with ({ { X_PHASE, (float) turn } }); Beat b { beat.kick, play (t, bpm, bassOnly, ks, bs), first };
             for (int flip = 0; flip < 2; ++flip) { if (flip) { for (float& x : b.bass) x = -x; t[B_POLARITY] = 1 - v[B_POLARITY]; } if (const float g = compare (b, t).together; g > best + (flip ? .3f : 0.f)) { best = g; w = t; } }
         }
         if (best > now.together + 1.5f) advise ("phase", w, now.together, best);

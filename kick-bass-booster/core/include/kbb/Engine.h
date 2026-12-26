@@ -44,8 +44,10 @@ public:
 
     void render (float* left, float* right, int samples);
 
-    enum Meter { kickPeak, bassPeak, outPeak, limiting, position, rolling, kMeters };     // peaks since the last read; limiting: how much is taken away, 0 to 1; position in quarter notes, -1 when stopped
+    enum Meter { kickPeak, bassPeak, outPeak, limiting, position, rolling, leftPeak, rightPeak, hottest, kickRms, bassRms, outRms, kMeters };     // peaks since the last read; limiting: how much is taken away, 0 to 1; position in quarter notes, -1 when stopped; hottest: the output before its last safety, above 1 it clips; Rms: over about a third of a second
     void meters (float* out);                                           // any one thread
+    void recent (float* out, int samples) const;                        // the last samples of the output, left and right averaged, for the analyser; any thread
+    static constexpr int kRecent = 16384;
 
 private:
     struct Impl; std::unique_ptr<Impl> impl;

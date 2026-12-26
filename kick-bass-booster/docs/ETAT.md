@@ -19,6 +19,10 @@ Fait et testé automatiquement : 12 types de fills, de 1/4 de mesure à 2 mesure
 Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, recherche, catégories, tags, favoris, récents, les siens), écoute dans la boucle avant de charger, chargement, sauvegarde, suppression, import et export en fichier, sons sur la même note proposés ensemble, presets personnels utilisables note par note dans la page Pattern. Assistant de compatibilité : note, niveaux, grave partagé, attaque, phase, crête, avec des conseils essayés et mesurés avant d'être proposés ; il ne change jamais rien seul. Il a montré que dix des douze paires de départ s'annulaient en partie dans le grave : leur phase est corrigée, et le volume de cinq d'entre elles est un peu plus bas.
 Reste pour la phase 6 : 60 kicks, 90 basses, 30 paires, patterns et fills par style.
 
+## Phase 7, page Mix / Master (0.7)
+Fait et testé automatiquement : pour le kick et la basse, égaliseur trois bandes (médium à fréquence réglable), attaque, drive, largeur, volume et coupure ; volume et coupure de la batterie ; pour le master, égaliseur, contrôle des transitoires, Booster, saturation, soft clip, limiteur et sortie ; crêtes et niveau moyen de chaque canal, voyant de saturation, analyseur de spectre. Tous ces réglages sont des paramètres automatisables. Les presets ne changent jamais le mix.
+Les sept pages du brief existent. Reste pour la phase 7 : l'avis de Theo sur leur allure.
+
 Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
@@ -30,10 +34,11 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 
 - Samples : 10 secondes au plus, lus en mono. La version navigateur les oublie quand on ferme la page.
 - Un son fait à partir d'un sample ne se sauvegarde en preset que dans le plugin. Annuler le chargement d'un tel preset rend les réglages, pas le sample d'avant.
+- Export : les parties séparées passent elles aussi par le master.
 - L'assistant mesure un temps de la boucle de base : il ignore les sons par note et les courbes. La phase dépend du tempo.
-- L'égaliseur de sample du brief passe par les filtres et les réglages Body, Bright et Weight du kick ; un égaliseur dédié viendra avec la page Mix.
+- L'égaliseur de sample du brief passe par les filtres et l'égaliseur du canal, pas par un égaliseur propre au sample.
 
 ## Suite
 6. Suite des presets : 10 kicks, 15 basses et 5 paires par style
-7. Interface finale des 7 pages
+7. Retouches de l'interface
 8. Tests, finition, installeur
