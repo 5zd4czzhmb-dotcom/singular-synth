@@ -18,5 +18,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   add_test(NAME create COMMAND vortex_create_tests)
   add_executable(vortex_table tests/table.cpp)            # writes the parameter table for the web build
   target_link_libraries(vortex_table PRIVATE vortex_core)
+  add_executable(vortex_bank tools/bank.cpp)              # writes docs/bank: the index of the sounds and the sheet of a batch
+  target_link_libraries(vortex_bank PRIVATE vortex_core)
   add_test(NAME engine COMMAND vortex_tests)
 endif()

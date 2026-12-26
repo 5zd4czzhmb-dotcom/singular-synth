@@ -19,7 +19,9 @@
 
 **Generate, Mutate, Lock, Revert (phase 6)** : Generate fabrique un son complet dans une des 12 familles, avec des règles propres à chacune (rapports FM, attaques courtes, mouvements calés sur le tempo, motif ou note longue découpée). Chaque son est joué et mesuré avant d'être proposé : muet, trop faible, trop lent ou hors registre, il est refait ; son volume est égalisé. Mutate transforme le son actuel : Amount, caractère (Free, Metal, Acid, Alien, Dirty, Broken, Clean), Speed, Complexity, Density. Lock protège huit parties du son ou n'importe quel potard seul. Revert et › parcourent les 24 derniers sons, retouches comprises, y compris après le choix d'un preset. Tout est calculé sur place, sans Internet. Les verrous et les réglages sont dans le projet.
 
-**Banque de sons** : 46 sons, attaque courte et mouvement calé sur le tempo. Cinq nappes hors sujet retirées en 0.7, douze sons ajoutés, volumes égalisés. Huit sons en 0.8.1 : leads larges, basse au centre, découpes binaires, et deux motifs (« Low break », « Long note binary »). Tous les sons suivent le tempo du projet : découpes, LFO et delay en divisions de mesure (vérifié de 145 à 200 BPM). Les voix découpées partent sur le tempo mais gardent leur vitesse (pas de time-stretch). La sélection attend l'écoute de Theo.
+**Banque de sons** : 55 sons ; un test vérifie que les sons déjà livrés ne changent pas. Index complet : `docs/bank/index.json`. Les 5 nappes hors sujet retirées en 0.7 restent retirées, sur décision de Theo. 4 sons « v1 » ajoutent un mouvement calé sur le tempo à d'anciens sons laissés intacts. 8 sons et 2 motifs inspirés de mesures (leads larges, basse au centre, découpes binaires). Lot 01 (kick, basse, lead FM, formant, glitch) : fiches et audit à 190 BPM dans `docs/bank/lot-01.json`, écrits par `vortex_bank` à partir du moteur. Séquenceur, LFO et delay suivent le tempo du projet ; les voix découpées partent sur le tempo mais gardent leur vitesse (pas de time-stretch).
+
+**Ce que le moteur ne fait pas (demandé pour les fiches)** : courbes d'enveloppe autres qu'exponentielles, choix du retrigger ou de la phase libre par oscillateur, banc de filtres de formants, suréchantillonnage du crusher et du comb, DC blocker tout à la fin de la chaîne (il est avant les effets), lecture granulaire.
 
 **Macros** : FM, Mutation, Glitch, Filter, Drive, Length, Chaos, Space. Chacune déplace jusqu'à 8 réglages, liaisons modifiables, automatisables, enregistrées dans le projet. Un anneau de couleur montre sur chaque potard où la macro l'emmène.
 
@@ -35,7 +37,7 @@ Tout ce qui se passe dans FL Studio : glisser un fichier depuis le navigateur de
 - Mutation : chaque pas choisit les bandes qu'il touche, mais une seule action à la fois : pas encore un stutter sur les médiums et un shift sur les aigus en même temps. Les pas du motif sont dans le projet, mais pas automatisables un par un. Filter et Length occupent la place des macros Spectral et Movement du cahier des charges.
 - Spectral : pas encore de réglage par pas, ni de passage progressif entre deux spectres gelés.
 - Effets : deux ordres possibles, pas encore un déplacement libre de chaque effet. Pas de flanger ni de chorus.
-- Presets : 46 sons d'origine sur les 300 prévus. Dans la version web, les sons enregistrés restent dans le navigateur de l'appareil : Export en fait des fichiers.
+- Presets : 55 sons d'origine sur les 300 prévus. Dans la version web, les sons enregistrés restent dans le navigateur de l'appareil : Export en fait des fichiers.
 
 - Generate : les mesures écartent les sons ratés, elles ne disent pas si un son est beau. L'historique de Revert reste quand la fenêtre se ferme, mais pas quand le projet se ferme ; dans le navigateur, il se vide au rechargement. Il ne garde pas le sample importé.
 

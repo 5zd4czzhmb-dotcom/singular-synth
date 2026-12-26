@@ -1,0 +1,95 @@
+{
+  "schema": "vortex-batch-1",
+  "engine_limits": [
+    "Envelopes: every stage is exponential. Decay reaches -43 dB at its written time, release -52 dB. Linear, logarithmic and S curves do not exist in the engine.",
+    "Retrigger: every note restarts the envelopes from their current level. Phases restart with a new voice; in Mono, a voice that still sounds keeps its phase.",
+    "Oversampling covers operators, fold, tanh and filter. Crusher and comb run at the host rate.",
+    "Formants come from FM carriers at whole ratios, or from the spectral shift; there is no formant filter bank.",
+    "The DC blocker sits before the effects, not at the very end; the measured offset is in the audit."],
+  "presets": [
+    { "id": "VX-0051", "name": "Skull Piston", "version": "v1", "category": "Hi-Tech Kick", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/4", "gate_ms_at_190": 71.0526, "root_midi": 29 },
+      "voice_mode": "Poly", "glide_ms": 0, "algorithm": "Pairs",
+      "oscillators": [
+        { "operator": 1, "role": "carrier", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 1, "pan": 0, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 200, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } },
+        { "operator": 3, "role": "carrier", "wave": "sine", "ratio": 11.3, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.2, "decay_ms": 22, "sustain_pct": 0, "release_ms": 6, "curve": "exp" } },
+        { "operator": 4, "role": "modulator", "wave": "sine", "ratio": 7.77, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op3"], "modulation_type": "PM", "modulation_index": 6, "feedback": { "knob_pct": 35, "max_phase_shift_rad": 0.538783, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.2, "decay_ms": 18, "sustain_pct": 0, "release_ms": 6, "curve": "exp" } }],
+      "extra_sources": { "sub_gain": 0, "noise_gain": 0.16, "noise_colour_pct": 90 },
+      "filter": { "type": "Low 12", "topology": "SVF, zero-delay (trapezoidal)", "slope": "12 dB/oct", "cutoff_hz": 20000, "resonance_pct": 0, "q": 0.5, "q_ceiling": 10, "envelope_st": 0, "envelope": { "attack_ms": 1, "decay_ms": 250, "sustain_pct": 0, "release_ms": 100, "curve": "exp" } },
+      "modulations": [
+        { "source": "pitch envelope", "target": "pitch, all operators", "depth_st": 46, "time_ms": 55, "curve": "exp", "polarity": "unipolar" }],
+      "saturation": [
+        { "algorithm": "tanh", "drive_pct": 34, "input_gain_db": 6.76562, "mix_pct": 100, "oversampling": "4x" }], "glitch_pattern": "Clean",
+      "gain": { "pre_fx_peak_dbfs": 0.833169, "volume_db": -5, "dc_blocker": "6 Hz, after the voices and before the effects", "limiter": "soft, above -1.9 dBFS" },
+      "audit": { "bpm": 190, "note": 29, "velocity": 1, "peak_dbfs": -2.83588, "worst_peak_4_notes_dbfs": -2.83588, "headroom_db": 2.83588, "limiter_threshold_dbfs": -1.9382, "limiter_reached": "no", "rms_dbfs": -20.6801, "dc_offset": 9.90237e-05, "side_energy_pct": 0.0121931, "bands_db_of_total": { "below_120": -2.4, "120_500": -5.1, "500_2000": -12.1, "2000_6000": -15.1, "above_6000": -16.3 }, "length_to_minus_40_db_ms": 76.6458, "sixteenth_ms": 78.9474, "low_band_one_sixteenth_later_db": -51.0243 } },
+    { "id": "VX-0052", "name": "Sub Suture", "version": "v1", "category": "Psy Bass", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/16", "gate_ms_at_190": 55.2632, "root_midi": 29 },
+      "voice_mode": "Mono", "glide_ms": 0, "algorithm": "Pairs",
+      "oscillators": [
+        { "operator": 1, "role": "carrier", "wave": "saw (band-limited)", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 1, "pan": 0, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.4, "decay_ms": 100, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } },
+        { "operator": 2, "role": "modulator", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op1"], "modulation_type": "PM", "modulation_index": 2.6, "feedback": { "knob_pct": 25, "max_phase_shift_rad": 0.274889, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 36, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } },
+        { "operator": 3, "role": "carrier", "wave": "square (band-limited)", "ratio": 2, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.3844, "pan": 0, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.4, "decay_ms": 50, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } },
+        { "operator": 4, "role": "modulator", "wave": "sine", "ratio": 3.01, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op3"], "modulation_type": "PM", "modulation_index": 5, "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 24, "sustain_pct": 0, "release_ms": 10, "curve": "exp" } }],
+      "extra_sources": { "sub_gain": 0, "noise_gain": 0, "noise_colour_pct": 100 },
+      "filter": { "type": "Low 24", "topology": "SVF, zero-delay (trapezoidal)", "slope": "24 dB/oct", "cutoff_hz": 120, "resonance_pct": 46, "q": 0.888099, "q_ceiling": 10, "envelope_st": 56, "envelope": { "attack_ms": 1, "decay_ms": 58, "sustain_pct": 0, "release_ms": 100, "curve": "exp" } },
+      "modulations": [
+        { "source": "LFO 1 Steps", "target": "op2_mod", "depth_pct_of_knob_travel": 10, "range_low": "1.47", "range_high": "4.05", "rate": "1/16 (tempo sync)", "polarity": "bipolar" },
+        { "source": "LFO 1 Steps", "target": "flt_cut", "depth_pct_of_knob_travel": 2.5, "range_low": "101 Hz", "range_high": "143 Hz", "rate": "1/16 (tempo sync)", "polarity": "bipolar" }],
+      "saturation": [
+        { "algorithm": "sine foldback", "drive_pct": 8, "input_gain": 1.0576, "mix_pct": 64, "oversampling": "4x" },
+        { "algorithm": "tanh", "drive_pct": 42, "input_gain_db": 10.1642, "mix_pct": 100, "oversampling": "4x" }], "glitch_pattern": "Clean",
+      "gain": { "pre_fx_peak_dbfs": -3.36192, "volume_db": -0.5, "dc_blocker": "6 Hz, after the voices and before the effects", "limiter": "soft, above -1.9 dBFS" },
+      "audit": { "bpm": 190, "note": 29, "velocity": 1, "peak_dbfs": -3.86192, "worst_peak_4_notes_dbfs": -3.54262, "headroom_db": 3.54262, "limiter_threshold_dbfs": -1.9382, "limiter_reached": "no", "rms_dbfs": -13.8413, "dc_offset": 6.23451e-05, "side_energy_pct": 0, "bands_db_of_total": { "below_120": -0.7, "120_500": -8.9, "500_2000": -17.2, "2000_6000": -38.9, "above_6000": -70.8 }, "length_to_minus_40_db_ms": 69.1458, "sixteenth_ms": 78.9474, "low_band_one_sixteenth_later_db": -38.5245 } },
+    { "id": "VX-0053", "name": "Cross Nerve", "version": "v1", "category": "FM Screech", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/16", "gate_ms_at_190": 47.3684, "root_midi": 53 },
+      "voice_mode": "Mono", "glide_ms": 14, "algorithm": "Tower",
+      "oscillators": [
+        { "operator": 1, "role": "carrier", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 1, "pan": 0, "modulates": [ "op2 (cross modulation)"], "modulation_type": "PM", "modulation_index": 1.4, "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.4, "decay_ms": 110, "sustain_pct": 12, "release_ms": 15, "curve": "exp" } },
+        { "operator": 2, "role": "modulator", "wave": "sine", "ratio": 2.76, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 1, "pan": 0, "modulates": [ "op1"], "modulation_type": "PM", "modulation_index": 6.5, "feedback": { "knob_pct": 45, "max_phase_shift_rad": 0.890641, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 90, "sustain_pct": 25, "release_ms": 15, "curve": "exp" } },
+        { "operator": 3, "role": "modulator", "wave": "sine", "ratio": 5.404, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.7225, "pan": 0, "modulates": [ "op2"], "modulation_type": "PM", "modulation_index": 3.2, "feedback": { "knob_pct": 30, "max_phase_shift_rad": 0.395841, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 28, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } },
+        { "operator": 4, "role": "modulator", "wave": "triangle", "ratio": 0.5, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.49, "pan": 0, "modulates": [ "op3"], "modulation_type": "FM", "modulation_index": 1.8, "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 45, "sustain_pct": 0, "release_ms": 12, "curve": "exp" } }],
+      "extra_sources": { "sub_gain": 0, "noise_gain": 0, "noise_colour_pct": 100 },
+      "filter": { "type": "Low 24", "topology": "SVF, zero-delay (trapezoidal)", "slope": "24 dB/oct", "cutoff_hz": 3400, "resonance_pct": 58, "q": 1.11359, "q_ceiling": 10, "envelope_st": 34, "envelope": { "attack_ms": 1, "decay_ms": 50, "sustain_pct": 20, "release_ms": 100, "curve": "exp" } },
+      "modulations": [
+        { "source": "LFO 1 Steps", "target": "op2_ratio", "depth_pct_of_knob_travel": 5, "range_low": "2.165", "range_high": "3.518", "rate": "1/16 (tempo sync)", "polarity": "bipolar" },
+        { "source": "LFO 2 Ramp down", "target": "op2_mod", "depth_pct_of_knob_travel": 22, "range_low": "2.79", "range_high": "11.76", "rate": "1/32 (tempo sync)", "polarity": "bipolar" }],
+      "saturation": [
+        { "algorithm": "sine foldback", "drive_pct": 34, "input_gain": 2.0404, "mix_pct": 100, "oversampling": "4x" },
+        { "algorithm": "tanh", "drive_pct": 30, "input_gain_db": 5.15357, "mix_pct": 100, "oversampling": "4x" },
+        { "algorithm": "tuned comb resonator", "tune_st": 7, "ring_pct": 30, "mix_pct": 16, "oversampling": "none" }], "glitch_pattern": "Clean",
+      "gain": { "pre_fx_peak_dbfs": 0.197526, "volume_db": -6, "dc_blocker": "6 Hz, after the voices and before the effects", "limiter": "soft, above -1.9 dBFS" },
+      "audit": { "bpm": 190, "note": 53, "velocity": 1, "peak_dbfs": -2.67917, "worst_peak_4_notes_dbfs": -2.67917, "headroom_db": 2.67917, "limiter_threshold_dbfs": -1.9382, "limiter_reached": "no", "rms_dbfs": -14.4907, "dc_offset": -9.73071e-05, "side_energy_pct": 0, "bands_db_of_total": { "below_120": -18.6, "120_500": -3.1, "500_2000": -4.4, "2000_6000": -10, "above_6000": -15.7 }, "length_to_minus_40_db_ms": 90.6042, "sixteenth_ms": 78.9474, "low_band_one_sixteenth_later_db": -14.2885 } },
+    { "id": "VX-0054", "name": "Larynx Collider", "version": "v1", "category": "Alien", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/16", "gate_ms_at_190": 47.3684, "root_midi": 53 },
+      "voice_mode": "Mono", "glide_ms": 18, "algorithm": "Twin",
+      "oscillators": [
+        { "operator": 1, "role": "carrier", "wave": "sine", "ratio": 5, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 1, "pan": -0.3, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.5, "decay_ms": 130, "sustain_pct": 15, "release_ms": 15, "curve": "exp" } },
+        { "operator": 2, "role": "modulator", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op1"], "modulation_type": "PM", "modulation_index": 3.1, "feedback": { "knob_pct": 20, "max_phase_shift_rad": 0.175929, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.4, "decay_ms": 90, "sustain_pct": 35, "release_ms": 15, "curve": "exp" } },
+        { "operator": 4, "role": "carrier", "wave": "sine", "ratio": 11, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.5625, "pan": 0.3, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.5, "decay_ms": 80, "sustain_pct": 10, "release_ms": 15, "curve": "exp" } },
+        { "operator": 5, "role": "modulator", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op4"], "modulation_type": "PM", "modulation_index": 4.4, "feedback": { "knob_pct": 35, "max_phase_shift_rad": 0.538783, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.4, "decay_ms": 50, "sustain_pct": 30, "release_ms": 15, "curve": "exp" } }],
+      "extra_sources": { "sub_gain": 0.1225, "noise_gain": 0, "noise_colour_pct": 100 },
+      "filter": { "type": "Band", "topology": "SVF, zero-delay (trapezoidal)", "slope": "6 dB/oct on each side", "cutoff_hz": 620, "resonance_pct": 50, "q": 0.952381, "q_ceiling": 10, "envelope_st": 26, "envelope": { "attack_ms": 1, "decay_ms": 60, "sustain_pct": 15, "release_ms": 100, "curve": "exp" } },
+      "modulations": [
+        { "source": "LFO 1 Steps", "target": "op1_ratio", "depth_pct_of_knob_travel": 9, "range_low": "3.231", "range_high": "7.738", "rate": "1/16 (tempo sync)", "polarity": "bipolar" },
+        { "source": "LFO 2 Triangle", "target": "op4_ratio", "depth_pct_of_knob_travel": -12, "range_low": "6.145", "range_high": "19.691", "rate": "1/8 (tempo sync)", "polarity": "bipolar, inverted" },
+        { "source": "LFO 1 Steps", "target": "flt_cut", "depth_pct_of_knob_travel": 10, "range_low": "311 Hz", "range_high": "1.24 kHz", "rate": "1/16 (tempo sync)", "polarity": "bipolar" }],
+      "saturation": [
+        { "algorithm": "tanh", "drive_pct": 38, "input_gain_db": 8.45232, "mix_pct": 100, "oversampling": "4x" }], "glitch_pattern": "Clean",
+      "gain": { "pre_fx_peak_dbfs": -0.767786, "volume_db": -2, "dc_blocker": "6 Hz, after the voices and before the effects", "limiter": "soft, above -1.9 dBFS" },
+      "audit": { "bpm": 190, "note": 53, "velocity": 1, "peak_dbfs": -2.76779, "worst_peak_4_notes_dbfs": -2.4753, "headroom_db": 2.4753, "limiter_threshold_dbfs": -1.9382, "limiter_reached": "no", "rms_dbfs": -13.5993, "dc_offset": 5.8893e-08, "side_energy_pct": 2.41928, "bands_db_of_total": { "below_120": -37, "120_500": -11.2, "500_2000": -0.5, "2000_6000": -14.4, "above_6000": -40.5 }, "length_to_minus_40_db_ms": 57.3542, "sixteenth_ms": 78.9474, "low_band_one_sixteenth_later_db": -62.6786 } },
+    { "id": "VX-0055", "name": "Splice Reactor", "version": "v1", "category": "Glitch", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/16", "gate_ms_at_190": 47.3684, "root_midi": 53 },
+      "voice_mode": "Mono", "glide_ms": 0, "algorithm": "Claws",
+      "oscillators": [
+        { "operator": 1, "role": "carrier", "wave": "sine", "ratio": 1, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.81, "pan": -0.5, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 120, "sustain_pct": 40, "release_ms": 12, "curve": "exp" } },
+        { "operator": 2, "role": "modulator", "wave": "sine", "ratio": 6.73, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.9025, "pan": 0, "modulates": [ "op1"], "modulation_type": "PM", "modulation_index": 6, "feedback": { "knob_pct": 55, "max_phase_shift_rad": 1.33046, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 50, "sustain_pct": 25, "release_ms": 12, "curve": "exp" } },
+        { "operator": 3, "role": "modulator", "wave": "square (band-limited)", "ratio": 0.5, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.64, "pan": 0, "modulates": [ "op1"], "modulation_type": "FM", "modulation_index": 3, "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 100, "sustain_pct": 30, "release_ms": 12, "curve": "exp" } },
+        { "operator": 4, "role": "carrier", "wave": "sine", "ratio": 3.31, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.49, "pan": 0.5, "modulates": [], "feedback": { "knob_pct": 0, "max_phase_shift_rad": 0, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 40, "sustain_pct": 10, "release_ms": 12, "curve": "exp" } },
+        { "operator": 5, "role": "modulator", "wave": "sine", "ratio": 9.17, "fine_ct": 0, "phase": "reset", "start_phase_deg": 0, "level_gain": 0.81, "pan": 0, "modulates": [ "op4"], "modulation_type": "PM", "modulation_index": 5, "feedback": { "knob_pct": 40, "max_phase_shift_rad": 0.703717, "clamp_pct": 100 }, "envelope": { "attack_ms": 0.3, "decay_ms": 25, "sustain_pct": 10, "release_ms": 12, "curve": "exp" } }],
+      "extra_sources": { "sub_gain": 0, "noise_gain": 0.0484, "noise_colour_pct": 80 },
+      "filter": { "type": "High", "topology": "SVF, zero-delay (trapezoidal)", "slope": "12 dB/oct", "cutoff_hz": 190, "resonance_pct": 20, "q": 0.617284, "q_ceiling": 10, "envelope_st": 0, "envelope": { "attack_ms": 1, "decay_ms": 250, "sustain_pct": 0, "release_ms": 100, "curve": "exp" } },
+      "modulations": [
+        { "source": "LFO 1 Steps", "target": "op2_ratio", "depth_pct_of_knob_travel": 12, "range_low": "3.760", "range_high": "12.047", "rate": "1/32 (tempo sync)", "polarity": "bipolar" },
+        { "source": "pitch envelope", "target": "pitch, all operators", "depth_st": 31, "time_ms": 40, "curve": "exp", "polarity": "unipolar" }],
+      "saturation": [
+        { "algorithm": "sine foldback", "drive_pct": 20, "input_gain": 1.36, "mix_pct": 100, "oversampling": "4x" },
+        { "algorithm": "tanh", "drive_pct": 30, "input_gain_db": 5.15357, "mix_pct": 100, "oversampling": "4x" },
+        { "algorithm": "bit and sample-rate crush", "bits": 7, "rate_hz": 14000, "mix_pct": 35, "oversampling": "none" }], "glitch_pattern": "Zap shift",
+      "gain": { "pre_fx_peak_dbfs": 5.31444, "volume_db": -9, "dc_blocker": "6 Hz, after the voices and before the effects", "limiter": "soft, above -1.9 dBFS" },
+      "audit": { "bpm": 190, "note": 53, "velocity": 1, "peak_dbfs": -3.85798, "worst_peak_4_notes_dbfs": -3.72333, "headroom_db": 3.72333, "limiter_threshold_dbfs": -1.9382, "limiter_reached": "no", "rms_dbfs": -18.8106, "dc_offset": 5.33092e-05, "side_energy_pct": 12.7974, "bands_db_of_total": { "below_120": -21.5, "120_500": -10.1, "500_2000": -3.6, "2000_6000": -4.6, "above_6000": -9.5 }, "length_to_minus_40_db_ms": 133.333, "sixteenth_ms": 78.9474, "low_band_one_sixteenth_later_db": -77.28 } }]
+}

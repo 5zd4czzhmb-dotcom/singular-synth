@@ -26,7 +26,7 @@ const any = (l) => l[Math.floor(Math.random() * l.length)], taken = (n) => sound
 const newName = (kind) => { let n; for (let k = 0; k < 40; k++) if (!taken((n = `${any(FIRST)} ${any(SECOND[kind])}`))) return n; for (let k = 2; ; k++) if (!taken(`${n} ${k}`)) return `${n} ${k}`; };
 const nextName = () => { const base = name.replace(/ M\d+$/, ""); for (let k = 1; ; k++) if (!taken(`${base} M${k}`)) return `${base} M${k}`; };
 async function create(what) {
-  if (making) return; start(); const kind = tools.recipe < 0 ? Math.floor(Math.random() * RECIPES.length) : tools.recipe, bass = familyOf() === "Psy Bass", seed = Math.floor(Math.random() * 2 ** 31), knobs = tools.knobs.map((n) => id[n]).filter((i) => i >= 0);
+  if (making) return; start(); const kind = tools.recipe < 0 ? Math.floor(Math.random() * RECIPES.length) : tools.recipe, bass = ["Psy Bass", "Hi-Tech Kick"].includes(familyOf()), seed = Math.floor(Math.random() * 2 ** 31), knobs = tools.knobs.map((n) => id[n]).filter((i) => i >= 0);
   making = what === "generate" ? { name: newName(kind), family: RECIPES[kind].family } : { name: nextName(), family: familyOf() || "Glitch" }; drawCreate();
   if (native) { making.timer = setTimeout(() => gotMade(null), 15000); return post({ t: "create", what, kind, seed, areas: tools.areas, knobs, bass, amount: tools.amount, character: tools.character, speed: tools.speed, complexity: tools.complexity, density: tools.density }); }
   try {
