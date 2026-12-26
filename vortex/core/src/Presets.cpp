@@ -1,18 +1,9 @@
 // The factory sounds. Hi-tech only: short attacks, movement on the beat, nothing slow or soft. Do not rename, reorder or change an entry: add at the end, as " v1" or " FIX" when it corrects one. Only an off-topic sound may go. A line of the matrix is { source, through, knob }.
-#include "vortex/Params.h"
+#include "Make.h"
 namespace vortex {
-namespace {
-using V = std::vector<std::pair<int, float>>;
-enum Pace { S1 = 4, S8 = 9, S16 = 11, S16T, S32 };             // choices of the speed of an LFO
-struct Op { int n; float ratio, level, mod, a, d, s, r; int wave = Sine; float fb = 0; int mode = PM; float pan = 0, fine = 0; };
-V make (int algo, std::initializer_list<Op> ops, V rest) {
-    V v { { P_ALGO, (float) algo } }; const auto set = [&] (int o, int f, float x) { v.push_back ({ opParam (o - 1, f), x }); };
-    for (auto& o : ops) { set (o.n, op::On, 1); set (o.n, op::Ratio, o.ratio); set (o.n, op::Level, o.level); set (o.n, op::Mod, o.mod); set (o.n, op::A, o.a); set (o.n, op::D, o.d); set (o.n, op::S, o.s); set (o.n, op::R, o.r); set (o.n, op::Wave, (float) o.wave); set (o.n, op::Feedback, o.fb); set (o.n, op::Mode, (float) o.mode); set (o.n, op::Pan, o.pan); set (o.n, op::Fine, o.fine); }
-    v.insert (v.end(), rest.begin(), rest.end()); return v;
-}
-}
+void addBank (std::vector<Preset>&);                          // Bank.cpp: the 200, after the ones written here
 const std::vector<Preset>& demoPresets() {
-    static const std::vector<Preset> all {
+    static const std::vector<Preset> all = [] { std::vector<Preset> v {
         { "Turbine Screech", "FM Screech", make (0, { { 1, 1, 1, 0, .001f, .3f, .85f, .05f }, { 2, 3, .95f, 5.5f, .001f, .16f, .45f, .05f }, { 3, 7, .8f, 3.2f, .001f, .09f, .25f, .05f, Sine, .55f } },
             { { P_FOLD, .22f }, { P_DRIVE, .35f }, { P_FTYPE, LP24 }, { P_CUT, 5200 }, { P_RES, .5f }, { P_FENV, 26 }, { P_FD, .14f }, { P_FS, .2f }, { P_PLAY, Mono }, { P_GLIDE, .035f }, { P_PENV, 12 }, { P_PDEC, .03f }, { P_VOLUME, -8 } }) },
         { "Black Gear", "Metallic", make (7, { { 1, 1, 1, 0, .0005f, .9f, 0, .3f }, { 2, 3.53f, 1, 4.6f, .0005f, .5f, 0, .3f }, { 3, 7.13f, .85f, 2.4f, .0005f, .12f, 0, .1f }, { 5, 5.41f, .55f, 0, .0005f, .35f, 0, .2f, Sine, 0, PM, .35f }, { 6, 8.77f, .9f, 3, .0005f, .2f, 0, .1f } },
@@ -124,7 +115,7 @@ const std::vector<Preset>& demoPresets() {
             { { P_SUB, .35f }, { P_DRIVE, .38f }, { P_FTYPE, BP }, { P_CUT, 620 }, { P_RES, .5f }, { P_FENV, 26 }, { P_FD, .06f }, { P_FS, .15f }, { P_PLAY, Mono }, { P_GLIDE, .018f }, { lfoParam (0, lfo::Shape), LSteps }, { lfoParam (0, lfo::Speed), S16 }, { lfoParam (1, lfo::Shape), LTriangle }, { lfoParam (1, lfo::Speed), S8 }, { P_DEPTH, .09f }, { P_DEPTH + 1, -.12f }, { P_DEPTH + 2, .1f }, { P_WIDEMONO, 220 }, { P_VOLUME, -2 } }), false, 0, { { Lfo1, NoSource, opParam (0, op::Ratio) }, { Lfo2, NoSource, opParam (3, op::Ratio) }, { Lfo1, NoSource, P_CUT } } },
         { "Splice Reactor", "Glitch", make (9, { { 1, 1, .9f, 0, .0003f, .12f, .4f, .012f, Sine, 0, PM, -.5f }, { 2, 6.73f, .95f, 6, .0003f, .05f, .25f, .012f, Sine, .55f }, { 3, .5f, .8f, 3, .0003f, .1f, .3f, .012f, Square, 0, FM }, { 4, 3.31f, .7f, 0, .0003f, .04f, .1f, .012f, Sine, 0, PM, .5f }, { 5, 9.17f, .9f, 5, .0003f, .025f, .1f, .012f, Sine, .4f } },
             { { P_NOISE, .22f }, { P_NOISECOL, .8f }, { P_FOLD, .2f }, { P_DRIVE, .3f }, { P_FTYPE, HP }, { P_CUT, 190 }, { P_RES, .2f }, { P_PENV, 31 }, { P_PDEC, .04f }, { P_PLAY, Mono }, { P_CRUSHMIX, .35f }, { P_CRUSHBITS, 7 }, { P_CRUSHRATE, 14000 }, { lfoParam (0, lfo::Shape), LSteps }, { lfoParam (0, lfo::Speed), S32 }, { P_DEPTH, .12f }, { P_MWIDTH, .4f }, { P_WIDEMONO, 250 }, { P_VOLUME, -9 } }), false, 8, { { Lfo1, NoSource, opParam (1, op::Ratio) } } },
-    };
+    }; addBank (v); return v; }();
     return all;
 }
 }

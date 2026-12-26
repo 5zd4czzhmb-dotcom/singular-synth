@@ -42,7 +42,7 @@ struct Engine::Impl {
     float dip = 1, hold = 0; float stepFm = 0, stepPitch = 0;
     std::array<HalfBand, 3> down[2]; std::array<float, kBuf> bufL {}, bufR {}, monoA {}, noiseBuf {};
     std::array<std::array<float, kBuf + 1>, kOps> opOut {};                // [0] is the sample before the chunk
-    std::array<std::array<float, 32>, 2> pad {}; int padPos = 0; float dcX[2] {}, dcY[2] {}, dcR = .999f;
+    std::array<std::array<float, 32>, 2> pad {}; int padPos = 0; float dcX[2] {}, dcY[2] {}, endX[2] {}, endY[2] {}, dcR = .999f, endR = .9999f, endFast = .99f;
     uint32_t seed = 0x1234567;
     const SampleRef *sample = nullptr, *next = nullptr, *retired = nullptr; bool pending = false; std::array<int, kMaxSlices> slices {}; int sliceCount = 1; std::array<float, kBuf> smpL {}, smpR {}; std::atomic<float> playhead { -1 };
     std::atomic<float> peakL { 0 }, peakR { 0 }, limit { 0 }; std::atomic<int> count { 0 }; std::array<std::atomic<float>, kOps> light {};
@@ -53,7 +53,7 @@ struct Engine::Impl {
 
     void reset() {
         for (auto& v : voices) v = Voice {}; for (auto& ch : down) for (auto& h : ch) h.reset(); for (auto& x : pad) x.fill (0);
-        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); spectral.reset(); fx.reset(); stackSize = 0; pedal = false; lastPitch = -1; last = {}; push = {}; freeTurns = {}; for (auto& x : shown) x = 0; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
+        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = endX[c] = endY[c] = 0; mutation.reset(); spectral.reset(); fx.reset(); stackSize = 0; pedal = false; lastPitch = -1; last = {}; push = {}; freeTurns = {}; for (auto& x : shown) x = 0; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
     }
     bool sounding() const { for (auto& v : voices) if (v.active()) return true; return false; }
     bool ringing() const { return sounding() || spectral.sounding() || fx.sounding(); }
@@ -335,7 +335,7 @@ struct Engine::Impl {
         for (int i = 0; i < n; ++i) {
             const float g = (g0 + (g1 - g0) * (float) (i + 1) / (float) n); float out[2];
             for (int c = 0; c < 2; ++c) {
-                float y = g * (c ? bufR : bufL)[(size_t) i];
+                float& x = (c ? bufR : bufL)[(size_t) i]; float z = x - endX[c] + (std::abs (x) < 1e-5f ? endFast : endR) * endY[c]; endX[c] = x; if (std::abs (z) < 1e-15f) z = 0; endY[c] = z; float y = g * z;          // cuts and effects can leave an offset of their own; .6 Hz while it sounds, and it empties at once in a silence
                 const float a = std::abs (y); if (a > .8f) { over = std::max (over, a - .8f); y = std::copysign (.8f + .19f * std::tanh ((a - .8f) / .19f), y); } out[c] = y;
             }
             L[i] = out[0]; R[i] = out[1]; pl = std::max (pl, std::abs (out[0])); pr = std::max (pr, std::abs (out[1])); scope[(size_t) sp].store (.5f * (out[0] + out[1]), std::memory_order_relaxed); sp = (sp + 1) & (kScope - 1);
@@ -351,7 +351,7 @@ Engine::Engine() : d (std::make_unique<Impl>()) {
     for (auto& ch : d->down) { ch[0].design (18, 9.); ch[1].design (6, 9.); ch[2].design (4, 9.); }
 }
 Engine::~Engine() = default;
-void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->mutation.prepare (d->rate); d->spectral.prepare (d->rate); d->fx.prepare (d->rate); d->reset(); d->settle(); }
+void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->endFast = std::exp (-2 * kPi * 80 / (float) d->rate); d->endR = std::exp (-2 * kPi * .6f / (float) d->rate); d->mutation.prepare (d->rate); d->spectral.prepare (d->rate); d->fx.prepare (d->rate); d->reset(); d->settle(); }
 int Engine::latencyFor (double sr, bool spectral, int size) { return kLatency + (spectral ? Spectral::samples (size, sr) : 0); }
 int Engine::latencySamples() const { return latencyFor (d->rate, d->target[P_SPC] > 0, (int) d->target[P_SPCSIZE]); }
 void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) d->put (i, v); }

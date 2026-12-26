@@ -96,6 +96,21 @@ const std::vector<Pattern>& patterns() {                                    // r
         shade (build ("Long note rush", 1, 5, "!.!!-.!.!-!!.!-!!.!!-s!.m!-!o!.o", "                     3  7   4  4", { { 6, 12 }, { 13, 7 }, { 19, 12 }, { 22, 3 }, { 27, 10 }, { 30, 12 } }), "2.4..5.3.b..6.2.3.a..4.1.5..c.2.", "3.5..8.2.6..4.9.", "", true),
         lowBreak(),        // four bars, the bass leaves for the last one
         shade (build ("Long note binary", 0, 3, "!.!-!.!!!-!.!s!o", "             4 6", { { 2, 12 }, { 4, 7 }, { 7, 12 }, { 10, 7 }, { 12, 12 }, { 14, 24 } }), "3.5.2.6.4.5.2.4.", "4.7.2.8.5.6.3.9.", "", true),
+        // for the 200: dry cuts, bursts, bands at war; the "Long note" ones are drawn with a single note
+        build ("Surgeon bar", 0, 3, "!!-!s!-!m!-!!so-", "    6   8    57 "),
+        build ("Triplet collapse", 0, 4, "!!-!s!-!!-o!!-!r", "    5     7    6"),
+        build ("Grain cutter", 0, 3, ".g-g.gm-g.g-mgg-", " 6 8 47 5 9 638 "),
+        build ("Tape crash", 0, 3, "......t..r.t.woo", "      7  5 6 868"),
+        build ("Data burst", 1, 5, "!-!!-!s-!-m!-!!-f-!-!!s-m-!x!-!!", "      7   6     4     8 5  6    "),
+        build ("Shift relay", 0, 3, "f.-f.f-ff.s-f.fo", "3  5 7 28 6 4 97"),
+        build ("Bone rattle", 0, 3, "m.-mm-s.m-mmso-m", "4  68 5 7 3967 8"),
+        build ("Scramble 64", 2, 3, "x..s.m-.x.o.f.-s!.m.x-.g..s.r.oo..f.m-x.s.!-g.m.t..w!-s.x.oosom-", "5  6 7  4 8 3  7  6 5  8  4 6 57"),
+        shade (build ("Long note scalpel", 0, 3, "!!-!!.-!m!-!s!-!", "        6   7   ", { { 1, 12 }, { 4, 3 }, { 7, 12 }, { 9, 7 }, { 13, 15 }, { 15, 12 } }), "2.8.4.6.1.7.3.9.", "6.3.8.2.7.4.9.1.", "", true),
+        shade (build ("Long note swarm", 1, 5, "!!-!!!-!!-!!s!-!!!-!-!!!-!!-m!!o", "            6               8  7", { { 4, 12 }, { 7, 1 }, { 11, 13 }, { 15, 12 }, { 20, 7 }, { 23, 19 }, { 27, 12 }, { 30, 24 } }), "4.7.2.9.5.3.8.6.", "", "", true),
+        shade (build ("Long note mouth", 0, 3, "!.!.!!.!.!!.!s!.", "             5  ", { { 5, 12 }, { 10, 3 }, { 15, 12 } }), "8c5a7f3b6e4d9a5c", "3.7.5.2.8.4.6.9.", "", true),
+        shade (build ("Long note void", 0, 3, "!--!-s--!-m--!o-", "     8    5   7 ", { { 3, 12 }, { 8, 1 }, { 13, 13 } }), "2..5.7..3.6..41.", "7..4.8..5.9..63.", "", true),
+        shade (build ("Long note triplet", 0, 4, "!!!-!!!s!!-!!!!o", "       6       8", { { 2, 12 }, { 5, 7 }, { 8, 12 }, { 11, 3 }, { 14, 24 } }), "2.5.8.3.6.9.4.7.", "5.2.7.3.8.4.6.1.", "", true),
+        shade (build ("Band war", 0, 3, ".s-m.s-x.m-s.xs-", " 5 7 6 4 8 5 763"), "", "", ".hLH.MHh.HLM.hHL"),
     };
     return all;
 }

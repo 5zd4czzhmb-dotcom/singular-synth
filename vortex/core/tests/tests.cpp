@@ -236,9 +236,9 @@ int main (int argc, char** argv) {
         check (loose == 0 && moving > 0, "factory sounds: %d LFOs in use, %d not on the tempo", moving, loose);
     }
     { // a sound that has been delivered never changes by accident. A new one goes at the end, and then the count and the sum below move together
-        constexpr int delivered = 55; std::uint64_t h = 1469598103934665603ull; const auto add = [&] (const std::string& s) { for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; } }; const auto& all = demoPresets();
+        constexpr int delivered = 255; std::uint64_t h = 1469598103934665603ull; const auto add = [&] (const std::string& s) { for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; } }; const auto& all = demoPresets();
         for (int i = 0; i < std::min (delivered, (int) all.size()); ++i) { const auto& p = all[(size_t) i]; add (p.name); add (p.category); add (std::to_string (p.pattern) + (p.sample ? "s" : "")); for (auto [id, v] : p.values) add (paramTable()[(size_t) id].id + std::to_string (std::lround (v * 1e4))); for (auto& l : p.links) add (std::to_string (l.source) + "," + std::to_string (l.via) + "," + paramTable()[(size_t) l.param].id); }
-        check ((int) all.size() == delivered && h == 4684819446840098501ull, "the %d delivered sounds are intact (%llu)", delivered, (unsigned long long) h);
+        check ((int) all.size() == delivered && h == 17767211151305931239ull, "the %d delivered sounds are intact (%llu)", delivered, (unsigned long long) h);
     }
     { // cost
         { Rig r (48000, 0); r.set (P_ALGO, 0); std::vector<float> L (256), R (256); for (int o = 0; o < kOps; ++o) r.set (opParam (o, op::On), 0); r.set (P_MLEN, 2).set (P_MSHIFT, 100).set (P_MWIDTH, 1).set (P_MLOW, 150); for (int i = 0; i < kSteps; ++i) r.e.setStep (i, patterns().back().steps[(size_t) i]); r.run (.1); const auto a = std::chrono::steady_clock::now(); for (int i = 0; i < 48000 * 4 / 256; ++i) r.e.render (L.data(), R.data(), 256); std::printf ("     cpu: the glitch sequencer alone: %.2f %% of one core\n", std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count() / 4 * 100); }
