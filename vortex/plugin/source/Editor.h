@@ -1,5 +1,6 @@
 #pragma once
 #include "Processor.h"
+#include "SoundLibrary.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 /** Shows web/index.html in the system's web view and exchanges messages with it (see the end of web/app.js). Never touches the audio thread. */
@@ -10,6 +11,7 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 private:
+    void sendLibrary(); void sound (const juce::String& what, const juce::var&); SoundLibrary library;
     void timerCallback() override;
     void receive (const juce::var&);
     void sendInit();

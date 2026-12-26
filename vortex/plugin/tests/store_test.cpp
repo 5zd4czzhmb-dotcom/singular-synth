@@ -1,5 +1,6 @@
 // Imports real files the way the plugin does, plays them, saves them in a project and reads them back.
 #include "../source/SampleStore.h"
+#include "../source/SoundLibrary.h"
 #include <cstdio>
 using namespace vortex; static int failures = 0;
 static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); }
@@ -23,5 +24,12 @@ int main (int argc, char** argv) {
     { juce::AudioBuffer<float> b (1, 8000 * 70); b.clear(); juce::MemoryBlock m; { std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::MemoryOutputStream> (m, false); wav.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (8000).withNumChannels (1).withBitsPerSample (16))->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); } s.loadMemory (m, "long.wav"); wait (s); const auto d = s.describe(); check ((int) d["frames"] == 8000 * 60 && (bool) d["cut"], "dropped file, cut at 60 seconds and said so"); check (s.peaks (0, 100, 50).toString().isNotEmpty(), "waveform"); }
     s.clear(); wait (s); const auto quiet = play (e, s, 60); float p = 0; for (size_t i = 2000; i < quiet.size(); ++i) p = std::max (p, std::abs (quiet[i])); check (p < 1e-4f && s.toVar().isVoid(), "sample removed (" + juce::String (p, 7) + ")");
     for (int i = 1; i < argc; ++i) { const juce::File f (juce::File::getCurrentWorkingDirectory().getChildFile (argv[i])); s.takeError(); s.loadFile (f); wait (s); const auto x = play (e, s, 60); check (std::abs (hz (x) - 600) < 1, f.getFileName() + ": " + juce::String (hz (x), 1) + " Hz " + s.takeError()); }
+    { // the library of sounds, in a folder of its own
+        const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("vortex-library", {}); SoundLibrary lib (root); const auto sound = [] (double cut) { return juce::JSON::parse ("{\"format\":\"vortex\",\"dirty\":true,\"params\":{\"flt_cut\":" + juce::String (cut) + "}}"); }; const auto name = [&] (int i) { return lib.list()[i]["name"].toString(); };
+        check (lib.list().size() == 0, "library: empty at first"); check (lib.save (sound (100), "Zap / 1", "Acid") && lib.save (sound (200), "Alien", "Alien") && lib.save (sound (300), "Zap / 1", "Acid") && lib.list().size() == 2 && name (0) == "Alien" && name (1) == "Zap / 1", "library: saved, replaced, sorted, whatever the name");
+        const auto file = lib.list()[1]["file"].toString(); check ((double) lib.read (file)["params"]["flt_cut"] == 300 && ! lib.read (file).hasProperty ("dirty"), "library: read back"); check (lib.read ("../favourites.json").isVoid() && lib.read ("").isVoid() && ! lib.remove ("../../x.vortex.json"), "library: never leaves its folder");
+        check (lib.rename (file, "Laser") && lib.list().size() == 2 && name (1) == "Laser", "library: renamed"); check (lib.import (lib.folder().getChildFile (lib.list()[1]["file"].toString())) == "Laser 2" && lib.list().size() == 3, "library: an import never replaces a sound"); const auto junk = root.getChildFile ("junk.json"); junk.replaceWithText ("{\"a\":1}"); check (lib.import (junk).isEmpty(), "library: another file is refused");
+        juce::Array<juce::var> f; f.add ("Alien"); lib.setFavourites (f); check (lib.favourites().size() == 1 && lib.favourites()[0] == "Alien", "library: favourites"); root.deleteRecursively();
+    }
     folder.deleteRecursively(); s.release (e); store.reset(); std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures != 0;
 }

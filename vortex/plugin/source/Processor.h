@@ -10,7 +10,7 @@
 class HostParam;
 
 /** Connects the engine to the host: MIDI, automation, project recall. Values live in `real`, in real units; any thread may write them. */
-class VortexProcessor final : public juce::AudioProcessor {
+class VortexProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     VortexProcessor(); ~VortexProcessor() override;
     void prepareToPlay (double, int) override;
@@ -41,18 +41,24 @@ public:
     vortex::Step step (int i) const { const auto a = steps[(size_t) i].load (std::memory_order_relaxed), b = stepsMore[(size_t) i].load (std::memory_order_relaxed); std::array<juce::uint64, 2> all { a, b }; vortex::Step s; std::memcpy (&s, all.data(), sizeof s); return s; }
     vortex::Route route (int i) const { return std::bit_cast<vortex::Route> (routes[(size_t) i].load (std::memory_order_relaxed)); }
     void loadPreset (const std::array<float, vortex::P_COUNT>&, const juce::String& name);
+    juce::var patch() const;                                  // everything the sound is made of, as saved in a project
+    bool openPatch (const juce::var&);                        // a sound of the library: the host is told about every value
     void event (const juce::var&);                             // the keyboard and wheels of the interface
     const juce::AudioProcessorParameter* hostParameter (int i) const;
     std::vector<int> takeChangesForUi();
     bool takeFullRefresh() { return fullRefresh.exchange (false); }
     SampleStore samples;                                       // the imported audio: decoding, waveform, slices, project data
     juce::String presetName() const { const juce::ScopedLock l (infoLock); return name; }
+    void setPresetName (const juce::String& n, bool clean) { { const juce::ScopedLock l (infoLock); name = n; } if (clean) dirty = false; }
     bool isDirty() const { return dirty; }
     const vortex::Engine& audioEngine() const { return engine; }
     int editorWidth = 0, editorHeight = 0;                     // 0: never opened
 
 private:
     friend class HostParam;
+    void timerCallback() override;                            // tells the host when the spectral engine changes the latency
+    int latencyNow() const { return vortex::Engine::latencyFor (getSampleRate() > 0 ? getSampleRate() : 48000, value (vortex::P_SPC) > 0, (int) value (vortex::P_SPCSIZE)); }
+    void applyPatch (const juce::var&);
     void hostSetParam (int index, float real);                 // any thread
     void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
 

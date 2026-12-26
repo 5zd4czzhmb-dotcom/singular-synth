@@ -35,13 +35,14 @@ void VortexEditor::sendInit() {
     web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
+void VortexEditor::sendLibrary() { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "library" }, { "list", library.list() }, { "favs", library.favourites() } })); }
 void VortexEditor::receive (const var& m) {
     const auto t = m["t"].toString();
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
     else if (t == "steps") { if (const auto* all = m["list"].getArray()) for (int i = 0; i < all->size(); ++i) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() == kStepFields) { int f[kStepFields]; for (int k = 0; k < kStepFields; ++k) f[k] = (int) a->getReference (k); processor.editStep ((int) m["at"] + i, cleanStep (f)); } }
     else if (t == "route") processor.editRoute (m["i"], cleanRoute (m["param"], (float) (double) m["depth"]));
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); sendLibrary(); }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }
     else if (t == "menu") {                                         // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
@@ -52,12 +53,27 @@ void VortexEditor::receive (const var& m) {
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) processor.samples.loadFile (c.getResult()); });
     }
     else if (t == "file") { juce::MemoryOutputStream d; if (juce::Base64::convertFromBase64 (d, m["data"].toString())) processor.samples.loadMemory (d.getMemoryBlock(), m["name"].toString().substring (0, 120)); }
+    else if (t == "save" || t == "open" || t == "remove" || t == "rename" || t == "favs" || t == "folder" || t == "import") sound (t, m);
     else if (t == "demo") processor.samples.loadDemo();
     else if (t == "clear") processor.samples.clear();
     else if (t == "slices") { std::vector<int> v; if (const auto* a = m["slices"].getArray()) for (auto& x : *a) v.push_back ((int) x); processor.samples.setSlices (std::move (v)); }
     else if (t == "detect") processor.samples.detect ((float) (double) m["s"]);
     else if (t == "peaks") web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "peaks" }, { "a", m["a"] }, { "b", m["b"] }, { "d", processor.samples.peaks (m["a"], m["b"], m["n"]) } }));
     else processor.event (m);
+}
+void VortexEditor::sound (const String& t, const var& m) {
+    const auto file = m["file"].toString(), name = m["name"].toString().trim().substring (0, 60); const auto fail = [this] (const char* text) { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", String::fromUTF8 (text) } })); };
+    if (t == "favs") { library.setFavourites (m["list"]); return; }
+    if (t == "open") { if (! processor.openPatch (library.read (file))) fail ("Ce son est illisible."); return; }
+    if (t == "folder") { library.folder().createDirectory(); library.folder().revealToUser(); return; }
+    if (t == "import") {
+        chooser = std::make_unique<juce::FileChooser> ("Import VORTEX sounds", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.json");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this, fail] (const juce::FileChooser& c) { bool all = true; for (const auto& f : c.getResults()) all = library.import (f).isNotEmpty() && all; if (! all) fail ("Un fichier n'est pas un son de VORTEX."); sendLibrary(); }); return;
+    }
+    if (t == "save") { if (library.save (processor.patch(), name, m["category"].toString())) processor.setPresetName (name, true); else fail ("Le son n'a pas pu \xc3\xaatre enregistr\xc3\xa9."); }
+    else if (t == "rename") { if (library.rename (file, name)) processor.setPresetName (name, false); else fail ("Le son n'a pas pu \xc3\xaatre renomm\xc3\xa9."); }
+    else if (! library.remove (file)) fail ("Le son n'a pas pu \xc3\xaatre supprim\xc3\xa9.");
+    sendInit(); sendLibrary();
 }
 void VortexEditor::timerCallback() {
     if (! web || ! ready) return; if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }

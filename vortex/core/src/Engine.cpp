@@ -57,7 +57,8 @@ struct Engine::Impl {
         target[(size_t) i] = push == 0 ? raw[(size_t) i] : toReal (i, std::clamp (toNorm (i, raw[(size_t) i]) + push, 0.f, 1.f));
     }
     void put (int i, float v) { raw[(size_t) i] = sanitise (i, v); aim (i); if (i >= P_MACRO && i < P_MACRO + kMacros) for (int k = 0; k < 8; ++k) if (const int to = routes[(size_t) ((i - P_MACRO) * 8 + k)].param; to >= 0) aim (to); }
-    void settle() { now = before = target; bend = bendTo; wheel = wheelTo; touch = touchTo; }
+    static bool afterVoices (int i) { return i >= P_SPC || i == P_VOLUME; }                   // still heard when the last voice has gone, if a tail rings
+    void settle() { const bool tail = ringing(); for (int i = 0; i < P_COUNT; ++i) if (! tail || ! afterVoices (i)) now[(size_t) i] = before[(size_t) i] = target[(size_t) i]; bend = bendTo; wheel = wheelTo; touch = touchTo; }
 
     // ------------------------------------------------------------ notes
     void start (Voice& v, int note, float vel, float from) {
@@ -78,7 +79,7 @@ struct Engine::Impl {
     void setSlices (const int* s, int n) { const auto* a = audio(); const int frames = a ? a->frames : 0; sliceCount = 1; slices[0] = 0; for (int i = 0; i < n && sliceCount < kMaxSlices; ++i) if (s[i] > slices[(size_t) sliceCount - 1] && s[i] < frames) slices[(size_t) sliceCount++] = s[i]; }
     void on (int note, float vel) {
         if (note < 0 || note > 127) return; if (vel <= 0) { off (note); return; }
-        if (! sounding()) { spectral.firstNote(); if (! ringing()) settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
+        if (! sounding()) { spectral.firstNote(); settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
         const float from = lastPitch; lastPitch = (float) note;
         if (choice (P_PLAY) != Poly) {
             for (int i = 0; i < stackSize; ++i) if (stack[(size_t) i] == note) { std::copy (stack.begin() + i + 1, stack.begin() + stackSize, stack.begin() + i); --stackSize; break; }
@@ -253,14 +254,14 @@ struct Engine::Impl {
     void chunk (float* L, float* R, int n) {
         const float dt = (float) (n / rate); before = now;
         // smoothing: about 5 ms; choices wait for a short dip of the output when something is sounding
-        const float k = 1 - std::exp (-dt / .005f); const auto& table = paramTable(); bool waiting = false; const bool busy = ringing();
+        const float k = 1 - std::exp (-dt / .005f); const auto& table = paramTable(); bool waiting = false; const bool heard = sounding(), rings = ringing();
         for (int i = 0; i < P_COUNT; ++i) {
-            const size_t s = (size_t) i; if (now[s] == target[s]) continue;
+            const size_t s = (size_t) i; if (now[s] == target[s]) continue; const bool busy = afterVoices (i) ? rings : heard;
             if (table[s].smoothed() && busy) { now[s] += k * (target[s] - now[s]); if (std::abs (target[s] - now[s]) < 1e-5f * (table[s].max - table[s].min)) now[s] = target[s]; }
             else if (busy && needsDip (i) && dip > 0) waiting = true;
             else { if (busy && needsDip (i)) hold = .002f; now[s] = target[s]; }
         }
-        if (pending) { if (! busy || dip <= 0) { swapSample(); hold = .002f; } else waiting = true; }
+        if (pending) { if (! heard || dip <= 0) { swapSample(); hold = .002f; } else waiting = true; }
         bend += k * (bendTo - bend); wheel += k * (wheelTo - wheel); touch += k * (touchTo - touch); if (std::abs (wheel - wheelTo) < 1e-5f) wheel = wheelTo;
         const auto curve = [] (float x) { return x * x * (3 - 2 * x); }; const float d0 = curve (dip);
         if (! waiting && hold > 0) hold -= dt; else dip = std::clamp (dip + (waiting ? -1 : 1) * dt / .003f, 0.f, 1.f);        // stays shut while the filters flush
@@ -282,8 +283,8 @@ struct Engine::Impl {
             }
             padPos = (padPos + 1) & 31;
         }
-        const double beat = mutation.position(); mutation.run (bufL.data(), bufR.data(), n, cutting);
-        spectral.run (bufL.data(), bufR.data(), n, { choice (P_SPC) > 0, choice (P_SPCSIZE), p (P_SPCMIX), choice (P_SPCFREEZE) > 0, p (P_SPCHOLD), p (P_SPCBLUR), p (P_SPCISO), p (P_SPCFORM), p (P_SPCSTRETCH), p (P_SPCSCRAM), choice (P_SPCRATE), p (P_SPCMOVE), p (P_SPCDENS) }, beat, mutation.tempo() / 60 / rate, alive > 0);
+        bool down = false; for (const auto& v : voices) down |= v.active() && (v.held || v.sustained); const double beat = mutation.position(); mutation.run (bufL.data(), bufR.data(), n, cutting);
+        spectral.run (bufL.data(), bufR.data(), n, { choice (P_SPC) > 0, choice (P_SPCSIZE), p (P_SPCMIX), choice (P_SPCFREEZE) > 0, p (P_SPCHOLD), p (P_SPCBLUR), p (P_SPCISO), p (P_SPCFORM), p (P_SPCSTRETCH), p (P_SPCSCRAM), choice (P_SPCRATE), p (P_SPCMOVE), p (P_SPCDENS) }, beat, mutation.tempo() / 60 / rate, down);
         Fx::Settings f; f.order = choice (P_FXORDER); f.crush = choice (P_CRUSH) > 0; f.crushMix = p (P_CRUSHMIX); f.bits = p (P_CRUSHBITS); f.hold = p (P_CRUSHRATE);
         f.comb = choice (P_COMB) > 0; f.combMix = p (P_COMBMIX); f.tune = p (P_COMBTUNE); f.ring = p (P_COMBRING); f.combTone = p (P_COMBTONE);
         f.phaser = choice (P_PHAS) > 0; f.phaserMix = p (P_PHASMIX); f.sweep = p (P_PHASRATE); f.depth = p (P_PHASDEPTH); f.resonance = p (P_PHASRES);

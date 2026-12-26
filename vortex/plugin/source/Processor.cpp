@@ -31,13 +31,15 @@ VortexProcessor::VortexProcessor() : AudioProcessor (BusesProperties().withOutpu
     }
     addParameterGroup (std::move (group));
     for (int i = 0; i < kSteps; ++i) storeStep (i, {}); for (int i = 0; i < kRoutes; ++i) storeRoute (i, defaultRoutes()[(size_t) i]);
+    startTimerHz (10);
 }
-VortexProcessor::~VortexProcessor() { samples.release (engine); }
+VortexProcessor::~VortexProcessor() { stopTimer(); samples.release (engine); }
 
 void VortexProcessor::prepareToPlay (double sr, int) {
     std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i);
-    engine.loadState (v.data()); passPatch(); engine.prepare (sr); setLatencySamples (engine.latencySamples());
+    engine.loadState (v.data()); passPatch(); engine.prepare (sr); setLatencySamples (latencyNow());
 }
+void VortexProcessor::timerCallback() { if (const int n = latencyNow(); getSampleRate() > 0 && n != getLatencySamples()) setLatencySamples (n); }
 
 void VortexProcessor::passPatch() {
     for (int w = 0; w < 4; ++w) if (const auto bits = stepDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setStep (w * 32 + b, step (w * 32 + b));
@@ -83,23 +85,34 @@ void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juc
 }
 
 // ---------------------------------------------------------------- project: JSON, parameters by text id. Unknown ids are skipped, missing ones take their default.
-void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
+juce::var VortexProcessor::patch() const {
     auto* values = new juce::DynamicObject(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) values->setProperty (juce::Identifier (t[(size_t) i].id.c_str()), (double) value (i));
     auto* o = new juce::DynamicObject(); const juce::var root (o); o->setProperty ("format", "vortex"); o->setProperty ("version", 1); o->setProperty ("name", presetName()); o->setProperty ("dirty", dirty.load()); o->setProperty ("editor", juce::Array<juce::var> { editorWidth, editorHeight }); o->setProperty ("params", juce::var (values));
     { juce::Array<juce::var> all; int last = kSteps; while (last > 0 && step (last - 1) == Step {}) --last; for (int i = 0; i < last; ++i) { int f[kStepFields]; stepFields (step (i), f); juce::Array<juce::var> a; for (int x : f) a.add (x); all.add (a); } o->setProperty ("steps", all); }
     { juce::Array<juce::var> all; for (int i = 0; i < kRoutes; ++i) if (const auto r = route (i); r.param >= 0) all.add (juce::Array<juce::var> { i, juce::String (t[(size_t) r.param].id), (double) r.depth }); o->setProperty ("macros", all); }
     if (const auto s = samples.toVar(); ! s.isVoid()) o->setProperty ("sample", s);
-    const auto text = juce::JSON::toString (root, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
+    return root;
+}
+void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
+    const auto text = juce::JSON::toString (patch(), true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
 void VortexProcessor::setStateInformation (const void* data, int size) {
-    const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); const auto* p = v["params"].getDynamicObject(); if (v["format"].toString() != "vortex" || p == nullptr) return;
-    const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); store (i, p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def); mark (audioDirty, i); }
-    { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); } dirty = v["dirty"];
-    { const auto* all = v["steps"].getArray(); for (int i = 0; i < kSteps; ++i) { Step s; if (all != nullptr && i < all->size()) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() >= 7) { int f[kStepFields]; const int n = juce::jmin (kStepFields, a->size()); for (int k = 0; k < n; ++k) f[k] = (int) a->getReference (k); s = cleanStep (f, n); } storeStep (i, s); } }
-    { auto table = defaultRoutes(); if (const auto* all = v["macros"].getArray()) { table = {}; for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 3) if (const int i = (int) a->getReference (0); i >= 0 && i < kRoutes) table[(size_t) i] = cleanRoute (findParam (a->getReference (1).toString().toStdString()), (float) (double) a->getReference (2)); } for (int i = 0; i < kRoutes; ++i) storeRoute (i, table[(size_t) i]); }
-    samples.fromVar (v["sample"]);                              // the audio is in the project itself
+    const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return;
+    applyPatch (v); dirty = v["dirty"]; samples.fromVar (v["sample"]);     // the audio is in the project itself
     if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (960, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (540, 1620, (int) e->getReference (1)); }
     fullRefresh = true;
+}
+bool VortexProcessor::openPatch (const juce::var& v) {
+    if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return false; applyPatch (v); dirty = false; for (int i = 0; i < P_COUNT; ++i) hostParams[(size_t) i]->sendValueChangedMessageToListeners (toNorm (i, value (i)));
+    if (v.hasProperty ("sample")) samples.fromVar (v["sample"]); else if (value (P_SON) > 0 && samples.toVar().isVoid()) samples.loadDemo();
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); fullRefresh = true; return true;
+}
+void VortexProcessor::applyPatch (const juce::var& v) {
+    const auto* p = v["params"].getDynamicObject();
+    const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); store (i, p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def); mark (audioDirty, i); }
+    { const juce::ScopedLock l (infoLock); name = v["name"].toString().substring (0, 60); }
+    { const auto* all = v["steps"].getArray(); for (int i = 0; i < kSteps; ++i) { Step s; if (all != nullptr && i < all->size()) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() >= 7) { int f[kStepFields]; const int n = juce::jmin (kStepFields, a->size()); for (int k = 0; k < n; ++k) f[k] = (int) a->getReference (k); s = cleanStep (f, n); } storeStep (i, s); } }
+    { auto table = defaultRoutes(); if (const auto* all = v["macros"].getArray()) { table = {}; for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 3) if (const int i = (int) a->getReference (0); i >= 0 && i < kRoutes) table[(size_t) i] = cleanRoute (findParam (a->getReference (1).toString().toStdString()), (float) (double) a->getReference (2)); } for (int i = 0; i < kRoutes; ++i) storeRoute (i, table[(size_t) i]); }
 }
 
 void VortexProcessor::event (const juce::var& m) {

@@ -161,6 +161,8 @@ std::string formatValue (int i, float v) {
     else if (u == "x") std::snprintf (b, sizeof b, "%.3f", (double) v);
     else if (u == "deg") std::snprintf (b, sizeof b, "%.0f\xc2\xb0", (double) v);
     else if (u == "dB" && v <= p.min) return "-inf dB";
+    else if (u == "db") std::snprintf (b, sizeof b, "%+.1f dB", (double) v);
+    else if (u == "/s") std::snprintf (b, sizeof b, "%.2f Hz", (double) v);
     else if (u.empty()) std::snprintf (b, sizeof b, "%.2f", (double) v);
     else std::snprintf (b, sizeof b, "%.1f %s", (double) v, u.c_str());
     return b;
