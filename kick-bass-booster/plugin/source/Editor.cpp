@@ -4,6 +4,16 @@
 #include <kbb/Match.h>
 #include <kbb/Spectrum.h>
 using namespace kbb; using juce::String; using juce::var;
+#if KBB_TRACE && JUCE_WEB_BROWSER
+// Only in a build made to look for a fault: what the page and the browser say goes to the terminal.
+struct TracedWeb : juce::WebBrowserComponent {
+    using WebBrowserComponent::WebBrowserComponent;
+    static void say (const String& s) { std::fprintf (stderr, "TRACE %8.2f %s\n", juce::Time::getMillisecondCounterHiRes() / 1000, s.toRawUTF8()); }
+    bool pageAboutToLoad (const String& url) override { say ("about to load " + url); return true; }
+    void pageFinishedLoading (const String& url) override { say ("finished " + url); evaluateJavascript ("JSON.stringify([document.readyState, document.title, document.body && document.body.children.length, typeof kickBass, innerWidth, innerHeight, navigator.userAgent, String(window.__faults || '')])", [] (EvaluationResult r) { say (r.getResult() != nullptr ? r.getResult()->toString() : r.getError() != nullptr ? r.getError()->message : String ("nothing")); }); }
+    bool pageLoadHadNetworkError (const String& why) override { say ("error " + why); return true; }
+};
+#endif
 static constexpr int kWidth = 1344, kHeight = 756;
 static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
 
@@ -20,7 +30,13 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
         .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (data.getChildFile ("KICK BASS BOOSTER").getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (juce::Colour (0xff080607)))
         .withNativeIntegrationEnabled().withKeepPageLoadedWhenBrowserIsHidden().withEventListener ("msg", [this] (var v) { receive (v); })
         .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> { if (path != "/" && path != "/index.html") return std::nullopt; const auto* d = reinterpret_cast<const std::byte*> (BinaryData::plugin_html); return Web::Resource { { d, d + BinaryData::plugin_htmlSize }, "text/html; charset=utf-8" }; });
-    if (Web::areOptionsSupported (options)) { web = std::make_unique<Web> (options); addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
+    if (Web::areOptionsSupported (options)) { 
+       #if KBB_TRACE
+        web = std::make_unique<TracedWeb> (options.withUserScript ("window.__faults = []; addEventListener('error', (e) => __faults.push(e.message + ' ' + e.lineno)); addEventListener('unhandledrejection', (e) => __faults.push(String(e.reason)));"));
+       #else
+        web = std::make_unique<Web> (options);
+       #endif
+         addAndMakeVisible (*web); web->goToURL (Web::getResourceProviderRoot()); }
     else
    #endif
     { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffe9dfcd)); addAndMakeVisible (help); }
@@ -52,6 +68,9 @@ void KbbEditor::sendAll() {
 }
 void KbbEditor::receive (const var& m) {
     const auto t = m["t"].toString();
+   #if KBB_TRACE && JUCE_WEB_BROWSER
+    TracedWeb::say ("page says " + t);
+   #endif
     if (t == "p") processor.editParam (m["i"], (float) (double) m["v"]);
     else if (t == "end") processor.endGestures();
     else if (t == "on") processor.playNote (juce::jlimit (0, 127, (int) m["n"]), (float) (double) m["v"]);

@@ -50,7 +50,8 @@ if(APPLE)
   target_sources(KickBassBooster PRIVATE source/Focus.mm)
   set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
 endif()
-target_compile_definitions(KickBassBooster PUBLIC JUCE_WEB_BROWSER=$<BOOL:${KBB_WEB}> JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 $<$<BOOL:${KBB_WEB}>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
+option(KBB_TRACE "What the page says goes to the terminal, to look for a fault" OFF)
+target_compile_definitions(KickBassBooster PUBLIC KBB_TRACE=$<BOOL:${KBB_TRACE}> JUCE_WEB_BROWSER=$<BOOL:${KBB_WEB}> JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 $<$<BOOL:${KBB_WEB}>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
 target_link_libraries(KickBassBooster PRIVATE kbb_core KbbAssets juce::juce_audio_utils juce::juce_cryptography juce::juce_recommended_config_flags)
 
 # Import and project recall, on the processor itself

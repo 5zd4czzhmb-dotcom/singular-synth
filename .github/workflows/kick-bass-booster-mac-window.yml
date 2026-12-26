@@ -1,0 +1,19 @@
+# Looks at the window of the Mac plugin, with what its page says. Runs when this file changes. PAGE: a green "kick-bass-booster" run that holds the page.
+name: kick-bass-booster-mac-window
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac-window.yml"] }
+permissions: { contents: read, actions: read }
+defaults: { run: { shell: bash, working-directory: kick-bass-booster } }
+jobs:
+  window:
+    runs-on: macos-15-intel
+    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52020968152 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh run download "$PAGE" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-web -D ../web; ls ../web
+          cmake -B ../b -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_TRACE=ON -DKBB_UI="$PWD/../web/plugin.html" && cmake --build ../b --parallel 4 --target KickBassBooster_VST3 kbb_host_test
+      - run: |
+          V=$(find "$PWD/../b" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../b" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see
+          "$T" "$V" 75 2> ../see/trace.txt & test=$!; for t in 10 20 30; do sleep $t; screencapture -x ../see/at-$t.png; ls -l ../see/at-$t.png; ps aux | grep -i "[W]ebKit" | cut -c1-160; done; wait $test || true
+          cat ../see/trace.txt; log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "kbb_host_test"' 2>/dev/null | grep -i "error\|fault\|crash\|terminat\|sandbox\|gpu" | head -60 | cut -c1-300 || true
