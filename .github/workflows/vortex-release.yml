@@ -1,4 +1,6 @@
-# Puts the plugin of a finished "vortex" run online, as a test version. Runs when this file changes: edit VERSION and RUN.
+# Puts the plugin of a finished, tested "vortex" run behind one link that never changes:
+#   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-vortex/VORTEX-Windows.zip
+# Runs when this file changes: edit VERSION and RUN, the new file takes the place of the old one.
 # The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
 name: vortex-release
 on:
@@ -22,4 +24,10 @@ jobs:
 
           Le plugin n'est pas signé : si Windows bloque le zip, clic droit, Propriétés, Débloquer, avant de le décompresser. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/vortex
           EOF
-          gh release create "test-vortex-$VERSION" in/VORTEX-Windows.zip -R "$GITHUB_REPOSITORY" --target "$SHA" --title "VORTEX $VERSION (test)" --notes-file notes.md --prerelease --latest=false
+          R="-R $GITHUB_REPOSITORY"; T="VORTEX $VERSION (test)"
+          if gh release view latest-vortex $R >/dev/null 2>&1; then
+            gh release upload latest-vortex in/VORTEX-Windows.zip $R --clobber
+            gh release edit latest-vortex $R --title "$T" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create latest-vortex in/VORTEX-Windows.zip $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
+          fi
