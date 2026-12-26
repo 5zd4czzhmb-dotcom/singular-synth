@@ -46,7 +46,7 @@ void KbbEditor::send (const var& v) {
 }
 void KbbEditor::sendAll() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
-    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "pattern", processor.pattern() }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
+    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "patterns", juce::Array<var> { processor.pattern (0), processor.pattern (1), processor.pattern (2), processor.pattern (3) } }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
 }
 void KbbEditor::receive (const var& m) {
     const auto t = m["t"].toString();
@@ -62,7 +62,7 @@ void KbbEditor::receive (const var& m) {
         juce::Array<var> d; d.ensureStorageAllocated (3300); const auto add = [&d] (const auto& list) { for (float x : list) d.add ((double) x); }; add (p.wave); add (p.pitch); add (p.amp); add (p.spectrum); d.add ((double) p.seconds); d.add ((double) p.strongest);
         send (object ({ { "t", "picture" }, { "what", what }, { "data", d } }));
     }
-    else if (t == "pattern") processor.setPattern (m["data"]);
+    else if (t == "pattern") processor.setPattern ((int) m["slot"], m["data"]);
     else if (t == "export") exportLoop (juce::jlimit (0, 2, (int) m["what"]));
     else if (t == "import") {
         const int slot = m["slot"]; if (slot < 0 || slot > 1) return;

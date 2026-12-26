@@ -1,4 +1,5 @@
 #include "kbb/Pattern.h"
+#include "kbb/Params.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -7,7 +8,7 @@ namespace kbb {
 
 static Pattern everyBeat (std::vector<Note> basses) {
     Pattern p; for (int beat = 0; beat < 4; ++beat) { p.notes.push_back ({ Note::kick, beat * Pattern::kBeat, 240, 1, 0, 1 }); for (auto n : basses) { n.at += beat * Pattern::kBeat; p.notes.push_back (n); } }
-    return p;
+    p.settle(); return p;
 }
 const Pattern& Pattern::basic (int groove) {
     static const Pattern list[] {
@@ -20,18 +21,52 @@ const Pattern& Pattern::basic (int groove) {
     return list[std::clamp (groove, 0, 4)];
 }
 
+static bool addNote (Pattern& p, const double* d) {
+    const int at = (int) std::lround (std::clamp (d[1], -1., 1e9)); if (at < 0 || at >= p.ticks()) return false;
+    p.notes.push_back ({ d[0] > .5 ? Note::bass : Note::kick, at, (int) std::lround (std::clamp (d[2], 20., (double) p.ticks())), (float) std::clamp (d[3], .05, 1.), (int) std::lround (std::clamp (d[4], -24., 24.)), (float) std::clamp (d[5], 0., 1.) }); return true;
+}
+static PatternPtr readNow (const double* d, int count) {
+    int i = 1; bool good = true; const auto next = [&] { if (i >= count) { good = false; return 0.; } return d[i++]; }; const auto size = [&] (int most) { const double v = next(); if (v < 0 || v > most) good = false; return good ? (int) v : 0; };
+    auto p = std::make_shared<Pattern>(); p->bars = size (Pattern::kMostBars); if (p->bars < 1) return {};
+    const int notes = size (Pattern::kMostNotes); if (! good || i + 8 * notes > count) return {};
+    for (int k = 0; k < notes; ++k, i += 8) if (addNote (*p, d + i)) { p->notes.back().repeat = (int) std::clamp (d[i + 6], 1., 8.); p->notes.back().look = (int) std::clamp (d[i + 7], 0., (double) Pattern::kMostNotes); }
+    const int looks = size (Pattern::kMostNotes); for (int k = 0; k < looks && good; ++k) { Look l; const int n = size (Look::kMost); for (int v = 0; v < n && good; ++v) { const double which = next(), value = next(); if (good && which >= 0 && which < (double) P_COUNT) l.values.push_back ({ (int) which, sanitise ((int) which, (float) value) }); } p->looks.push_back (std::move (l)); }
+    const int motions = size (P_COUNT); for (int k = 0; k < motions && good; ++k) {
+        const double which = next(); Motion m; m.values.assign ((size_t) (p->ticks() / Motion::kCell), -1.f); const int n = size ((int) m.values.size()); for (int v = 0; v < n && good; ++v) { const double cell = next(), value = next(); if (good && cell >= 0 && cell < (double) m.values.size()) m.values[(size_t) cell] = (float) std::clamp (value, 0., 1.); }
+        if (which >= 0 && which < (double) P_COUNT && paramTable()[(size_t) which].curve != Curve::choice) { m.param = (int) which; p->motions.push_back (std::move (m)); }
+    }
+    if (! good) return {};
+    for (auto& n : p->notes) if (n.look > (int) p->looks.size()) n.look = 0;
+    for (auto& n : p->notes) if (n.look > 0) for (const auto& [which, value] : p->looks[(size_t) n.look - 1].values) if (which < (n.lane == Note::kick ? (int) K_START : (int) B_TYPE) || which > (n.lane == Note::kick ? (int) K_LEVEL : (int) B_LEVEL)) { n.look = 0; break; }      // a note only changes the sound of its own lane
+    p->settle(); return p;
+}
+
 PatternPtr Pattern::read (const double* d, int count) {
-    if (count < 1 || (count - 1) % 6 != 0) return {};
     for (int i = 0; i < count; ++i) if (! std::isfinite (d[i])) return {};
+    if (count > 0 && d[0] == -2) return readNow (d, count);
+    if (count < 1 || (count - 1) % 6 != 0) return {};
     const int bars = (int) d[0]; if (bars < 1 || bars > kMostBars) return {};
     auto p = std::make_shared<Pattern>(); p->bars = bars;
     for (int i = 1; i < count && (int) p->notes.size() < kMostNotes; i += 6) {
-        const int at = (int) std::lround (std::clamp (d[i + 1], -1., 1e9)); if (at < 0 || at >= p->ticks()) continue;
-        p->notes.push_back ({ d[i] > .5 ? Note::bass : Note::kick, at, (int) std::lround (std::clamp (d[i + 2], 20., (double) p->ticks())), (float) std::clamp (d[i + 3], .05, 1.), (int) std::lround (std::clamp (d[i + 4], -24., 24.)), (float) std::clamp (d[i + 5], 0., 1.) });
+        addNote (*p, d + i);
     }
-    std::stable_sort (p->notes.begin(), p->notes.end(), [] (const Note& a, const Note& b) { return a.at != b.at ? a.at < b.at : a.lane < b.lane; }); return p;
+    p->settle(); return p;
 }
-std::vector<double> Pattern::write() const { std::vector<double> d { (double) bars }; for (const auto& n : notes) d.insert (d.end(), { (double) n.lane, (double) n.at, (double) n.length, n.velocity, (double) n.pitch, n.chance }); return d; }
+void Pattern::settle() {
+    std::stable_sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.at != b.at ? a.at < b.at : a.lane < b.lane; }); hits.clear();
+    for (size_t i = 0; i < notes.size(); ++i) { const auto& n = notes[i]; const int cut = std::clamp (n.repeat, 1, 8); for (int k = 0; k < cut; ++k) { const double each = n.length / (double) cut, at = n.at + k * each; if (at < ticks()) hits.push_back ({ at, each, n.velocity, (int) i }); } }
+    std::stable_sort (hits.begin(), hits.end(), [] (const Hit& a, const Hit& b) { return a.at < b.at; });
+}
+float Pattern::valueAt (const Motion& m, double tick) {
+    const auto n = m.values.size(); if (n == 0) return -1; const double x = tick / Motion::kCell; const auto c = (size_t) std::max (0., x) % n; const float a = m.values[c], b = m.values[(c + 1) % n]; if (a < 0) return -1;
+    return b < 0 ? a : a + (float) (x - std::floor (x)) * (b - a);
+}
+std::vector<double> Pattern::write() const {
+    std::vector<double> d { -2, (double) bars, (double) notes.size() }; for (const auto& n : notes) d.insert (d.end(), { (double) n.lane, (double) n.at, (double) n.length, n.velocity, (double) n.pitch, n.chance, (double) n.repeat, (double) n.look });
+    d.push_back ((double) looks.size()); for (const auto& l : looks) { d.push_back ((double) l.values.size()); for (auto [which, value] : l.values) { d.push_back (which); d.push_back (value); } }
+    d.push_back ((double) motions.size()); for (const auto& m : motions) { d.push_back (m.param); d.push_back ((double) std::count_if (m.values.begin(), m.values.end(), [] (float v) { return v >= 0; })); for (size_t i = 0; i < m.values.size(); ++i) if (m.values[i] >= 0) { d.push_back ((double) i); d.push_back (m.values[i]); } }
+    return d;
+}
 
 /** The same number for the same note of the same turn of the loop, so that a project always plays the same. 0 to 1. */
 static float dice (int index, long long cycle, int what) {
@@ -47,31 +82,31 @@ double Sequencer::delay (const Note& n, int index, long long cycle, const Feel& 
 
 int Sequencer::run (const Pattern& p, const Feel& feel, double quarters, double perSample, int samples, std::array<GrooveEvent, kMax>& out) {
     int n = 0; double from = quarters - perSample / 2; const double to = quarters + perSample * (samples - 1 + 1e-3);      // from the last sample already played (excluded) to the last of this block
-    const auto add = [&] (GrooveEvent::Kind k, double q, float v, int pitch) { if (n < kMax) out[(size_t) n++] = { k, std::clamp ((int) std::ceil ((q - quarters) / perSample - 1e-6), 0, samples - 1), v, pitch }; };
+    const auto add = [&] (GrooveEvent::Kind k, double q, float v, int pitch, double length = 0, int look = 0) { if (n < kMax) out[(size_t) n++] = { k, std::clamp ((int) std::ceil ((q - quarters) / perSample - 1e-6), 0, samples - 1), v, pitch, (float) length, look }; };
     const auto close = [&] (double q) { if (sounding) { add (GrooveEvent::bassOff, q, 0, 0); sounding = false; } };
 
     // Hosts round the position, and tempo changes stretch it: small gaps are bridged, so that no hit is lost or played twice. A real jump starts afresh.
     if (running && std::abs (quarters - next) < .05) from = next; else close (quarters);
     running = true; next = std::max (from, to);
-    if (p.notes.empty()) { close (quarters); return n; }
+    if (p.hits.empty()) { close (quarters); return n; }
 
     // every note whose moment falls in this window, whatever turn of the loop it belongs to
-    struct Due { double q; const Note* note; float velocity; }; std::array<Due, kMax> due; int found = 0;
+    struct Due { double q, length; const Note* note; float velocity; }; std::array<Due, kMax> due; int found = 0;
     const double turn = p.ticks() / (double) Pattern::kBeat, perSecond = perSample * feel.rate;
     for (auto cycle = std::max (0ll, (long long) std::floor ((from - kLatest) / turn)); (double) cycle * turn <= to; ++cycle) {
         const double start = (double) cycle * turn; const int first = (int) std::floor ((from - kLatest - start) * Pattern::kBeat) - 1;
-        for (auto it = std::lower_bound (p.notes.begin(), p.notes.end(), first, [] (const Note& a, int t) { return a.at < t; }); it != p.notes.end(); ++it) {
+        for (auto it = std::lower_bound (p.hits.begin(), p.hits.end(), first, [] (const Pattern::Hit& a, int t) { return a.at < t; }); it != p.hits.end(); ++it) {
             const double plain = start + it->at / (double) Pattern::kBeat; if (plain > to) break;
-            const int index = (int) (it - p.notes.begin()); const double q = plain + delay (*it, index, cycle, feel, perSecond); if (q <= from || q > to || found == kMax || ! plays (*it, index, cycle)) continue;
-            due[(size_t) found++] = { q, &*it, it->velocity * (1 - .3f * feel.human * dice (index, cycle, 3)) };
+            const int index = it->note; const auto& note = p.notes[(size_t) index]; const double q = plain + delay (note, index, cycle, feel, perSecond); if (q <= from || q > to || found == kMax || ! plays (note, index, cycle)) continue;
+            due[(size_t) found++] = { q, it->length / Pattern::kBeat * feel.gate, &note, it->velocity * (1 - .3f * feel.human * dice (index, cycle, 3)) };
         }
     }
     for (int i = 1; i < found; ++i) for (int k = i; k > 0 && due[(size_t) k].q < due[(size_t) k - 1].q; --k) std::swap (due[(size_t) k], due[(size_t) k - 1]);
 
     for (int i = 0; i < found; ++i) {
         const auto& d = due[(size_t) i]; if (sounding && offAt <= d.q + perSample * .01) close (std::max (offAt, from));
-        if (d.note->lane == Note::kick) add (GrooveEvent::kick, d.q, d.velocity, 0);
-        else { add (GrooveEvent::bass, d.q, d.velocity, d.note->pitch); sounding = true; offAt = d.q + d.note->length / (double) Pattern::kBeat * feel.gate; }
+        if (d.note->lane == Note::kick) add (GrooveEvent::kick, d.q, d.velocity, 0, 0, d.note->look);
+        else { add (GrooveEvent::bass, d.q, d.velocity, d.note->pitch, d.length, d.note->look); sounding = true; offAt = d.q + d.length; }
     }
     if (sounding && offAt <= to) close (std::max (offAt, from));
     return n;

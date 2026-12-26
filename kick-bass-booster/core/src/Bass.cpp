@@ -68,7 +68,7 @@ struct BassVoice::State {
     double modulator = 0, sub = 0, modStep = 0, subStep = 0; float feedback = 0, index = 0, table = 0;
     enum { attack, decay, release } stage = attack; int tick = 0; long samples = 0; bool playing = false; BassType type = BassType::psy;
     float attackStep = 1, decayFall = 0, releaseFall = 0, wanderCut = 0, wanderPitch = 0, wanderGoal[2] {}; std::uint32_t seed = 1;
-    Ladder ladder; Split droop; Svf vowel[2]; float breath = 0; SamplePlayer player;
+    Ladder ladder; Split droop; bool backwards = false; float hold = 0, goal = 1; Svf vowel[2]; float breath = 0; SamplePlayer player;
 
     float roll() { seed = seed * 1664525u + 1013904223u; return (float) (std::int32_t) seed / 2147483648.f; }
     void control (const float* p, const BassMotion& m) {
@@ -84,6 +84,7 @@ struct BassVoice::State {
         if (player.active()) player.setSpeed (std::exp2 ((base + p[B_PENV] * pitchEnv - p[BS_KEY]) / 12));
         attackStep = 1000 / (p[B_ATTACK] * rate); decayFall = fall (p[B_DECAY], 3, 1); releaseFall = fall (p[B_RELEASE], 6.9f, 1);
         pitchEnv = pitchEnv * fall (p[B_PTIME], 3, kControl) + kHush; filterEnv = filterEnv * fall (p[B_FTIME], 3, kControl) + kHush;
+        if (backwards) { const float left = 3000 * std::max (0.f, hold - t); pitchEnv = std::exp (-left / p[B_PTIME]); filterEnv = std::exp (-left / p[B_FTIME]); goal = p[B_SUSTAIN] + (1 - p[B_SUSTAIN]) * std::exp (-left / p[B_DECAY]); goal *= std::min (1.f, .35f + .65f * t / std::max (.01f, hold)); }       // the envelopes end where they usually start
         const float amount = p[B_FM] * p[B_FM]; index = type == BassType::fm ? (.3f + .9f * p[B_FM]) * (.35f + .65f * filterEnv) : amount * 1.2f;      // in the FM type the brightness of the FM follows the filter envelope
         table = p[B_TABLE] + p[B_MOVE] * m.lfo * .35f;
         const float cut = std::min (20000.f, m.cutoff * std::exp2 (p[B_FENV] * filterEnv + p[B_MOVE] * m.lfo * 1.5f + organic * wanderCut)); ladder.tune (std::max (20.f, cut), rate);
@@ -109,11 +110,11 @@ bool BassVoice::active() const { return state->playing; }
 float BassVoice::age() const { return state->playing ? (float) state->samples / state->rate : 1e9f; }
 float BassVoice::pitch() const { return state->now; }
 const Sample* BassVoice::source() const { return state->playing ? state->player.source() : nullptr; }
-void BassVoice::start (float note, float from, float velocity, unsigned count, const float* p, const Sample* sound, float rate) {
-    *state = {}; auto& s = *state; s.rate = rate; s.note = s.now = note; s.glide = from - note; s.velocity = velocity; s.playing = true; s.type = (BassType) (int) p[B_TYPE];
+void BassVoice::start (float note, float from, float velocity, unsigned count, const float* p, const Sample* sound, float rate, float hold) {
+    *state = {}; auto& s = *state; s.rate = rate; s.note = s.now = note; s.glide = from - note; s.velocity = velocity; s.playing = true; s.type = (BassType) (int) p[B_TYPE]; s.backwards = p[B_REVERSE] > .5f; s.hold = hold > 0 ? hold : (p[B_DECAY] + p[B_FTIME]) / 1000;
     for (auto& o : s.osc) { o.phase = p[B_PHASE] / 360; o.before = (float) o.phase; }
     s.seed = count * 2654435761u + 12345u; s.roll(); s.wanderCut = s.roll(); s.wanderPitch = s.roll(); s.tone = 1 + .25f * p[B_ORGANIC] * s.roll(); s.droop.tune (28, rate);
-    if (s.type == BassType::sample) s.player.start (sound, p[BS_START], p[BS_END], p[BS_REVERSE] > .5f, p[BS_LOOP] > .5f, 1, 1, rate);
+    if (s.type == BassType::sample) s.player.start (sound, p[BS_START], p[BS_END], (p[BS_REVERSE] > .5f) != s.backwards, p[BS_LOOP] > .5f, 1, 1, rate);
 }
 void BassVoice::release() { state->stage = State::release; }
 void BassVoice::reset() { *state = {}; }
@@ -124,7 +125,8 @@ float BassVoice::next (const float* p, const BassMotion& m) {
     if (s.tick == 0) s.control (p, m);
     s.tick = (s.tick + 1) % State::kControl; ++s.samples;
 
-    if (s.stage == State::attack) { s.level += s.attackStep; if (s.level >= 1) { s.level = 1; s.stage = State::decay; } }
+    if (s.stage == State::attack) { s.level += s.attackStep; if (s.level >= s.goal) { s.level = s.goal; s.stage = State::decay; } }
+    else if (s.stage == State::decay && s.backwards) s.level += .01f * (s.goal - s.level);
     else if (s.stage == State::decay) s.level = p[B_SUSTAIN] + (s.level - p[B_SUSTAIN]) * s.decayFall + kHush;
     else { s.level *= s.releaseFall; if (s.level < 3e-5f) s.playing = false; }
     s.fade -= s.fadeStep; if (s.fade <= 0) { s.playing = false; return 0; }

@@ -14,7 +14,7 @@ class BassVoice {
 public:
     BassVoice(); ~BassVoice();
     static void warmUp();                                               // builds the wavetables, once; not on the audio thread
-    void start (float note, float from, float velocity, unsigned count, const float* params, const Sample*, float rate);     // from: the note it glides from; count: which note of the performance this is
+    void start (float note, float from, float velocity, unsigned count, const float* params, const Sample*, float rate, float hold);     // hold: how long the note will be, in seconds, for Reverse; 0 when nobody knows; from: the note it glides from; count: which note of the performance this is
     void release();
     void stop();                                                        // short fade, for a note that replaces this one
     void reset();                                                       // silence at once

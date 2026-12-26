@@ -2,29 +2,47 @@
 const BEAT = 960, BAR = 3840, KICK = 0, BASS = 1, GRIDS = [["1/8", 480], ["1/16", 240], ["1/32", 120], ["1/8 T", 320], ["1/16 T", 160]], BARS = [1, 2, 4, 8, 16];
 /** What `g_groove` stands for, one beat: [start, length, velocity] of each bass. The same as Pattern::basic in the engine. */
 const TYPES = [[], [[480, 480, 1]], [[240, 240, .9], [480, 240, .9], [720, 240, 1]], [[480, 240, .9], [720, 240, 1]], [[320, 320, .9], [640, 320, 1]]];
-let loop = null, chosen = new Set(), anchor = null, scope = "note", cut = 240, viewBar = 0, clipboard = null, hold = null;
+let loops = [null, null, null, null], chosen = new Set(), anchor = null, scope = "note", cut = 240, viewBar = 0, clipboard = null, hold = null, curve = -1, erasing = false, tab = "note";
+Object.defineProperty(globalThis, "loop", { get: () => loops[get("g_slot")], set: (p) => { loops[get("g_slot")] = p; } });          // the one of the four loops that plays and is on screen; null: the basic one
 
-const note = (lane, at, length, velocity = 1, pitch = 0, chance = 1) => ({ lane, at, length, velocity, pitch, chance });
-const inOrder = (a, b) => a.at - b.at || a.lane - b.lane;
-function basicLoop(type, bars) { const notes = []; for (let q = 0; type && q < bars * 4; q++) { notes.push(note(KICK, q * BEAT, 240)); for (const [at, length, velocity] of TYPES[type]) notes.push(note(BASS, q * BEAT + at, length, velocity)); } return { bars, notes }; }
+/** `repeat`: equal hits the note is cut into. `look`: its own sound, { number of a parameter: value }, or null. */
+const note = (lane, at, length, velocity = 1, pitch = 0, chance = 1, repeat = 1, look = null) => ({ lane, at, length, velocity, pitch, chance, repeat, look });
+const inOrder = (a, b) => a.at - b.at || a.lane - b.lane, CELL = 120;
+function basicLoop(type, bars) { const notes = []; for (let q = 0; type && q < bars * 4; q++) { notes.push(note(KICK, q * BEAT, 240)); for (const [at, length, velocity] of TYPES[type]) notes.push(note(BASS, q * BEAT + at, length, velocity)); } return { bars, notes, curves: {} }; }
 const plain = [0, 1, 2, 3, 4].map((t) => basicLoop(t, 1));
 const current = () => get("g_groove") === 0 ? plain[0] : loop || plain[get("g_groove")];
-const flat = (p) => p ? [p.bars, ...p.notes.flatMap((n) => [n.lane, n.at, n.length, n.velocity, n.pitch, n.chance])] : [];
-function unflat(d) { if (!d || d.length < 1) return null; const p = { bars: d[0], notes: [] }; for (let i = 1; i + 5 < d.length; i += 6) p.notes.push(note(...d.slice(i, i + 6))); return p; }
-/** Two notes of one lane cannot start together: the one that was just placed stays. */
-function setLoop(p, tell = true) {
-  if (p) { const at = new Map(); for (const n of [...p.notes].sort((a, b) => chosen.has(a) - chosen.has(b))) at.set(n.lane * 1e6 + n.at, n); p = { bars: p.bars, notes: [...at.values()].sort(inOrder).slice(0, 2048) }; }
-  loop = p; const all = new Set(current().notes); chosen = new Set([...chosen].filter((n) => all.has(n))); if (!all.has(anchor)) anchor = [...chosen][0] || null; viewBar = Math.min(viewBar, current().bars - 1);
-  if (tell) post({ t: "pattern", data: flat(p) }); drawn = ""; showPattern();
+/** `curves`: { number of a parameter: { number of a 32nd: value from 0 to 1 } }. The list of numbers is described in Pattern.h. */
+function flat(p) {
+  if (!p) return []; const looks = new Map(), number = (l) => { if (!l || !Object.keys(l).length) return 0; const k = JSON.stringify(l); if (!looks.has(k)) looks.set(k, looks.size + 1); return looks.get(k); };
+  const d = [-2, p.bars, p.notes.length]; for (const n of p.notes) d.push(n.lane, n.at, n.length, n.velocity, n.pitch, n.chance, n.repeat, number(n.look));
+  d.push(looks.size); for (const k of looks.keys()) { const e = Object.entries(JSON.parse(k)); d.push(e.length); for (const [i, v] of e) d.push(+i, v); }
+  const c = Object.entries(p.curves).filter(([, v]) => Object.keys(v).length); d.push(c.length); for (const [i, v] of c) { const e = Object.entries(v); d.push(+i, e.length); for (const [at, x] of e) d.push(+at, x); } return d;
 }
-function applyType(type) { const bars = current().bars; set(index.g_groove, type); chosen.clear(); setLoop(bars === 1 || !type ? null : basicLoop(type, bars)); if (type) cut = type === 4 ? 320 : 240; showPattern(); }
+function unflat(d) {
+  if (!d || d.length < 1) return null; const p = { bars: d[0], notes: [], curves: {} }; if (d[0] !== -2) { for (let i = 1; i + 5 < d.length; i += 6) p.notes.push(note(...d.slice(i, i + 6))); return p; }
+  let i = 1; p.bars = d[i++]; const pairs = () => { const o = {}; for (let n = d[i++]; n > 0; n--) { o[d[i]] = d[i + 1]; i += 2; } return o; }; for (let n = d[i++]; n > 0; n--) { p.notes.push(note(...d.slice(i, i + 8))); i += 8; }
+  const looks = [null]; for (let n = d[i++]; n > 0; n--) looks.push(pairs()); for (const n of p.notes) n.look = looks[n.look] || null; for (let n = d[i++]; n > 0; n--) { const which = d[i++]; p.curves[which] = pairs(); } return p;
+}
+const waiting = new Set(); function tellLoops(slots) { for (const s of slots) { if (!waiting.size) setTimeout(sendLoops, 15); waiting.add(s); } }
+function sendLoops() { for (const slot of waiting) post({ t: "pattern", slot, data: flat(loops[slot]) }); waiting.clear(); }
+/** Two notes of one lane cannot start together: the one that was just placed stays. */
+function setLoop(p) {
+  if (p) { const at = new Map(); for (const n of [...p.notes].sort((a, b) => chosen.has(a) - chosen.has(b))) at.set(n.lane * 1e6 + n.at, n); p = { bars: p.bars, notes: [...at.values()].sort(inOrder).slice(0, 2048), curves: p.curves || loop?.curves || {} }; }
+  loop = p; tellLoops([get("g_slot")]); showPattern();
+}
+/** Nothing in the four loops that a player has made: a new pair may bring its own groove. */
+const pristine = () => loops.every((l) => !l || !Object.keys(l.curves).length && [1, 2, 3, 4].some((t) => JSON.stringify(basicLoop(t, l.bars).notes) === JSON.stringify(l.notes)));
+/** The basic pattern this loop is, or 0. */
+const typeOf = (p) => !loop ? get("g_groove") : [1, 2, 3, 4].find((t) => JSON.stringify(basicLoop(t, p.bars).notes) === JSON.stringify(p.notes)) || 0;
+function useSlot(k) { if (k === get("g_slot")) return; remember(); const p = own(); chosen.clear(); set(index.g_slot, k); if (!loop) { setLoop(p); say(`Loop ${"ABCD"[k]} starts as a copy. Change what you like.`); } endEdit(); showPattern(); }
+function applyType(type) { const p = current(), simple = p.bars === 1 && !Object.keys(p.curves).length && loops.every((l, k) => !l || k === get("g_slot")); set(index.g_groove, type); if (!type) return showPattern(); chosen.clear(); setLoop(simple ? null : { ...basicLoop(type, p.bars), curves: p.curves }); cut = type === 4 ? 320 : 240; showPattern(); }
 /** From here on the loop is the player's own: written out, note by note. */
-function own() { if (!get("g_groove")) { set(index.g_groove, 2); loop = { bars: 1, notes: [] }; } if (!loop) { const old = current(); loop = { bars: old.bars, notes: old.notes }; } return loop; }
+function own() { if (!get("g_groove")) { set(index.g_groove, 2); loop ||= { bars: 1, notes: [], curves: {} }; } if (!loop) { const old = current(); loop = { ...old }; } return loop; }
 
 // ---------------------------------------------------------------- choosing notes, and changing the chosen ones
 function choose(n, how = scope) {
   anchor = n; chosen.clear(); if (n) for (const o of current().notes) if (o === n || o.lane === n.lane && (how === "beat" && o.at % BEAT === n.at % BEAT || how === "bar" && Math.floor(o.at / BAR) === Math.floor(n.at / BAR) || how === "loop")) chosen.add(o);
-  drawn = ""; showPattern();
+  showPattern();
 }
 function change(make, from = own().notes, which = chosen, first = anchor) {
   const next = new Set(), end = own().bars * BAR; let lead = null;
@@ -33,13 +51,16 @@ function change(make, from = own().notes, which = chosen, first = anchor) {
 }
 function removeChosen() { if (!chosen.size) return; remember(); const gone = chosen; own(); chosen = new Set(); setLoop({ bars: loop.bars, notes: loop.notes.filter((n) => !gone.has(n)) }); }
 function setBars(bars) {
-  remember(); const p = own(), notes = []; for (let b = 0; b < bars; b += p.bars) for (const n of p.notes) if (n.at + b * BAR < bars * BAR) notes.push({ ...n, at: n.at + b * BAR }); chosen.clear(); setLoop({ bars, notes });
+  remember(); const p = own(), notes = []; for (let b = 0; b < bars; b += p.bars) for (const n of p.notes) if (n.at + b * BAR < bars * BAR) notes.push({ ...n, at: n.at + b * BAR }); chosen.clear();
+  const curves = {}, now = p.bars * 32; for (const [i, c] of Object.entries(p.curves)) { curves[i] = {}; for (const [at, v] of Object.entries(c)) for (let k = +at; k < bars * 32; k += now) curves[i][k] = v; } setLoop({ bars, notes, curves });
 }
 const inBar = (n) => Math.floor(n.at / BAR) === viewBar;
+/** The curves with those of the bar in view replaced by `other` (whose cells count from the start of a bar), or taken away. */
+function barCurves(p, other = {}) { const from = viewBar * 32, curves = {}; for (const i of new Set([...Object.keys(p.curves), ...Object.keys(other)])) { const c = curves[i] = {}; for (const [at, v] of Object.entries(p.curves[i] || {})) if (+at < from || +at >= from + 32) c[at] = v; for (const [at, v] of Object.entries(other[i] || {})) c[+at + from] = v; } return curves; }
 const tools = {
-  copy() { clipboard = current().notes.filter(inBar).map((n) => ({ ...n, at: n.at % BAR })); say(`Bar ${viewBar + 1} copied`); },
-  paste() { if (!clipboard) return say("Copy a bar first"); remember(); const p = own(); chosen.clear(); setLoop({ bars: p.bars, notes: [...p.notes.filter((n) => !inBar(n)), ...clipboard.map((n) => ({ ...n, at: n.at + viewBar * BAR }))] }); },
-  clear() { remember(); const p = own(); chosen.clear(); setLoop({ bars: p.bars, notes: p.notes.filter((n) => !inBar(n)) }); },
+  copy() { const p = current(), curves = {}; for (const [i, c] of Object.entries(p.curves)) { curves[i] = {}; for (const [at, v] of Object.entries(c)) if (Math.floor(at / 32) === viewBar) curves[i][at % 32] = v; } clipboard = { notes: p.notes.filter(inBar).map((n) => ({ ...n, at: n.at % BAR })), curves }; say(`Bar ${viewBar + 1} copied`); },
+  paste() { if (!clipboard) return say("Copy a bar first"); remember(); const p = own(); chosen.clear(); setLoop({ bars: p.bars, notes: [...p.notes.filter((n) => !inBar(n)), ...clipboard.notes.map((n) => ({ ...n, at: n.at + viewBar * BAR }))], curves: barCurves(p, clipboard.curves) }); },
+  clear() { remember(); const p = own(); chosen.clear(); setLoop({ bars: p.bars, notes: p.notes.filter((n) => !inBar(n)), curves: barCurves(p) }); },
   double() { const b = current().bars; if (b === 16) return say("16 bars is the longest loop"); setBars(b * 2); },
   /** Varies the basses of this bar a little: strength, a missing note, a short repeat, an octave. The kicks and the note on the last step stay. */
   vary() {
@@ -47,7 +68,7 @@ const tools = {
     for (const n of p.notes) {
       if (!inBar(n) || n.lane === KICK) { notes.push(n); continue; } const r = Math.random(), last = n.at % BAR >= BAR - 320;
       if (r < .1 && !last) continue; const m = { ...n, velocity: Math.min(1, Math.max(.55, n.velocity + (Math.random() - .5) * .3)) };
-      if (r > .9) m.pitch = n.pitch + 12; else if (r > .82 && n.length >= 160) { m.length = n.length / 2; notes.push({ ...m, at: n.at + n.length / 2, velocity: m.velocity * .8 }); } notes.push(m);
+      if (r > .9) m.pitch = n.pitch + 12; else if (r > .82 && n.length >= 160) m.repeat = 2; notes.push(m);
     } setLoop({ bars: p.bars, notes });
   },
   remove: removeChosen
@@ -56,7 +77,9 @@ const tools = {
 // ---------------------------------------------------------------- knobs of the chosen notes
 const FIELDS_OF_NOTE = [
   { id: "at", name: "Place", unit: "sixteenth", min: 0, max: BEAT - 20, def: 0, curve: 0, step: 20 }, { id: "length", name: "Length", unit: "sixteenth", min: 40, max: 3840, def: 240, curve: 1, step: 20 },
-  { id: "velocity", name: "Velocity", unit: "%", min: .05, max: 1, def: 1, curve: 0 }, { id: "pitch", name: "Pitch", unit: "semitones", min: -24, max: 24, def: 0, curve: 2 }, { id: "chance", name: "Chance", unit: "%", min: 0, max: 1, def: 1, curve: 0 }];
+  { id: "velocity", name: "Velocity", unit: "%", min: .05, max: 1, def: 1, curve: 0 }, { id: "pitch", name: "Pitch", unit: "semitones", min: -24, max: 24, def: 0, curve: 2 }, { id: "chance", name: "Chance", unit: "%", min: 0, max: 1, def: 1, curve: 0 }, { id: "repeat", name: "Repeat", unit: "times", min: 1, max: 8, def: 1, curve: 2 }];
+/** The sound controls offered for single notes, by lane. */
+const SOUND = [["k_end:Pitch", "k_tail:Length", "k_lowpass:Filter", "k_drive:Distortion", "k_harm:Harmonics", "k_click:Click", "k_level:Volume"], ["b_cutoff:Filter", "b_res:Resonance", "b_fenv:Envelope", "b_drive:Distortion", "b_fold:Folding", "b_bright:Brightness", "b_level:Volume"]];
 class NoteKnob extends Knob {
   info() { return this.i; }
   read() { const p = this.i, v = anchor ? anchor[p.id] : p.def; return p.id === "at" ? v % BEAT : v; }
@@ -66,22 +89,45 @@ class NoteKnob extends Knob {
     change((n) => { if (p.id === "at") n.at += by; else if (p.id === "length") n.length *= times; else n[p.id] = Math.min(p.max, Math.max(p.min, n[p.id] + by)); return n; }); this.show();
   }
 }
-let noteKnobs = [];
+/** A control of the sound, for the chosen notes only. Double click: back to the sound of the loop. */
+class LookKnob extends Knob {
+  read() { return anchor?.look?.[this.i] ?? state[this.i]; }
+  write(v) { wear({ [this.i]: v }); }
+  reset() { wear({ [this.i]: null }); }
+}
+/** Gives the chosen notes these values, next to those they have; null takes one away. `fresh`: instead of those they have. */
+function wear(values, fresh) { if (anchor) change((n) => { const look = { ...(fresh ? null : n.look), ...values }; for (const k of Object.keys(look)) if (look[k] === null) delete look[k]; n.look = Object.keys(look).length ? look : null; return n; }); }
+/** What a kick or bass of the starting sounds gives to a note. The tuning stays the one of the loop. */
+const presetLook = (lane, k) => Object.fromEntries(P.flatMap((p, i) => p.id[0] === "kb"[lane] && !["k_end", "b_root", "b_pitch"].includes(p.id) ? [[i, starters[k].values[i]]] : []));
+/** The starting sound a note wears, "" for none, "own" for a few values of its own. */
+function presetOf(n) { const l = n?.look; if (!l) return ""; if (Object.keys(l).length < 20) return "own"; let best = 0, most = -1; starters.forEach((_, k) => { const s = Object.entries(presetLook(n.lane, k)).filter(([i, v]) => Math.abs(l[i] - v) < 1e-3 * (1 + Math.abs(v))).length; if (s > most) { most = s; best = k; } }); return String(best); }
+let noteKnobs = [], lookKnobs = [[], []];
 function buildPattern() {
   const seg = (where, list, use) => list.forEach(([name, v]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => use(v); $(where).append(b); });
-  seg("#ptype", [["Single", 1], ["Double", 3], ["Triplet", 4], ["Rolling", 2]], (v) => { remember(); applyType(v); endEdit(); }); seg("#pbars", BARS.map((b) => [b, b]), setBars); seg("#pgrid", GRIDS, (v) => { cut = v; showPattern(); drawn = ""; });
+  seg("#ptype", [["Single", 1], ["Double", 3], ["Triplet", 4], ["Rolling", 2]], (v) => { remember(); applyType(v); endEdit(); }); seg("#pbars", BARS.map((b) => [b, b]), setBars); seg("#pgrid", GRIDS, (v) => { cut = v; showPattern(); }); seg("#pslot", ["A", "B", "C", "D"].map((n, k) => [n, k]), useSlot); seg("#ptab", [["Note", "note"], ["Sound", "sound"], ["Groove", "groove"]], (v) => { tab = v; showPattern(); }); seg("#perase", [["Draw", 0], ["Erase", 1]], (v) => { erasing = !!v; showPattern(); });
   seg("#pscope", [["This note", "note"], ["Every beat", "beat"], ["Bar", "bar"], ["Loop", "loop"]], (v) => { scope = v; if (anchor) choose(anchor); showPattern(); });
   for (const f of FIELDS_OF_NOTE) { const k = new NoteKnob(f, true, f.name); noteKnobs.push(k); $("#pnote").append(k.e); }
+  SOUND.forEach((list, lane) => { for (const x of list) { const [id, name] = x.split(":"), k = new LookKnob(index[id], lane, name); lookKnobs[lane].push(k); $(`#plook${lane}`).append(k.e); } });
+  const option = (to, value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; to.append(o); return o; };
+  const what = $("#pcurve"); option(what, -1, "Edit the notes"); for (const [g, name] of [["k", "KICK"], ["b", "BASS"], ["x", "BLEND"], ["m", "MASTER"]]) { const group = document.createElement("optgroup"); group.label = `Curve: ${name}`; P.forEach((p, i) => { if (p.id[0] === g && p.curve !== 2) option(group, i, p.name).dataset.i = i; }); what.append(group); }
+  what.onchange = () => { curve = +what.value; erasing = false; if (curve >= 0) { chosen.clear(); anchor = null; } showPattern(); };
+  for (const lane of [0, 1]) { const e = $(`#ppreset${lane}`); option(e, "", "Sound of the loop"); option(e, "own", "Own settings").hidden = true; starters.forEach((s, k) => option(e, k, `${lane ? s.bass : s.kick} (${s.style})`)); e.onchange = () => { remember(); wear(e.value === "" ? {} : presetLook(lane, +e.value), true); }; }
+  const type = $("#ptypeOf"); P[index.b_type].choices.forEach((name, v) => option(type, v, name)); type.onchange = () => { remember(); wear({ [index.b_type]: +type.value }); };
+  $("#preverse").onclick = () => { const i = index[anchor?.lane ? "b_reverse" : "k_reverse"]; remember(); wear({ [i]: (anchor.look?.[i] ?? state[i]) ? 0 : 1 }); }; $("#preset").onclick = () => { remember(); wear({}, true); };
   for (const b of $$("[data-tool]")) b.onclick = tools[b.dataset.tool]; for (const b of $$("[data-export]")) b.onclick = () => exportLoop(b.dataset.export);
   const strip = $('[data-draw="strip"]'); strip.addEventListener("pointerdown", (e) => { const r = strip.getBoundingClientRect(); viewBar = Math.min(current().bars - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * current().bars))); drawn = ""; showPattern(); });
   const c = $('[data-draw="editor"]'); c.addEventListener("pointerdown", grab); c.addEventListener("pointermove", drag); c.addEventListener("pointerup", release); c.addEventListener("pointercancel", () => { hold = null; drawn = ""; });
-  c.addEventListener("dblclick", (e) => { const h = under(e); if (h.note) { choose(h.note, "note"); removeChosen(); } }); c.addEventListener("keydown", (e) => {
+  c.addEventListener("dblclick", (e) => { if (curve >= 0) return; const h = under(e); if (h.note) { choose(h.note, "note"); removeChosen(); } }); c.addEventListener("keydown", (e) => {
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeChosen(); } else if (/^Arrow/.test(e.key) && anchor) { e.preventDefault(); remember(); const by = { ArrowLeft: -cut, ArrowRight: cut }[e.key]; change((n) => { if (by) n.at += by; else if (n.lane === BASS) n.pitch = Math.min(24, Math.max(-24, n.pitch + (e.key === "ArrowUp" ? 1 : -1))); return n; }); } });
 }
 function showPattern() {
-  if (!noteKnobs.length) return; const p = current(), type = get("g_groove"); for (const [where, v] of [["#ptype", type], ["#pbars", p.bars], ["#pgrid", cut], ["#pscope", scope]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", b.dataset.v === String(v));
-  for (const k of noteKnobs) { k.show(); k.e.classList.toggle("off", !anchor || k.i.id === "pitch" && anchor.lane === KICK); } const n = chosen.size;
-  $("#pinfo").textContent = !n ? "Tap an empty step to add a note, or a note to change it." : `${n} ${anchor.lane === KICK ? "kick" : "bass"}${n > 1 ? "s" : ""} chosen. Drag to move, pull the right end to stretch.`; $("[data-tool=remove]").disabled = !n;
+  drawn = ""; if (!noteKnobs.length) return; const p = current(), type = get("g_groove") && typeOf(p), all = new Set(p.notes); chosen = new Set([...chosen].filter((n) => all.has(n))); if (!all.has(anchor)) anchor = [...chosen][0] || null; viewBar = Math.min(viewBar, p.bars - 1);
+  const lane = anchor?.lane ?? 1, drawing = curve >= 0, i = index[lane ? "b_reverse" : "k_reverse"]; for (const e of $$("[data-tab]")) e.hidden = e.dataset.tab !== tab; for (const l of [0, 1]) { $(`#plook${l}`).hidden = l !== lane; $(`#ppreset${l}`).hidden = l !== lane; lookKnobs[l].forEach((k) => { k.show(); k.e.classList.toggle("off", !anchor); k.e.classList.toggle("own", anchor?.look?.[k.i] !== undefined); }); }
+  $(`#ppreset${lane}`).value = presetOf(anchor); $("#ptypeOf").hidden = lane === KICK; $("#ptypeOf").value = anchor?.look?.[index.b_type] ?? get("b_type"); for (const e of [$("#ppreset0"), $("#ppreset1"), $("#ptypeOf"), $("#preverse"), $("#preset")]) e.disabled = !anchor; $("#preverse").setAttribute("aria-pressed", (anchor?.look?.[i] ?? state[i]) === 1); $("#preset").disabled = !anchor?.look;
+  for (const o of $$("#pcurve option[data-i]")) { const text = P[o.dataset.i].name + (Object.keys(p.curves[o.dataset.i] || {}).length ? " \u25cf" : ""); if (o.textContent !== text) o.textContent = text; } $("#pcurve").value = curve; $("#perase").hidden = !drawing;
+  for (const b of $$("#pslot button")) b.classList.toggle("has", !!loops[b.dataset.v]); for (const [where, v] of [["#ptype", type], ["#pbars", p.bars], ["#pgrid", cut], ["#pscope", scope], ["#pslot", get("g_slot")], ["#ptab", tab], ["#perase", +erasing]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", b.dataset.v === String(v));
+  for (const k of noteKnobs) { k.show(); k.e.classList.toggle("off", !anchor || anchor.lane === KICK && (k.i.id === "pitch" || k.i.id === "length" && anchor.repeat < 2)); } const n = chosen.size;
+  $("#pinfo").textContent = drawing ? (erasing ? "Slide over the curve: the knob decides there again." : `Draw how ${P[curve].name} moves. Elsewhere, the knob decides.`) : !n ? "Tap an empty step to add a note, or a note to change it." : `${n} ${anchor.lane === KICK ? "kick" : "bass"}${n > 1 ? "s" : ""} chosen. Drag to move, pull the right end to stretch.`; $("[data-tool=remove]").disabled = !n;
   $("#pbar").textContent = `BAR ${viewBar + 1} OF ${p.bars}`;
 }
 
@@ -91,19 +137,26 @@ function under(e) {
   const c = e.currentTarget, r = c.getBoundingClientRect(), k = r.width / c.clientWidth || 1, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k, per = view.long / (view.w - SIDE), lane = y < view.top ? KICK : BASS, tick = view.from + (x - SIDE) * per;
   let hit = null, end = false; for (const n of current().notes) { if (n.lane !== lane) continue; const long = Math.max(n.lane === KICK ? 200 : n.length, 14 * per); if (tick >= n.at && tick < n.at + long) { hit = n; end = n.lane === BASS && tick > n.at + long - Math.min(long * .3, 12 * per); } } return { x, y, tick, lane, note: hit, end };
 }
+/** Draws the curve between two points of the editor: heights from 0 to 1, by cells of a 32nd, or takes it away. */
+function stroke(a, b) {
+  const p = own(), c = { ...p.curves[curve] }, last = p.bars * 32 - 1, cell = (t) => Math.min(last, Math.max(0, Math.floor(t / CELL))), height = (y) => Math.min(1, Math.max(0, 1 - (y - 4) / (view.h - 8))), from = cell(a.tick), to = cell(b.tick);
+  for (let k = Math.min(from, to); k <= Math.max(from, to); k++) if (erasing) delete c[k]; else c[k] = to === from ? height(b.y) : height(a.y) + (height(b.y) - height(a.y)) * (k - from) / (to - from);
+  const curves = { ...p.curves, [curve]: c }; if (!Object.keys(c).length) delete curves[curve]; setLoop({ bars: p.bars, notes: p.notes, curves }); if (!erasing) $("#pinfo").textContent = `${P[curve].name}: ${format(curve, real(curve, height(b.y)))}`;
+}
 function grab(e) {
   if (e.button) return; const h = under(e); if (h.x < SIDE) return; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true });
-  if (h.note && !chosen.has(h.note)) choose(h.note); else if (h.note) anchor = h.note; hold = { ...h, start: h.tick, x0: h.x, moved: false, notes: null, box: null };
+  if (curve >= 0) { remember(); hold = { pen: h }; return stroke(h, h); }
+  if (h.note && !chosen.has(h.note)) choose(h.note); else if (h.note && anchor !== h.note) { anchor = h.note; showPattern(); } hold = { ...h, start: h.tick, x0: h.x, moved: false, notes: null, box: null };
 }
 function drag(e) {
-  if (!hold) return; const h = under(e); if (!hold.moved && Math.abs(h.x - hold.x0) < 6) return;
+  if (!hold) return; const h = under(e); if (hold.pen) { stroke(hold.pen, h); hold.pen = h; return; } if (!hold.moved && Math.abs(h.x - hold.x0) < 6) return;
   if (!hold.moved) { hold.moved = true; if (hold.note) { remember(); own(); hold.notes = loop.notes; hold.chosen = new Set(chosen); hold.first = anchor; } }
-  if (!hold.note) { hold.box = [Math.min(hold.start, h.tick), Math.max(hold.start, h.tick)]; anchor = null; chosen.clear(); for (const n of current().notes) if (n.lane === hold.lane && n.at + 60 >= hold.box[0] && n.at < hold.box[1]) chosen.add(n); anchor = [...chosen][0] || null; drawn = ""; return showPattern(); }
+  if (!hold.note) { hold.box = [Math.min(hold.start, h.tick), Math.max(hold.start, h.tick)]; anchor = null; chosen.clear(); for (const n of current().notes) if (n.lane === hold.lane && n.at + 60 >= hold.box[0] && n.at < hold.box[1]) chosen.add(n); anchor = [...chosen][0] || null; return showPattern(); }
   const snap = Math.min(cut, 240), by = hold.end ? h.tick - hold.start : Math.round((hold.first.at + h.tick - hold.start) / cut) * cut - hold.first.at; if (by === hold.by) return; hold.by = by;
   change((n) => { if (hold.end) n.length = Math.max(snap / 2, Math.round((n.length + by) / (snap / 2)) * (snap / 2)); else n.at += by; return n; }, hold.notes, hold.chosen, hold.first);
 }
 function release() {
-  if (!hold) return; const h = hold; hold = null; drawn = ""; if (h.moved || h.note) return;
+  if (!hold) return; const h = hold; hold = null; drawn = ""; if (h.pen || h.moved || h.note) return;
   if (chosen.size && h.lane !== undefined && !h.note && document.body.classList.contains("phone") && chosen.size > 1) return choose(null);                       // on a phone, a tap beside a group lets it go
   remember(); const p = own(), at = Math.max(0, Math.floor(h.tick / cut) * cut); if (at >= p.bars * BAR) return; const n = note(h.lane, at, h.lane === KICK ? 240 : cut); anchor = n; chosen = new Set([n]); setLoop({ bars: p.bars, notes: [...p.notes, n] });
 }
@@ -119,12 +172,17 @@ function drawLanes(c, p, from, long, big) {
   }
   g.save(); g.beginPath(); g.rect(left, 0, W, h); g.clip();
   for (let turn = Math.floor(from / total) * total; turn < from + long; turn += total) for (const n of p.notes) {
-    const at = turn + n.at; if (at + n.length <= from || at >= from + long) continue; const on = big && chosen.has(n); g.globalAlpha = .35 + .65 * n.chance;
-    if (n.lane === KICK) { const tall = (top - 6) * (.35 + .65 * n.velocity); cell(g, x(at) + 3, top - 3 - tall, big ? Math.max(10, Math.min(wide, W * 240 / long - 4)) : Math.max(4, Math.min(wide, W * 240 / long - 5)), tall, on ? "#fff" : "#f3ead9", on ? "#fff" : "#eadfcb66"); continue; }
-    const tall = deep * (.3 + .7 * n.velocity), size = Math.max(big ? 10 : 4, W * n.length * get("g_gate") / long - 4), shade = g.createLinearGradient(0, h - 2 - tall, 0, h); shade.addColorStop(0, on ? "#ffb0a8" : "#f06a68"); shade.addColorStop(1, on ? "#f0545a" : "#c02f38"); cell(g, x(at) + 3, top + 10 + deep - tall, size, tall, shade, on ? "#ff8a80" : "#e0353f55");
+    const at = turn + n.at; if (at + n.length <= from || at >= from + long) continue; const on = big && chosen.has(n); g.globalAlpha = (.35 + .65 * n.chance) * (big && curve >= 0 ? .3 : 1);
+    const r = n.repeat, step = n.length / r, mark = (y) => { if (!n.look) return; g.globalAlpha = 1; g.fillStyle = n.lane ? "#fff" : RED; g.beginPath(); g.arc(x(at) + 3 + (big ? 8 : 4), y, big ? 4 : 2, 0, 7); g.fill(); };
+    if (n.lane === KICK) { const tall = (top - 6) * (.35 + .65 * n.velocity), most = Math.min(wide, W * 240 / long - (big ? 4 : 5)); for (let k = 0; k < r; k++) cell(g, x(at + k * step) + 3, top - 3 - tall, Math.max(r > 1 ? 2 : big ? 10 : 4, r > 1 ? Math.min(most, W * step / long - 3) : most), tall, on ? "#fff" : "#f3ead9", on ? "#fff" : "#eadfcb66"); mark(top - tall + 7); continue; }
+    const tall = deep * (.3 + .7 * n.velocity), size = Math.max(r > 1 ? 2 : big ? 10 : 4, W * step * get("g_gate") / long - (r > 1 ? 2 : 4)), shade = g.createLinearGradient(0, h - 2 - tall, 0, h); shade.addColorStop(0, on ? "#ffb0a8" : "#f06a68"); shade.addColorStop(1, on ? "#f0545a" : "#c02f38"); for (let k = 0; k < r; k++) cell(g, x(at + k * step) + 3, top + 10 + deep - tall, size, tall, shade, on ? "#ff8a80" : "#e0353f55"); mark(h - tall + 10);
     if (big && n.pitch) { g.globalAlpha = 1; g.fillStyle = "#fff"; g.font = "600 13px Saira"; g.fillText((n.pitch > 0 ? "+" : "") + n.pitch, x(at) + 8, h - 18); }
   }
-  g.globalAlpha = 1; if (big && hold?.box) { g.fillStyle = "#ffffff22"; const [a, b] = hold.box; g.fillRect(x(a), hold.lane === KICK ? 0 : top + 6, x(b) - x(a), hold.lane === KICK ? top : h - top); }
+  g.globalAlpha = 1; if (big && curve >= 0) {
+    const c = p.curves[curve] || {}, y = (v) => 4 + (1 - v) * (h - 8), knob = y(norm(curve, state[curve])); g.strokeStyle = "#fff6"; g.lineWidth = 1; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(left, knob); g.lineTo(w, knob); g.stroke(); g.setLineDash([]); g.strokeStyle = "#ffd23f"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); let on = false; const cells = p.bars * 32;
+    for (let k = Math.floor(from / CELL); k <= (from + long) / CELL; k++) { const v = c[k % cells], X = x(k * CELL); if (v === undefined) { if (on) g.lineTo(X, y(c[(k - 1) % cells])); on = false; } else if (on) g.lineTo(X, y(v)); else { g.moveTo(X, y(v)); on = true; } } g.stroke();
+  }
+  if (big && hold?.box) { g.fillStyle = "#ffffff22"; const [a, b] = hold.box; g.fillRect(x(a), hold.lane === KICK ? 0 : top + 6, x(b) - x(a), hold.lane === KICK ? top : h - top); }
   if (meters[4] >= 0) { const len = big ? total : Math.max(total, long), t = ((meters[4] * BEAT) % len + len) % len; if (t >= from && t < from + long) { g.fillStyle = "#fff"; g.shadowColor = "#fff"; g.shadowBlur = 6; g.fillRect(x(t) - 1, 0, 2, h); g.shadowBlur = 0; } } g.restore();
 }
 const seen = () => document.body.classList.contains("phone") ? 1 : Math.min(2, current().bars);
@@ -132,6 +190,7 @@ function drawStrip(c) {
   const s = surface(c); if (!s) return; const [g, w, h] = s, p = current(), each = w / p.bars, x = (t) => t / BAR * each, first = Math.min(viewBar, p.bars - seen());
   for (let b = 0; b < p.bars; b++) cell(g, b * each + 1, 1, each - 2, h - 2, b >= first && b < first + seen() ? "#5a1b20" : "#221416");
   for (const n of p.notes) { g.fillStyle = n.lane === KICK ? BONE : RED; g.fillRect(x(n.at) + 2, n.lane === KICK ? 5 : h * .45, Math.max(1.5, x(Math.min(n.length, 240)) * .7), n.lane === KICK ? h * .3 : h * .42 * n.velocity); }
+  g.strokeStyle = "#ffd23f"; g.lineWidth = 1.5; for (const c of Object.values(p.curves)) { g.beginPath(); for (const k of Object.keys(c)) { const X = +k * CELL / BAR * each; g.moveTo(X, h - 2); g.lineTo(X + each / 32, h - 2); } g.stroke(); }      // where something is automated
   if (meters[4] >= 0) { g.fillStyle = "#fff"; g.fillRect(x((meters[4] * BEAT) % (p.bars * BAR)) - 1, 0, 2, h); }
 }
 const drawPattern = (c) => drawLanes(c, current(), Math.floor(viewBar / 4) * 4 % current().bars * BAR, (document.body.classList.contains("phone") ? 2 : 4) * BAR, false);

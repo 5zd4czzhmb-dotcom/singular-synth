@@ -20,6 +20,7 @@ function format(i, v) {
     case "dB": return v <= -60 ? "Off" : `${v.toFixed(1)} dB`;
     case "x": return `${v.toFixed(2)} x`;
     case "sixteenth": return `${+(v / 240).toFixed(2)} /16`;
+    case "times": return `${v} x`;
     case "semitones": return `${v > 0 ? "+" : ""}${v} st`;
     case "deg": return `${Math.round(v)}°`;
     default: return `${v.toFixed(1)} ${p.unit}`;
@@ -30,10 +31,10 @@ function set(i, v, tell = true) { state[i] = v; if (tell) post({ t: "p", i, v })
 function touch(i) { const g = P[i].id[0]; if (g === "k") dirtyPictures.kick = true; if (g === "b" || g === "g") dirtyPictures.bass = true; for (const k of knobs) if (k.i === i) k.show(); showChoices(); }
 const endEdit = () => post({ t: "end" });
 // Undo: a copy of the sound is kept before every gesture
-const copy = () => ({ state: [...state], names: { ...names }, loop });
+const copy = () => ({ state: [...state], names: { ...names }, loops: [...loops] });
 function remember() { past.push(copy()); if (past.length > 100) past.shift(); future = []; showUndo(); }
 function showUndo() { $("#undo").disabled = !past.length; $("#redo").disabled = !future.length; }
-function travel(from, to) { const s = from.pop(); if (!s) return; to.push(copy()); state = s.state; names = s.names; chosen.clear(); if (s.loop !== loop) setLoop(s.loop); post({ t: "load", state: [...state] }); label(); refresh(); showUndo(); }
+function travel(from, to) { const s = from.pop(); if (!s) return; to.push(copy()); state = s.state; names = s.names; const had = loops; loops = s.loops; tellLoops([0, 1, 2, 3].filter((k) => loops[k] !== had[k])); post({ t: "load", state: [...state] }); label(); refresh(); showUndo(); }
 
 // ---------------------------------------------------------------- knobs
 class Knob {
@@ -44,7 +45,7 @@ class Knob {
     e.addEventListener("pointerdown", (ev) => { if (ev.button) return; on = true; remember(); y = ev.clientY; n = norm(i, this.read()); e.setPointerCapture(ev.pointerId); });
     e.addEventListener("pointermove", (ev) => { if (!on) return; n = Math.min(1, Math.max(0, n + (y - ev.clientY) / (ev.shiftKey ? 1400 : 190))); y = ev.clientY; this.to(n); });
     const stop = () => { if (on) { on = false; endEdit(); } }; e.addEventListener("pointerup", stop); e.addEventListener("pointercancel", stop);
-    e.addEventListener("dblclick", () => { remember(); this.write(p.def); endEdit(); });
+    e.addEventListener("dblclick", () => { remember(); this.reset(); endEdit(); });
     e.addEventListener("wheel", (ev) => { ev.preventDefault(); if (!this.wait) remember(); this.to(norm(i, this.read()) - Math.sign(ev.deltaY) * this.step(ev.shiftKey)); clearTimeout(this.wait); this.wait = setTimeout(() => { this.wait = 0; endEdit(); }, 300); }, { passive: false });
     e.addEventListener("keydown", (ev) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key]; if (d) { ev.preventDefault(); if (!ev.repeat) remember(); this.to(norm(i, this.read()) + d * this.step(ev.shiftKey)); endEdit(); } });
     e.addEventListener("contextmenu", (ev) => { if (native && P[i]) { ev.preventDefault(); post({ t: "menu", i, x: ev.clientX, y: ev.clientY }); } });
@@ -53,6 +54,7 @@ class Knob {
   info() { return P[this.i]; }
   read() { return state[this.i]; }
   write(v) { set(this.i, v); }
+  reset() { this.write(about(this.i).def); }
   step(fine) { const p = this.info(); return p.curve === 2 ? 1 / (p.max - p.min) : fine ? .002 : .02; }
   to(n) { const v = real(this.i, n); if (v !== this.read()) this.write(v); }
   arc(a, b) { const at = (x) => { const r = (135 + 270 * x) * Math.PI / 180; return `${(28 + 24.5 * Math.cos(r)).toFixed(2)} ${(28 + 24.5 * Math.sin(r)).toFixed(2)}`; }; return `M${at(a)}A24.5 24.5 0 ${b - a > .667 ? 1 : 0} 1 ${at(b)}`; }
@@ -79,8 +81,8 @@ function showChoices() {
 }
 const label = () => post({ t: "names", names });
 function load(k, parts) {                                       // parts: letters of the parameters to take from the starting sound
-  remember(); const s = starters[k]; P.forEach((p, i) => { if (parts.includes(p.id[0]) && state[i] !== s.values[i]) { state[i] = s.values[i]; } });
-  if (parts.includes("g")) { chosen.clear(); if (loop) setLoop(null); } if (parts.includes("k")) names.kick = s.kick; if (parts.includes("b")) names.bass = s.bass; if (parts.length > 1) { names.style = s.style; if (!native) tempo(s.bpm); }
+  remember(); if (!pristine()) parts = parts.replace("g", ""); const s = starters[k]; P.forEach((p, i) => { if (parts.includes(p.id[0]) && p.id !== "g_slot" && state[i] !== s.values[i]) { state[i] = s.values[i]; } });
+  if (parts.includes("g")) { const had = [0, 1, 2, 3].filter((i) => loops[i]); loops = [null, null, null, null]; tellLoops(had); } if (parts.includes("k")) names.kick = s.kick; if (parts.includes("b")) names.bass = s.bass; if (parts.includes("x")) { names.style = s.style; if (!native) tempo(s.bpm); }
   post({ t: "load", state: [...state] }); label(); refresh();
 }
 function pick(what, by) { const n = starters.length, now = starters.findIndex((s) => what === "pair" ? s.kick === names.kick && s.bass === names.bass : s[what] === names[what]); load(((now < 0 ? (by > 0 ? -1 : 0) : now) + by + n) % n, what === "pair" ? "kbgx" : what[0]); }
@@ -165,7 +167,7 @@ if (native) {
   accept = (slot, f) => { if (f.size > 60e6) return say("This file is larger than 60 MB."); const r = new FileReader(); r.onload = () => post({ t: "file", slot, name: f.name, data: r.result.split(",")[1] }); r.readAsDataURL(f); };
   picture = () => { const now = performance.now(); if (now - asked < 60) return; asked = now; const what = dirtyPictures.kick ? "kick" : "bass"; dirtyPictures[what] = false; post({ t: "picture", what }); };
   native.addEventListener("host", (m) => {
-    if (m.t === "init") { names = { ...names, ...m.names }; loop = unflat(m.pattern); chosen.clear(); anchor = null; if (m.samples) samples = m.samples.map((s) => s || null); build(JSON.parse(m.table), m.state); playing = m.playing; showPlay(); showUndo(); }
+    if (m.t === "init") { names = { ...names, ...m.names }; loops = m.patterns.map(unflat); chosen.clear(); anchor = null; if (m.samples) samples = m.samples.map((s) => s || null); build(JSON.parse(m.table), m.state); playing = m.playing; showPlay(); showUndo(); }
     else if (m.t === "p") m.list.forEach(([i, v]) => { state[i] = v; touch(i); });
     else if (m.t === "picture") { pictures[m.what] = unpack(m.data); pictures.serial = (pictures.serial || 0) + 1; }
     else if (m.t === "imported") imported(m.slot, m.sample);
@@ -178,7 +180,7 @@ if (native) {
   const x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); let ctx, waiting, keep, send = () => {}, way = "";
   picture = () => { for (const what of ["kick", "bass"]) if (dirtyPictures[what]) { dirtyPictures[what] = false; new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const at = what === "kick" ? x.kb_kick() : x.kb_bass(bpm); pictures[what] = unpack(new Float32Array(x.memory.buffer, at, x.kb_picture_size())); } pictures.serial = (pictures.serial || 0) + 1; };
   const sounds = [null, null]; $$("[data-export]:not([data-export=all])").forEach((b) => b.remove());
-  const tellPage = (data) => { new Float32Array(x.memory.buffer, x.kb_incoming(data.length), data.length).set(data); x.kb_pattern(data.length); };
+  const tellPage = (data) => { new Float32Array(x.memory.buffer, x.kb_incoming(data.length), data.length).set(data); x.kb_pattern(0, data.length); };
   const renderAll = () => ["Kick", "Bass", "Kick and bass"].map((name, what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000), a = new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), b = new Float32Array(x.memory.buffer, x.kb_export_right(), n).slice(); return [`${name} ${+bpm.toFixed(2)} BPM.wav`, wav(a, b, 48000)]; });
   exportLoop = async () => {
     if (!get("g_groove")) return say("Choose a pattern first"); const filename = `Kick Bass Booster ${+bpm.toFixed(2)} BPM.zip`, data = zip(renderAll());
@@ -201,7 +203,7 @@ if (native) {
     } catch {                                                    // plays from the page itself
       const core = new KickBassCore(module, ctx.sampleRate, receive), node = keep = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = (e) => core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); node.connect(ctx.destination); send = (m) => core.message(m); way = "page";
     }
-    sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); send({ t: "pattern", data: flat(loop) }); send({ t: "tempo", bpm });
+    sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); loops.forEach((l, slot) => send({ t: "pattern", slot, data: flat(l) })); send({ t: "tempo", bpm });
   })();
   post = (m) => { if (["play", "on"].includes(m.t)) { if (ctx && ctx.state !== "running") ctx.resume(); start().then(() => send(m)); } else send(m); };
   build(JSON.parse($("#table").textContent)); load(0, "kbgx"); past = []; showUndo(); window.kickBass = { get state() { return state; }, get meters() { return shown; }, get audio() { return way; }, get position() { return meters[4]; } };

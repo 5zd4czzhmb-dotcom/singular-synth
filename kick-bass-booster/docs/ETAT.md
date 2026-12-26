@@ -9,6 +9,9 @@ Fait et testé automatiquement : huit générateurs de basse, distorsions (satur
 ## Phase 3, Séquenceur (0.3)
 Fait et testé automatiquement : page Pattern (ajouter, déplacer, étirer, supprimer, choisir une note, la même note de chaque temps, une mesure ou toute la boucle), Single, Double, Triplet et Rolling, placement libre, grilles 1/8 à 1/32 et ternaires, 1 à 16 mesures, copier, coller, vider, doubler, variation contrôlée d'une mesure, vélocité, hauteur, chance, swing, gate, humanisation, annuler et rétablir, export WAV 24 bits (kick, basse, les deux), boucle gardée dans le projet.
 
+## Phase 4, Variations locales (0.4)
+Fait et testé automatiquement : pour une note, la même note de chaque temps, une mesure ou la boucle : autre kick ou autre basse, type de basse, hauteur, longueur, filtre, distorsion, timbre, volume, lecture à l'envers, répétitions de 2 à 8 ; courbes dessinées pour tout réglage continu, gardées dans la boucle ; quatre boucles A à D, choisies à la main ou par l'automation de l'hôte ; reverse du kick et de la basse entiers ; projets 0.3 relus.
+
 Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
@@ -22,7 +25,6 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 - L'égaliseur de sample du brief passe par les filtres et les réglages Body, Bright et Weight du kick ; un égaliseur dédié viendra avec la page Mix.
 
 ## Suite
-4. Variations locales et automation locale
 5. Fills : 12 types, écoute, insertion sans toucher la boucle
 6. Presets et moteur de styles : 10 kicks, 15 basses et 5 paires par style, assistant de compatibilité
 7. Interface finale des 7 pages

@@ -8,12 +8,14 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 101 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 104 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
 - `Shape` : distorsions (x4) et partie linéaire de chaque bus, avec l'image stéréo. La largeur ne change jamais la somme mono, et rien ne s'élargit sous **Mono Under**.
 - `Pattern` : la boucle (1 à 16 mesures, 960 ticks par noire : double croche 240, triolet 320 exactement) et le `Sequencer`, qui la lit depuis la position de l'hôte à l'échantillon près, avec swing, humanisation et probabilité. Une boucle est une liste plate de nombres `[mesures, (piste, position, longueur, vélocité, hauteur, chance)…]`, la même dans la page, le projet et le moteur. Sans boucle écrite, `g_groove` joue son motif d'un temps.
+- Variations locales : une note peut porter un `look` (des paramètres de sa piste qui prennent une autre valeur jusqu'à la note suivante) et des répétitions ; une boucle peut porter des courbes (`Motion`, une valeur par triple croche). Ordre de priorité : son de la note, puis courbe, puis bouton. `Engine` garde `knobs` (réglé de l'extérieur) et `p` (entendu à cet instant).
+- Quatre boucles, `g_slot` choisit celle qui joue. Le projet garde la liste des identifiants à côté des boucles, pour que les numéros de paramètres puissent changer d'une version à l'autre.
 - `renderLoop` : rend la boucle en audio, longueur exacte, sans couture (kick seul, basse seule ou les deux).
 - `Engine` : voix, suréchantillonnage x4, partage du grave, limiteur.
 - Après `prepare()`, le moteur n'alloue rien, ne verrouille rien et ne touche à aucun fichier. Un test compte les allocations.

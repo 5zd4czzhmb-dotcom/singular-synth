@@ -35,8 +35,10 @@ public:
     /** The imported sounds. From any thread but the audio one; what is no longer heard is freed here, at a later call. */
     enum Slot { kickSample, bassSample };
     void setSample (Slot, SamplePtr);
-    /** The loop to play instead of the basic one that `g_groove` names; null goes back to it. Same threads. With `g_groove` at Off nothing plays. */
-    void setPattern (PatternPtr);
+    /** The loop to play instead of the basic one that `g_groove` names; null goes back to it. Same threads. There are four, `g_slot` says which one plays. With `g_groove` at Off nothing plays. */
+    static constexpr int kSlots = 4;
+    void setPattern (PatternPtr, int slot = 0);
+    void mute (bool kick, bool bass);                                    // for exports: takes a sound out of the mix, whatever its volume; before prepare()
     bool previewing() const;
 
     void render (float* left, float* right, int samples);

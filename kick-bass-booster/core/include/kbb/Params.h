@@ -14,16 +14,16 @@ enum Param : int {
     K_DRIVE, K_SAT, K_CLIP, K_HARD, K_FOLD,                         // kick: distortion
     K_LOWPASS, K_HIGHPASS, K_RES, K_FENV, K_FTIME,                  // kick: filter
     K_WARM, K_AGGR, K_WEIGHT, K_TRANS, K_TEXTURE,                   // kick: character
-    K_PHASE, K_POLARITY, K_WIDTH, K_LEVEL,                          // kick: output
+    K_REVERSE, K_PHASE, K_POLARITY, K_WIDTH, K_LEVEL,                          // kick: output
     B_TYPE, B_WAVE, B_OSC, B_SUB, B_DETUNE, B_FM, B_RATIO, B_TABLE, B_PHASE,        // bass: oscillators
     BS_KEY, BS_START, BS_END, BS_REVERSE, BS_LOOP,                  // bass: the imported sample
     B_ROOT, B_PITCH, B_FINE, B_PENV, B_PTIME, B_GLIDE,                  // bass: pitch
     B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME,            // bass: filter
-    B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE,                        // bass: amplitude
+    B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE, B_REVERSE,                      // bass: amplitude
     B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_ORGANIC, B_MOVE, B_MRATE,          // bass: character
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion
     B_WIDTH, B_PAN, B_MONO, B_POLARITY, B_LEVEL,                    // bass: stereo and output
-    G_GROOVE, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
+    G_GROOVE, G_SLOT, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
     M_LEVEL, M_LIMIT,
     P_COUNT

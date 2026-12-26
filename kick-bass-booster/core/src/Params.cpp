@@ -46,6 +46,7 @@ const std::vector<ParamInfo>& paramTable() {
         { "k_weight",  "KICK", "Weight",      "%", 0, 1, 0 },
         { "k_trans",   "KICK", "Transient",   "%", -1, 1, 0 },
         { "k_texture", "KICK", "Texture",     "%", 0, 1, 0 },
+        { "k_reverse", "KICK", "Reverse",     "", 0, 1, 0, choice, { "Forward", "Reverse" } },
         { "k_phase",   "KICK", "Phase",       "deg", 0, 360, 0 },
         { "k_polarity", "KICK", "Polarity",   "", 0, 1, 0, choice, { "Normal", "Inverted" } },
         { "k_width",   "KICK", "Stereo Width", "%", 0, 1, 0 },
@@ -81,6 +82,7 @@ const std::vector<ParamInfo>& paramTable() {
         { "b_decay",   "BASS", "Decay",       "ms", 5, 1500, 150, exponential },
         { "b_sustain", "BASS", "Sustain",     "%", 0, 1, .7f },
         { "b_release", "BASS", "Release",     "ms", 2, 400, 8, exponential },
+        { "b_reverse", "BASS", "Reverse",     "", 0, 1, 0, choice, { "Forward", "Reverse" } },
         { "b_body",    "BASS", "Body",        "%", 0, 1, 0 },
         { "b_punch",   "BASS", "Punch",       "%", 0, 1, 0 },
         { "b_bright",  "BASS", "Brightness",  "dB", -12, 12, 0 },
@@ -103,6 +105,7 @@ const std::vector<ParamInfo>& paramTable() {
         { "b_level",   "BASS", "Volume",      "dB", -60, 6, -7 },
 
         { "g_groove",  "GROOVE", "Groove",    "", 0, 4, 2, choice, { "Off", "Offbeat", "Rolling", "Double", "Triplet" }, false },
+        { "g_slot",    "GROOVE", "Loop",      "", 0, 3, 0, choice, { "A", "B", "C", "D" } },
         { "g_gate",    "GROOVE", "Gate",      "%", .1f, 1, .75f },
         { "g_swing",   "GROOVE", "Swing",     "%", 0, 1, 0 },
         { "g_human",   "GROOVE", "Humanize",  "%", 0, 1, 0 },
