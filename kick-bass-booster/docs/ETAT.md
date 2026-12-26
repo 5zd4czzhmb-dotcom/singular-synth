@@ -6,9 +6,14 @@ Fait et testé automatiquement : moteur kick (synthèse), moteur basse, 5 groove
 ## Phase 2, Sound design (0.2)
 Fait et testé automatiquement : huit générateurs de basse, distorsions (saturation, clipping, wavefolding, bitcrush, multibande), filtres, caractère, stéréo, import de samples de kick et de basse gardés dans le projet, pages Kick et Bass complètes, 12 paires de départ (deux par style).
 
+## Phase 3, Séquenceur (0.3)
+Fait et testé automatiquement : page Pattern (ajouter, déplacer, étirer, supprimer, choisir une note, la même note de chaque temps, une mesure ou toute la boucle), Single, Double, Triplet et Rolling, placement libre, grilles 1/8 à 1/32 et ternaires, 1 à 16 mesures, copier, coller, vider, doubler, variation contrôlée d'une mesure, vélocité, hauteur, chance, swing, gate, humanisation, annuler et rétablir, export WAV 24 bits (kick, basse, les deux), boucle gardée dans le projet.
+
 Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
+- La version navigateur exporte les trois WAV dans un zip ; le plugin enregistre un WAV à la fois.
+- macOS : jamais compilé avec succès, les machines de GitHub n'ont pas été disponibles.
 - La fenêtre n'a pas d'interface sous Linux, qui ne sert qu'aux tests.
 - Plugin ni signé ni notarié.
 - Essai dans FL Studio lui-même : à faire à la main (liste dans INSTALLATION.md).
@@ -17,9 +22,8 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 - L'égaliseur de sample du brief passe par les filtres et les réglages Body, Bright et Weight du kick ; un égaliseur dédié viendra avec la page Mix.
 
 ## Suite
-3. Séquenceur : Single, Double, Triplet, pas, mesures, boucles
 4. Variations locales et automation locale
 5. Fills : 12 types, écoute, insertion sans toucher la boucle
 6. Presets et moteur de styles : 10 kicks, 15 basses et 5 paires par style, assistant de compatibilité
-7. Interface finale des 7 pages, export WAV
+7. Interface finale des 7 pages
 8. Tests, finition, installeur

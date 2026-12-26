@@ -1,19 +1,20 @@
 # Architecture
 
 ```
-hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bass, Groove
+hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bass, Sequencer
                           │ messages             ▲
                      plugin/Editor ── page web   │ même moteur en WebAssembly
                                       web/app.js ┘ (navigateur, iPhone)
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 99 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 101 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
 - `Shape` : distorsions (x4) et partie linéaire de chaque bus, avec l'image stéréo. La largeur ne change jamais la somme mono, et rien ne s'élargit sous **Mono Under**.
-- `Groove` : motifs fixes d'un temps (phase 1) calculés depuis la position de l'hôte, à l'échantillon près. Triplet est une vraie division par trois.
+- `Pattern` : la boucle (1 à 16 mesures, 960 ticks par noire : double croche 240, triolet 320 exactement) et le `Sequencer`, qui la lit depuis la position de l'hôte à l'échantillon près, avec swing, humanisation et probabilité. Une boucle est une liste plate de nombres `[mesures, (piste, position, longueur, vélocité, hauteur, chance)…]`, la même dans la page, le projet et le moteur. Sans boucle écrite, `g_groove` joue son motif d'un temps.
+- `renderLoop` : rend la boucle en audio, longueur exacte, sans couture (kick seul, basse seule ou les deux).
 - `Engine` : voix, suréchantillonnage x4, partage du grave, limiteur.
 - Après `prepare()`, le moteur n'alloue rien, ne verrouille rien et ne touche à aucun fichier. Un test compte les allocations.
 

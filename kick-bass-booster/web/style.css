@@ -83,6 +83,9 @@ canvas{display:block;width:100%;min-height:0;border-radius:4px;background:#120b0
 .legend .amp{background:repeating-linear-gradient(90deg,var(--dim) 0 5px,transparent 5px 9px)}.legend .pitch{background:#ff5a5f}
 .bass .legend .wave{background:var(--red)}.bass .legend .pitch{background:repeating-linear-gradient(90deg,var(--bone) 0 5px,transparent 5px 9px)}
 .ends{justify-content:space-between}
+#pattern{gap:4px}.choose{flex-direction:row!important;align-items:center;gap:12px!important;--b:44px!important;padding:14px 20px 16px;min-height:70px}.choose .hint{margin-left:14px}#ptype{flex:1.5}#pbars{flex:1}#pgrid{flex:1.3}.choose .seg button{padding:0 6px;font-size:13px}
+.edit{flex:1;min-height:0;--b:62px!important}.edit canvas{background:transparent;box-shadow:none}[data-draw=strip]{height:34px;cursor:pointer;flex:none}[data-draw=editor]{flex:1;touch-action:none;cursor:pointer}
+#pattern .groups{flex:none;height:140px}#pattern .groups.last{height:86px}#pattern .groups.last .panel{justify-content:space-between}#pscope{width:210px;flex:none}.knob.off{opacity:.35;pointer-events:none}
 /* phones: one column that scrolls, no scaling */
 .phone{overflow:auto;-webkit-overflow-scrolling:touch}
 .phone #stage{background:#0b090a;position:relative;width:auto;height:auto;min-height:100%;transform:none!important}
@@ -101,3 +104,5 @@ canvas{display:block;width:100%;min-height:0;border-radius:4px;background:#120b0
 .phone .knobs{flex-wrap:wrap}.phone .page:not(#main) .knobs{justify-content:flex-start;gap:12px 4px}.phone .legend{gap:6px;font-size:11px}.phone .page:not(#main) .knob{width:calc(25% - 3px)}.phone .row{flex-direction:column;align-items:stretch}
 .phone #main .knob{flex:1;min-width:0}.phone #main .mini .knob{flex:1 0 42%}.phone #main .out .knob{flex:none}.phone .out{align-items:center;gap:20px}.phone .groups .knob svg{width:60px;height:60px}.phone .top,.phone #bass .top{height:auto}.phone #types{display:grid;grid-template-columns:repeat(4,1fr)}.phone .groups .row{align-items:stretch}.phone .stack{flex-direction:row!important}.phone .stack button,.phone .groups button[data-toggle],.phone .sample .head button{min-height:44px;flex:1}.phone .sample .head{flex-wrap:wrap}.phone .sample .file{flex:1 0 55%}.phone .groups .panel{padding:16px 18px 20px}.phone #types button{letter-spacing:0;font-size:12px}.phone .cross{flex-direction:column;align-items:stretch}.phone .cross canvas{flex:none;height:70px}
 .phone .legend{flex-wrap:wrap}
+
+.phone #pattern .groups,.phone #pattern .groups.last{height:auto}.phone .choose{flex-direction:column!important;align-items:stretch;gap:8px!important}.phone .choose .hint{margin:4px 0 -4px}.phone .choose .seg,.phone #pscope{flex:none;width:auto}.phone [data-draw=editor]{height:240px;flex:none}.phone [data-draw=strip]{height:44px}.phone .edit .head{height:auto;flex-direction:column;align-items:flex-start;gap:4px}.phone nav button{min-width:0;padding:0 4px;font-size:14px}.phone .groups button[data-tool]{min-height:44px}

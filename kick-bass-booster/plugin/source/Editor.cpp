@@ -46,7 +46,7 @@ void KbbEditor::send (const var& v) {
 }
 void KbbEditor::sendAll() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
-    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
+    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "pattern", processor.pattern() }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
 }
 void KbbEditor::receive (const var& m) {
     const auto t = m["t"].toString();
@@ -62,6 +62,8 @@ void KbbEditor::receive (const var& m) {
         juce::Array<var> d; d.ensureStorageAllocated (3300); const auto add = [&d] (const auto& list) { for (float x : list) d.add ((double) x); }; add (p.wave); add (p.pitch); add (p.amp); add (p.spectrum); d.add ((double) p.seconds); d.add ((double) p.strongest);
         send (object ({ { "t", "picture" }, { "what", what }, { "data", d } }));
     }
+    else if (t == "pattern") processor.setPattern (m["data"]);
+    else if (t == "export") exportLoop (juce::jlimit (0, 2, (int) m["what"]));
     else if (t == "import") {
         const int slot = m["slot"]; if (slot < 0 || slot > 1) return;
         chooser = std::make_unique<juce::FileChooser> (slot == 0 ? "Import a kick" : "Import a bass", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
@@ -74,6 +76,14 @@ void KbbEditor::receive (const var& m) {
     }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendAll(); }
+}
+void KbbEditor::exportLoop (int what) {
+    if (processor.value (G_GROOVE) == 0) { send (object ({ { "t", "error" }, { "text", "Choose a pattern first" } })); return; }
+    const double bpm = processor.tempo(), rate = processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000; const String name = String (std::array { "Kick", "Bass", "Kick and bass" }[(size_t) what]) + " " + String (bpm, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " BPM.wav";
+    chooser = std::make_unique<juce::FileChooser> ("Export the loop", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (name), "*.wav");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, what, bpm, rate] (const juce::FileChooser& c) {
+        const auto file = c.getResult(); if (file == juce::File()) return; const bool ok = processor.exportLoop (file.withFileExtension ("wav"), what, bpm, rate); send (object ({ { "t", "error" }, { "text", ok ? "Saved: " + file.getFileName() : "This file could not be written" } }));
+    });
 }
 void KbbEditor::timerCallback() {
     if (! ready) return;

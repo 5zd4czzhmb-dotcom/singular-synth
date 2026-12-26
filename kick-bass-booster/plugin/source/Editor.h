@@ -14,7 +14,7 @@ private:
     void receive (const juce::var&);
     void send (const juce::var&);
     void sendAll();
-    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; bool ready = false;
+    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; void exportLoop (int what); bool ready = false;
    #if JUCE_WEB_BROWSER
     std::unique_ptr<juce::WebBrowserComponent> web;
    #endif

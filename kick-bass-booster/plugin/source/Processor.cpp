@@ -76,17 +76,29 @@ void KbbProcessor::playNote (int note, float velocity) { keyFifo.write (1).forEa
 const juce::AudioProcessorParameter* KbbProcessor::hostParameter (int i) const { return i >= 0 && i < P_COUNT ? hostParams[(size_t) i] : nullptr; }
 std::vector<int> KbbProcessor::takeChangesForUi() { std::vector<int> out; take (uiDirty, [&] (int i) { out.push_back (i); }); return out; }
 
+void KbbProcessor::setPattern (const juce::var& v) {
+    std::vector<double> d; if (const auto* a = v.getArray()) for (auto& x : *a) d.push_back ((double) x);
+    auto p = Pattern::read (d.data(), (int) d.size()); juce::var kept; if (p) { juce::Array<juce::var> list; for (double x : p->write()) list.add (x); kept = list; }
+    { const juce::ScopedLock l (nameLock); loop = kept; played = p; } engine.setPattern (std::move (p));
+}
+
+bool KbbProcessor::exportLoop (const juce::File& file, int what, double tempo, double rate) const {
+    const auto x = renderLoop (values().data(), tempo, rate, (Export::What) what, patternForExport(), samples.current (0), samples.current (1)); file.deleteFile();
+    std::unique_ptr<juce::OutputStream> out = file.createOutputStream(); if (out == nullptr) return false; const float* ch[2] { x.left.data(), x.right.data() };
+    juce::WavAudioFormat wav; auto w = wav.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24)); return w != nullptr && w->writeFromFloatArrays (ch, 2, (int) x.left.size());
+}
+
 // ---------------------------------------------------------------- project: JSON, parameters by text id in real units. Unknown ids are skipped, missing ones take their default.
 void KbbProcessor::getStateInformation (juce::MemoryBlock& out) {
     auto* p = new juce::DynamicObject(); for (int i = 0; i < P_COUNT; ++i) p->setProperty (text (paramTable()[(size_t) i].id), (double) value (i));
-    auto* o = new juce::DynamicObject(); const juce::var all (o); o->setProperty ("format", "kick-bass-booster"); o->setProperty ("version", 1); o->setProperty ("params", juce::var (p)); o->setProperty ("names", names()); o->setProperty ("samples", samples.toVar()); o->setProperty ("window", editorWidth);
+    auto* o = new juce::DynamicObject(); const juce::var all (o); o->setProperty ("format", "kick-bass-booster"); o->setProperty ("version", 1); o->setProperty ("params", juce::var (p)); o->setProperty ("names", names()); o->setProperty ("pattern", pattern()); o->setProperty ("samples", samples.toVar()); o->setProperty ("window", editorWidth);
     const auto s = juce::JSON::toString (all, true); out.replaceAll (s.toRawUTF8(), s.getNumBytesAsUTF8());
 }
 void KbbProcessor::setStateInformation (const void* data, int size) {
     if (data == nullptr || size <= 0) return;
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); const auto* p = v["params"].getDynamicObject(); if (v["format"] != "kick-bass-booster" || p == nullptr) return;
     for (int i = 0; i < P_COUNT; ++i) { const auto x = p->getProperty (text (paramTable()[(size_t) i].id)); store (i, sanitise (i, x.isVoid() ? paramTable()[(size_t) i].def : (float) (double) x)); mark (audioDirty, i); }
-    samples.fromVar (v["samples"]); setNames (v["names"]); editorWidth = v["window"]; fullRefresh = true;
+    setPattern (v["pattern"]); samples.fromVar (v["samples"]); setNames (v["names"]); editorWidth = v["window"]; fullRefresh = true;
 }
 juce::AudioProcessorEditor* KbbProcessor::createEditor() { return new KbbEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new KbbProcessor(); }

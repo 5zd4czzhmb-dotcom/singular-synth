@@ -29,3 +29,8 @@ API int kb_sample (int slot, int n, double rate) {                      // the k
     const float* one = incoming.data(); auto s = n > 0 ? Sample::make (&one, 1, n, rate) : nullptr; incoming = {}; if (n > 0 && ! s) return -1;
     sounds[slot] = s; engine.setSample ((Engine::Slot) slot, s); return s ? std::clamp (detectNote (*s, 36), 12, 83) : 0;
 }
+static PatternPtr loop; static Export exported;
+API int kb_pattern (int n) { const std::vector<double> d (incoming.begin(), incoming.begin() + n); loop = Pattern::read (d.data(), n); engine.setPattern (loop); return loop != nullptr; }      // the numbers are in kb_incoming; none: back to the basic loop
+API int kb_export (int what, double bpm, double rate) { exported = renderLoop (state, bpm, rate, (Export::What) what, loop, sounds[0], sounds[1]); return (int) exported.left.size(); }
+API const float* kb_export_left() { return exported.left.data(); }
+API const float* kb_export_right() { return exported.right.data(); }

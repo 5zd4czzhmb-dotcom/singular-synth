@@ -49,6 +49,10 @@ public:
     void setNames (const juce::var& v) { const juce::ScopedLock l (nameLock); soundNames = v; }
     void meters (float* out) { engine.meters (out); }
     double tempo() const { return bpm.load (std::memory_order_relaxed); }
+    juce::var pattern() const { const juce::ScopedLock l (nameLock); return loop; }          // a flat list of numbers, see Pattern::read; void: the basic loop
+    void setPattern (const juce::var&);
+    bool exportLoop (const juce::File&, int what, double tempo, double sampleRate) const;     // WAV, 24 bits
+    kbb::PatternPtr patternForExport() const { const juce::ScopedLock l (nameLock); return played; }
     SampleStore samples { engine };
     int editorWidth = 0;                                       // 0: never opened
 
@@ -64,6 +68,6 @@ private:
     Flags audioDirty {}, uiDirty {};
     std::array<HostParam*, kbb::P_COUNT> hostParams {}; std::bitset<kbb::P_COUNT> inGesture;
     struct Key { int note; float velocity; }; juce::AbstractFifo keyFifo { 128 }; std::array<Key, 128> keys {};
-    juce::CriticalSection nameLock; juce::var soundNames; std::atomic<bool> fullRefresh { false };
+    juce::CriticalSection nameLock; juce::var soundNames, loop; kbb::PatternPtr played; std::atomic<bool> fullRefresh { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KbbProcessor)
 };
