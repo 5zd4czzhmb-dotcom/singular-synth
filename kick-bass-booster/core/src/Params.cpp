@@ -104,6 +104,8 @@ const std::vector<ParamInfo>& paramTable() {
 
         { "g_groove",  "GROOVE", "Groove",    "", 0, 4, 2, choice, { "Off", "Offbeat", "Rolling", "Double", "Triplet" }, false },
         { "g_gate",    "GROOVE", "Gate",      "%", .1f, 1, .75f },
+        { "g_swing",   "GROOVE", "Swing",     "%", 0, 1, 0 },
+        { "g_human",   "GROOVE", "Humanize",  "%", 0, 1, 0 },
 
         { "x_freq",    "BLEND", "Crossover Frequency", "Hz", 40, 400, 110, exponential },
         { "x_boost",   "BLEND", "Booster",    "%", 0, 1, 0 },

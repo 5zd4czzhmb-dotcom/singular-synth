@@ -1,6 +1,6 @@
 #pragma once
 #include "Bass.h"
-#include "Groove.h"
+#include "Pattern.h"
 #include "Kick.h"
 #include "Params.h"
 #include "Sample.h"
@@ -35,6 +35,8 @@ public:
     /** The imported sounds. From any thread but the audio one; what is no longer heard is freed here, at a later call. */
     enum Slot { kickSample, bassSample };
     void setSample (Slot, SamplePtr);
+    /** The loop to play instead of the basic one that `g_groove` names; null goes back to it. Same threads. With `g_groove` at Off nothing plays. */
+    void setPattern (PatternPtr);
     bool previewing() const;
 
     void render (float* left, float* right, int samples);
@@ -53,6 +55,10 @@ struct Preview {
     std::array<float, kBands> spectrum {};                              // dB, 20 Hz to 20 kHz in equal musical steps, loudest at 0
     float seconds = 0, strongest = 0;                                   // strongest partial, Hz
 };
+/** The loop as audio, exactly as long as its bars at this tempo, and seamless: what rings over the end is heard at the start. Not for the audio thread. */
+struct Export { enum What { kick, bass, both }; std::vector<float> left, right; };
+Export renderLoop (const float* params, double bpm, double sampleRate, Export::What, PatternPtr, SamplePtr kickSample, SamplePtr bassSample);
+
 Preview previewKick (const float* params, SamplePtr = {});
 Preview previewBass (const float* params, double bpm, SamplePtr = {});
 

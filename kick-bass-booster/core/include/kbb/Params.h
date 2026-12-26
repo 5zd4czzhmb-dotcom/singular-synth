@@ -23,7 +23,7 @@ enum Param : int {
     B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_ORGANIC, B_MOVE, B_MRATE,          // bass: character
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion
     B_WIDTH, B_PAN, B_MONO, B_POLARITY, B_LEVEL,                    // bass: stereo and output
-    G_GROOVE, G_GATE,                                               // built-in groove
+    G_GROOVE, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
     M_LEVEL, M_LIMIT,
     P_COUNT
