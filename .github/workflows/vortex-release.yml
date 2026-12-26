@@ -1,0 +1,25 @@
+# Puts the plugin of a finished "vortex" run online, as a test version. Runs when this file changes: edit VERSION and RUN.
+# The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
+name: vortex-release
+on:
+  push: { branches: [vortex], paths: [".github/workflows/vortex-release.yml"] }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 0.6.0
+      RUN: 51930964103
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n VORTEX-Windows -D in; unzip -l in/VORTEX-Windows.zip
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          cat > notes.md <<EOF
+          Synthé VST3 pour Hi-Tech et Psytrance. Version d'essai, Windows 10 ou 11, 64 bits.
+
+          **Installer** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
+
+          Le plugin n'est pas signé : si Windows bloque le zip, clic droit, Propriétés, Débloquer, avant de le décompresser. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/vortex
+          EOF
+          gh release create "test-vortex-$VERSION" in/VORTEX-Windows.zip -R "$GITHUB_REPOSITORY" --target "$SHA" --title "VORTEX $VERSION (test)" --notes-file notes.md --prerelease --latest=false
