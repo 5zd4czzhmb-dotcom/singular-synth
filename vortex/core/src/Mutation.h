@@ -44,6 +44,8 @@ struct Mutation {
         reset();
     }
     void reset() { for (auto& h : hist) std::fill (h.begin(), h.end(), 0.f); for (auto& w : wide) std::fill (w.begin(), w.end(), 0.f); now = 0; live = {}; jumped = true; whole = {}; widePos = 0; cur = old = {}; fade = 1; wet = 0; cut = true; low[0] = low[1] = {}; shifter.reset(); shiftIn = 0; beat = origin = 0; asleep = true; shownStep = -1; shownAction = 0; quiet = 0; }
+    double position() const { return beat; }
+    double tempo() const { return bpm; }
     void transport (double tempo, double ppq, bool rolling) {
         if (std::isfinite (tempo) && tempo > 1) bpm = std::clamp (tempo, 20., 999.);
         if (rolling && std::isfinite (ppq)) { const double off = ppq - beat; if (! playing || std::abs (off) > .02) { beat = ppq; jump(); } else if (std::abs (off) > 1e-4) beat = ppq; }     // a loop or a jump of the song: start the step again

@@ -13,7 +13,8 @@ public:
     static constexpr int kMaxVoices = 16, kScope = 2048, kMeters = 7 + kOps;   // left, right, voices, limiter, the envelope of each operator, where the last note reads the sample (0 to 1, or -1), the step being played plus how far into it (-1: off), what it does
     Engine(); ~Engine();
     void prepare (double sampleRate);
-    int latencySamples() const;
+    int latencySamples() const;                                // the spectral engine adds its window; it changes with P_SPC and P_SPCSIZE
+    static int latencyFor (double sampleRate, bool spectral, int size);
     void setParam (int index, float real);
     void loadState (const float* real);
     float param (int index) const;

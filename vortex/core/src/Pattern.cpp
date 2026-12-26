@@ -29,7 +29,7 @@ const std::array<Route, kRoutes>& defaultRoutes() {
         fill (4, { { P_DRIVE, .75f }, { P_FOLD, .35f }, { P_VOLUME, -.05f } });                                                                                                                          // Drive
         fill (5, { { opParam (0, op::R), .4f }, { opParam (0, op::D), .3f }, { opParam (1, op::R), .4f }, { opParam (1, op::D), .3f }, { opParam (2, op::D), .3f }, { P_FD, .3f }, { P_FR, .4f }, { P_SR, .4f } });   // Length
         fill (6, { { P_MCHAOS, .35f }, { opParam (0, op::Mod), .4f }, { opParam (0, op::Feedback), .7f }, { P_NOISE, .45f }, { P_MHUMAN, .6f }, { opParam (1, op::Ratio), .27f }, { P_PENV, .1f } });             // Chaos
-        fill (7, { { P_MWIDTH, .9f }, { opParam (1, op::Pan), -.3f }, { opParam (2, op::Pan), .3f }, { opParam (0, op::R), .3f }, { P_SR, .3f } });                                                        // Space
+        fill (7, { { P_MWIDTH, .9f }, { opParam (1, op::Pan), -.3f }, { opParam (2, op::Pan), .3f }, { opParam (0, op::R), .3f }, { P_SR, .3f }, { P_DLYMIX, .35f }, { P_REVMIX, .45f } });                                                        // Space
         return r; }();
     return all;
 }

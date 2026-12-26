@@ -1,6 +1,8 @@
 #include "vortex/Engine.h"
 #include "Dsp.h"
 #include "Mutation.h"
+#include "Spectral.h"
+#include "Fx.h"
 #include <utility>
 
 namespace vortex {
@@ -21,13 +23,13 @@ struct Voice {
 };
 bool needsDip (int i) {                                      // choices that would click if they changed under a sounding note
     if (i < P_ALGO) { const int f = i % op::Count; return f == op::On || f == op::Wave || f == op::Mode; }
-    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE;
+    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE || i == P_SPC || i == P_SPCSIZE || i == P_FXORDER;
 }
 }
 
 struct Engine::Impl {
     double rate = 48000; std::array<float, P_COUNT> raw {}, target {}, now {}, before {};    // what was asked, the same with the macros, the smoothed value, the value a chunk ago
-    std::array<Route, kRoutes> routes = defaultRoutes(); Mutation mutation;
+    std::array<Route, kRoutes> routes = defaultRoutes(); Mutation mutation; Spectral spectral; Fx fx;
     std::array<Voice, kSlots> voices; uint64_t clock = 0;
     std::array<int, 128> stack {}; int stackSize = 0; bool pedal = false; float lastPitch = -1;
     float bendTo = 0, bend = 0, wheelTo = 0, wheel = 0, touchTo = 0, touch = 0;
@@ -45,9 +47,10 @@ struct Engine::Impl {
 
     void reset() {
         for (auto& v : voices) v = Voice {}; for (auto& ch : down) for (auto& h : ch) h.reset(); for (auto& x : pad) x.fill (0);
-        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); stackSize = 0; pedal = false; lastPitch = -1; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
+        for (int c = 0; c < 2; ++c) dcX[c] = dcY[c] = 0; mutation.reset(); spectral.reset(); fx.reset(); stackSize = 0; pedal = false; lastPitch = -1; dip = 1; hold = 0; stepFm = stepPitch = 0; peakL = peakR = limit = 0; count = 0;
     }
     bool sounding() const { for (auto& v : voices) if (v.active()) return true; return false; }
+    bool ringing() const { return sounding() || spectral.sounding() || fx.sounding(); }
     /** the value of a parameter once the macros have moved it */
     void aim (int i) {
         float push = 0; for (int r = 0; r < kRoutes; ++r) if (routes[(size_t) r].param == i) push += raw[(size_t) (P_MACRO + r / 8)] * routes[(size_t) r].depth;
@@ -75,7 +78,7 @@ struct Engine::Impl {
     void setSlices (const int* s, int n) { const auto* a = audio(); const int frames = a ? a->frames : 0; sliceCount = 1; slices[0] = 0; for (int i = 0; i < n && sliceCount < kMaxSlices; ++i) if (s[i] > slices[(size_t) sliceCount - 1] && s[i] < frames) slices[(size_t) sliceCount++] = s[i]; }
     void on (int note, float vel) {
         if (note < 0 || note > 127) return; if (vel <= 0) { off (note); return; }
-        if (! sounding()) { settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
+        if (! sounding()) { spectral.firstNote(); if (! ringing()) settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
         const float from = lastPitch; lastPitch = (float) note;
         if (choice (P_PLAY) != Poly) {
             for (int i = 0; i < stackSize; ++i) if (stack[(size_t) i] == note) { std::copy (stack.begin() + i + 1, stack.begin() + stackSize, stack.begin() + i); --stackSize; break; }
@@ -250,7 +253,7 @@ struct Engine::Impl {
     void chunk (float* L, float* R, int n) {
         const float dt = (float) (n / rate); before = now;
         // smoothing: about 5 ms; choices wait for a short dip of the output when something is sounding
-        const float k = 1 - std::exp (-dt / .005f); const auto& table = paramTable(); bool waiting = false; const bool busy = sounding();
+        const float k = 1 - std::exp (-dt / .005f); const auto& table = paramTable(); bool waiting = false; const bool busy = ringing();
         for (int i = 0; i < P_COUNT; ++i) {
             const size_t s = (size_t) i; if (now[s] == target[s]) continue;
             if (table[s].smoothed() && busy) { now[s] += k * (target[s] - now[s]); if (std::abs (target[s] - now[s]) < 1e-5f * (table[s].max - table[s].min)) now[s] = target[s]; }
@@ -279,7 +282,15 @@ struct Engine::Impl {
             }
             padPos = (padPos + 1) & 31;
         }
-        mutation.run (bufL.data(), bufR.data(), n, cutting);
+        const double beat = mutation.position(); mutation.run (bufL.data(), bufR.data(), n, cutting);
+        spectral.run (bufL.data(), bufR.data(), n, { choice (P_SPC) > 0, choice (P_SPCSIZE), p (P_SPCMIX), choice (P_SPCFREEZE) > 0, p (P_SPCHOLD), p (P_SPCBLUR), p (P_SPCISO), p (P_SPCFORM), p (P_SPCSTRETCH), p (P_SPCSCRAM), choice (P_SPCRATE), p (P_SPCMOVE), p (P_SPCDENS) }, beat, mutation.tempo() / 60 / rate, alive > 0);
+        Fx::Settings f; f.order = choice (P_FXORDER); f.crush = choice (P_CRUSH) > 0; f.crushMix = p (P_CRUSHMIX); f.bits = p (P_CRUSHBITS); f.hold = p (P_CRUSHRATE);
+        f.comb = choice (P_COMB) > 0; f.combMix = p (P_COMBMIX); f.tune = p (P_COMBTUNE); f.ring = p (P_COMBRING); f.combTone = p (P_COMBTONE);
+        f.phaser = choice (P_PHAS) > 0; f.phaserMix = p (P_PHASMIX); f.sweep = p (P_PHASRATE); f.depth = p (P_PHASDEPTH); f.resonance = p (P_PHASRES);
+        f.punch = choice (P_PUNCH) > 0; f.amount = p (P_PUNCHAMT); f.attack = p (P_PUNCHATT); f.release = p (P_PUNCHREL); f.eq = choice (P_EQ) > 0; f.low = p (P_EQLOW); f.mid = p (P_EQMID); f.midAt = p (P_EQFREQ); f.high = p (P_EQHIGH);
+        f.stereo = choice (P_WIDE) > 0; f.width = p (P_WIDTH); f.monoUnder = p (P_WIDEMONO); f.delay = choice (P_DLY) > 0; f.delayMix = p (P_DLYMIX); f.time = choice (P_DLYTIME); f.repeat = p (P_DLYFB); f.delayTone = p (P_DLYTONE); f.spread = p (P_DLYSPREAD); f.delayDuck = p (P_DLYDUCK);
+        f.reverb = choice (P_REV) > 0; f.reverbMix = p (P_REVMIX); f.size = p (P_REVSIZE); f.decay = p (P_REVDECAY); f.damp = p (P_REVDAMP); f.cut = p (P_REVCUT); f.before = p (P_REVPRE); f.reverbDuck = p (P_REVDUCK);
+        fx.run (bufL.data(), bufR.data(), n, f, std::max (0.f, lastPitch < 0 ? 60.f : lastPitch) + stepPitch, mutation.tempo());
         for (int i = 0; i < n; ++i) {
             const float g = (g0 + (g1 - g0) * (float) (i + 1) / (float) n); float out[2];
             for (int c = 0; c < 2; ++c) {
@@ -298,8 +309,9 @@ Engine::Engine() : d (std::make_unique<Impl>()) {
     for (auto& ch : d->down) { ch[0].design (18, 9.); ch[1].design (6, 9.); ch[2].design (4, 9.); }
 }
 Engine::~Engine() = default;
-void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->mutation.prepare (d->rate); d->reset(); d->settle(); }
-int Engine::latencySamples() const { return kLatency; }
+void Engine::prepare (double sr) { d->rate = std::clamp (sr, 8000., 768000.); d->dcR = std::exp (-2 * kPi * 6 / (float) d->rate); d->mutation.prepare (d->rate); d->spectral.prepare (d->rate); d->fx.prepare (d->rate); d->reset(); d->settle(); }
+int Engine::latencyFor (double sr, bool spectral, int size) { return kLatency + (spectral ? Spectral::samples (size, sr) : 0); }
+int Engine::latencySamples() const { return latencyFor (d->rate, d->target[P_SPC] > 0, (int) d->target[P_SPCSIZE]); }
 void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) d->put (i, v); }
 void Engine::loadState (const float* v) { for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = sanitise (i, v[i]); for (int i = 0; i < P_COUNT; ++i) d->aim (i); }
 float Engine::param (int i) const { return d->raw[(size_t) i]; }

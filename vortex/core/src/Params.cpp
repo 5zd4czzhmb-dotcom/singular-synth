@@ -103,6 +103,29 @@ static std::vector<ParamInfo> build() {
     set (P_MSWEEP, "mut_sweep", "MUTATION", "Filter Sweep", -1, 1, 0, Linear, "%");
     set (P_BLO, "band_low", "MUTATION", "Low Split", 40, 1000, 180, Log, "Hz");
     set (P_BHI, "band_high", "MUTATION", "High Split", 1000, 12000, 2500, Log, "Hz");
+    list (P_SPC, "spc_on", "SPECTRAL", "On", { "Off", "On" }, 0);
+    list (P_SPCSIZE, "spc_size", "SPECTRAL", "Window", { "512", "1024", "2048", "4096" }, 1);
+    set (P_SPCMIX, "spc_mix", "SPECTRAL", "Mix", 0, 1, 1, Linear, "%");
+    list (P_SPCFREEZE, "spc_freeze", "SPECTRAL", "Freeze", { "Off", "On" }, 0);
+    set (P_SPCHOLD, "spc_hold", "SPECTRAL", "Frozen", 0, 1, 1, Linear, "%");
+    set (P_SPCBLUR, "spc_blur", "SPECTRAL", "Blur", 0, 1, 0, Linear, "%");
+    set (P_SPCISO, "spc_isolate", "SPECTRAL", "Noise / Tone", -1, 1, 0, Linear, "%");
+    set (P_SPCFORM, "spc_formant", "SPECTRAL", "Formant", -24, 24, 0, Linear, "st");
+    set (P_SPCSTRETCH, "spc_stretch", "SPECTRAL", "Stretch", -1, 1, 0, Linear, "%");
+    set (P_SPCSCRAM, "spc_scramble", "SPECTRAL", "Scramble", 0, 1, 0, Linear, "%");
+    list (P_SPCRATE, "spc_rate", "SPECTRAL", "Speed", { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32" }, 4);
+    set (P_SPCMOVE, "spc_move", "SPECTRAL", "Movement", 0, 1, 0, Linear, "%");
+    set (P_SPCDENS, "spc_density", "SPECTRAL", "Density", 0, 1, .3f, Linear, "%");
+    list (P_FXORDER, "fx_order", "FX", "Order", { "Space last", "Space first" }, 0);
+    const auto unit = [&] (int i, const char* id, const char* group) { list (i, id, group, "On", { "Off", "On" }, 1); };       // on, with a mix of zero: ready for the first knob
+    unit (P_CRUSH, "crush_on", "CRUSHER"); set (P_CRUSHMIX, "crush_mix", "CRUSHER", "Mix", 0, 1, 0, Linear, "%"); set (P_CRUSHBITS, "crush_bits", "CRUSHER", "Bits", 1, 16, 6, Linear, "bit"); set (P_CRUSHRATE, "crush_rate", "CRUSHER", "Rate", 200, 48000, 9000, Log, "Hz");
+    unit (P_COMB, "comb_on", "RESONATOR"); set (P_COMBMIX, "comb_mix", "RESONATOR", "Mix", 0, 1, 0, Linear, "%"); set (P_COMBTUNE, "comb_tune", "RESONATOR", "Tune", -36, 36, 0, Linear, "st"); set (P_COMBRING, "comb_ring", "RESONATOR", "Ring", 0, 1, .7f, Linear, "%"); set (P_COMBTONE, "comb_tone", "RESONATOR", "Tone", 500, 18000, 9000, Log, "Hz");
+    unit (P_PHAS, "phaser_on", "PHASER"); set (P_PHASMIX, "phaser_mix", "PHASER", "Mix", 0, 1, 0, Linear, "%"); set (P_PHASRATE, "phaser_rate", "PHASER", "Rate", .02f, 12, .4f, Log, "/s"); set (P_PHASDEPTH, "phaser_depth", "PHASER", "Depth", 0, 1, .7f, Linear, "%"); set (P_PHASRES, "phaser_res", "PHASER", "Reso", 0, 1, .5f, Linear, "%");
+    unit (P_PUNCH, "punch_on", "PUNCH"); set (P_PUNCHAMT, "punch_amount", "PUNCH", "Amount", 0, 1, 0, Linear, "%"); set (P_PUNCHATT, "punch_attack", "PUNCH", "Attack", .0002f, .1f, .005f, Log, "s"); set (P_PUNCHREL, "punch_release", "PUNCH", "Release", .01f, 1, .08f, Log, "s");
+    unit (P_EQ, "eq_on", "TONE"); set (P_EQLOW, "eq_low", "TONE", "Low", -18, 18, 0, Linear, "db"); set (P_EQMID, "eq_mid", "TONE", "Mid", -18, 18, 0, Linear, "db"); set (P_EQFREQ, "eq_freq", "TONE", "Mid Freq", 200, 8000, 900, Log, "Hz"); set (P_EQHIGH, "eq_high", "TONE", "High", -18, 18, 0, Linear, "db");
+    unit (P_WIDE, "wide_on", "STEREO"); set (P_WIDTH, "wide_width", "STEREO", "Width", 0, 2, 1, Linear, "%"); set (P_WIDEMONO, "wide_mono", "STEREO", "Mono Below", 20, 500, 20, Log, "Hz");
+    unit (P_DLY, "delay_on", "DELAY"); set (P_DLYMIX, "delay_mix", "DELAY", "Mix", 0, 1, 0, Linear, "%"); list (P_DLYTIME, "delay_time", "DELAY", "Time", { "1/2", "1/4", "1/8.", "1/8", "1/8T", "1/16.", "1/16", "1/16T", "1/32.", "1/32", "1/64" }, 5); set (P_DLYFB, "delay_fb", "DELAY", "Repeat", 0, 1, .45f, Linear, "%"); set (P_DLYTONE, "delay_tone", "DELAY", "Tone", -1, 1, 0, Linear, "%"); set (P_DLYSPREAD, "delay_spread", "DELAY", "Ping-pong", 0, 1, 1, Linear, "%"); set (P_DLYDUCK, "delay_duck", "DELAY", "Duck", 0, 1, .3f, Linear, "%");
+    unit (P_REV, "reverb_on", "REVERB"); set (P_REVMIX, "reverb_mix", "REVERB", "Mix", 0, 1, 0, Linear, "%"); set (P_REVSIZE, "reverb_size", "REVERB", "Size", 0, 1, .5f, Linear, "%"); set (P_REVDECAY, "reverb_decay", "REVERB", "Decay", .1f, 20, 1.6f, Log, "s"); set (P_REVDAMP, "reverb_damp", "REVERB", "Damp", 500, 18000, 6500, Log, "Hz"); set (P_REVCUT, "reverb_cut", "REVERB", "Low Cut", 20, 2000, 250, Log, "Hz"); set (P_REVPRE, "reverb_pre", "REVERB", "Pre-delay", .0005f, .25f, .01f, Log, "s"); set (P_REVDUCK, "reverb_duck", "REVERB", "Duck", 0, 1, .3f, Linear, "%");
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
