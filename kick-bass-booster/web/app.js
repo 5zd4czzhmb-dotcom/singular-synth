@@ -3,7 +3,7 @@
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], native = window.__JUCE__?.backend;
 const BONE = "#eadfcb", RED = "#e8444b", HOT = "#ff5a5f", DIM = "#b0a69f", NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const noteName = (n) => NOTES[n % 12] + (Math.floor(n / 12) - 1), KICK_KEY = 60;
-let P = [], starters = [], index = {}, state = [], names = { kick: "Init", bass: "Init", style: "" }, bpm = 145, playing = false, page = "main", pictures = {}, meters = [0, 0, 0, 0, -1, 0], past = [], future = [], knobs = [], post = () => {}, dirtyPictures = { kick: true, bass: true };
+let P = [], starters = [], sounds = { kicks: [], basses: [] }, index = {}, state = [], names = { kick: "Init", bass: "Init", style: "" }, bpm = 145, playing = false, page = "main", pictures = {}, meters = [0, 0, 0, 0, -1, 0], past = [], future = [], knobs = [], post = () => {}, dirtyPictures = { kick: true, bass: true };
 
 // ---------------------------------------------------------------- values
 const about = (i) => P[i] ?? i;                                   // the number of a parameter, or a description like one
@@ -137,7 +137,7 @@ function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#pl
 function hit(what) { if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
 
 function build(table, values) {
-  P = table.params; starters = table.starters; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
+  P = table.params; starters = table.starters; sounds = table; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
     for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
     makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix();

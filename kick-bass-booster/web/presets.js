@@ -1,7 +1,7 @@
 // Presets: the bank (factory sounds and the player's own), and the page that searches, plays, loads, saves and shares them. Then the match assistant.
 const KINDS = { pair: "Pairs", kick: "Kicks", bass: "Basses" }, PARTS = { kick: "k", bass: "b", pair: "kbgx" };
 let factory = [], library = { presets: [], favourites: [], recent: [] }, browsing = "pair", filter = { style: "", show: "all", category: "", tags: new Set(), words: "", id: "" }, listening = null, startedByListening = false, dropping = "";
-let store = () => {}, hearing = () => {}, soundsOf = () => {}, exportPreset = () => {}, importPresets = () => {}, analyse = () => {};      // each host has its own way
+let keepNote = true, store = () => {}, hearing = () => {}, soundsOf = () => {}, exportPreset = () => {}, importPresets = () => {}, analyse = () => {};      // each host has its own way
 
 const el = (tag, name, text, act) => { const e = document.createElement(tag); if (name) e.className = name; if (text !== undefined) e.textContent = text; if (tag === "button") { e.type = "button"; e.onclick = act; } return e; };
 const belongs = (kind, id) => PARTS[kind].includes(id[0]) && id !== "g_slot";
@@ -27,8 +27,9 @@ function tidy(raw) {
 }
 const usesSample = (p) => [0, 1].map((k) => !!p.samples?.[k]);
 function makeFactory() {
-  factory = starters.flatMap((s) => { const values = Object.fromEntries(P.map((p, i) => [p.id, s.values[i]])), slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-"), more = { style: s.style, bpm: s.bpm, kick: s.kick, bass: s.bass, values };
-    return [{ ...more, kind: "pair", id: `f-pair-${slug(s.kick)}-${slug(s.bass)}`, name: `${s.kick} + ${s.bass}` }, { ...more, kind: "kick", id: `f-kick-${slug(s.kick)}`, name: s.kick }, { ...more, kind: "bass", id: `f-bass-${slug(s.bass)}`, name: s.bass }]; }).map(tidy);
+  const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-"), all = starters.map((s) => ({ style: s.style, bpm: s.bpm, kick: s.kick, bass: s.bass, values: Object.fromEntries(P.map((p, i) => [p.id, s.values[i]])) }));
+  const alone = (kind, list) => { const seen = new Set(list.map((s) => s.name)), first = all.filter((s) => !seen.has(s[kind])).map((s) => ({ ...s, name: s[kind] })); return styles().flatMap((style) => [...first, ...list].filter((s) => s.style === style)).map((s) => ({ ...s, kind, id: `f-${kind}-${slug(s.name)}` })); };      // the sounds of the first pairs, then the rest of the bank
+  factory = [...all.map((s) => ({ ...s, kind: "pair", id: `f-pair-${slug(s.kick)}-${slug(s.bass)}`, name: `${s.kick} + ${s.bass}` })), ...alone("kick", sounds.kicks), ...alone("bass", sounds.basses)].map(tidy);
 }
 function takeLibrary(l) { library = { presets: (l.presets || []).map((p) => tidy({ ...p, mine: true })).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)), favourites: l.favourites || [], recent: l.recent || [] }; if (knobs.length) { fillSoundChoices(); showChoices(); } showPresets(); }
 
@@ -36,7 +37,11 @@ function takeLibrary(l) { library = { presets: (l.presets || []).map((p) => tidy
 /** The whole state with this preset in it. A sample that was imported for another sound stays out of it. */
 function stateWith(p, parts = PARTS[p.kind]) {
   const s = [...state], own = usesSample(p); P.forEach((q, i) => { if (parts.includes(q.id[0]) && q.id in p.values) s[i] = p.values[q.id]; });
-  if (parts.includes("k") && samples[0] && !own[0]) s[index.ks_level] = 0; return s;
+  if (parts.includes("k") && samples[0] && !own[0]) s[index.ks_level] = 0; if (keepNote && p.kind !== "pair") onMyNote(p.kind, s); return s;
+}
+/** Tunes a sound that was just put into `s` to the note of the bass the player has. */
+function onMyNote(kind, s) {
+  if (kind === "bass") { for (const id of ["b_root", "b_pitch", "b_fine"]) s[index[id]] = get(id); return; } if (s[index.ks_synth] < 1) return; const i = index.k_end, root = 440 * 2 ** ((get("b_root") + get("b_pitch") + get("b_fine") / 100 - 69) / 12); let hz = s[i], by = Math.log2(root / hz); hz *= 2 ** (by - Math.round(by)); while (hz < P[i].min) hz *= 2; while (hz > P[i].max) hz /= 2; s[i] = hz;
 }
 /** Loops name settings by number, and the numbers may change with the version: a preset keeps the names next to them. */
 function loopFrom(p) {
@@ -80,13 +85,13 @@ const partners = (p) => bank(p.kind === "kick" ? "bass" : "kick").filter((o) => 
 function buildPresets() {
   makeFactory(); const row = (where, names, use) => seg(where, names.map((n, k) => [n, k]), use); row("#pkind", [...Object.values(KINDS), "Match assistant"], (k) => { stopListening(); browsing = [...Object.keys(KINDS), "match"][k]; filter.id = ""; filter.category = ""; filter.tags.clear(); showPresets(); }); row("#pstyle", ["All styles", ...styles()], (k) => { filter.style = k ? styles()[k - 1] : ""; filter.category = ""; filter.tags.clear(); showPresets(); });
   const shows = ["all", "favourites", "recent", "mine"]; row("#pshow", ["All", "Favourites", "Recent", "Mine"], (k) => { filter.show = shows[k]; showPresets(); });
-  $("#psearch").oninput = (e) => { filter.words = e.target.value; showPresets(); }; $("#pcategory").onchange = (e) => { filter.category = e.target.value; showPresets(); }; for (const s of styles()) option($("#psavestyle"), s, s); $("#pimport").onclick = () => importPresets(); $("#psave").onclick = () => { savePreset(browsing, $("#pname").value, $("#psavestyle").value); $("#pname").value = ""; }; $("#pname").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") $("#psave").click(); }; $("#psearch").onkeydown = (e) => e.stopPropagation();
+  $("#psearch").oninput = (e) => { filter.words = e.target.value; showPresets(); }; $("#pkeep").onclick = () => { keepNote = !keepNote; stopListening(); showPresets(); }; $("#pcategory").onchange = (e) => { filter.category = e.target.value; showPresets(); }; for (const s of styles()) option($("#psavestyle"), s, s); $("#pimport").onclick = () => importPresets(); $("#psave").onclick = () => { savePreset(browsing, $("#pname").value, $("#psavestyle").value); $("#pname").value = ""; }; $("#pname").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") $("#psave").click(); }; $("#psearch").onkeydown = (e) => e.stopPropagation();
   $("#check").onclick = () => { browsing = "match"; go("presets"); }; $("#psavestyle").value = names.style || styles()[0];
 }
 function showPresets() {
   if (!factory.length || page !== "presets") return; const all = [...Object.keys(KINDS), "match"], on = (where, k) => $$(`${where} button`).forEach((b, i) => b.setAttribute("aria-pressed", i === k)); on("#pkind", all.indexOf(browsing)); $("#library").hidden = browsing === "match"; $("#match").hidden = browsing !== "match"; $("#pfind").hidden = browsing === "match"; if (browsing === "match") return showMatch();
   on("#pstyle", filter.style ? 1 + styles().indexOf(filter.style) : 0); on("#pshow", ["all", "favourites", "recent", "mine"].indexOf(filter.show));
-  let list = found(); const kinds = [...new Set(list.map((p) => p.category))].sort(), box = $("#pcategory"); if (!kinds.includes(filter.category)) filter.category = ""; box.replaceChildren(); option(box, "", "Every category"); kinds.forEach((c) => option(box, c, c)); box.value = filter.category; list = list.filter((p) => !filter.category || p.category === filter.category);
+  $("#pkeep").hidden = browsing === "pair"; $("#pkeep").setAttribute("aria-pressed", keepNote); let list = found(); const kinds = [...new Set(list.map((p) => p.category))].sort(), box = $("#pcategory"); if (!kinds.includes(filter.category)) filter.category = ""; box.replaceChildren(); option(box, "", "Every category"); kinds.forEach((c) => option(box, c, c)); box.value = filter.category; list = list.filter((p) => !filter.category || p.category === filter.category);
   const tags = [...new Set(list.flatMap((p) => p.tags))].sort(); for (const t of filter.tags) if (!tags.includes(t)) filter.tags.delete(t); $("#ptags").replaceChildren(...tags.map((t) => { const b = el("button", "", t, () => { filter.tags.has(t) ? filter.tags.delete(t) : filter.tags.add(t); showPresets(); }); b.setAttribute("aria-pressed", filter.tags.has(t)); return b; })); list = list.filter((p) => [...filter.tags].every((t) => p.tags.includes(t)));
   const now = nowIn(browsing), one = presetById(filter.id)?.kind === browsing ? presetById(filter.id) : now || list[0]; $("#pcount").textContent = `${list.length} ${list.length === 1 ? browsing : KINDS[browsing].toLowerCase()}`;
   const top = $("#plist").scrollTop; $("#plist").replaceChildren(...list.map((p) => {

@@ -17,7 +17,10 @@ Fait et testé automatiquement : 12 types de fills, de 1/4 de mesure à 2 mesure
 
 ## Phase 6, première partie : presets et assistant (0.6)
 Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, recherche, catégories, tags, favoris, récents, les siens), écoute dans la boucle avant de charger, chargement, sauvegarde, suppression, import et export en fichier, sons sur la même note proposés ensemble, presets personnels utilisables note par note dans la page Pattern. Assistant de compatibilité : note, niveaux, grave partagé, attaque, phase, crête, avec des conseils essayés et mesurés avant d'être proposés ; il ne change jamais rien seul. Il a montré que dix des douze paires de départ s'annulaient en partie dans le grave : leur phase est corrigée, et le volume de cinq d'entre elles est un peu plus bas.
-Reste pour la phase 6 : 60 kicks, 90 basses, 30 paires, patterns et fills par style.
+
+## Phase 6, fin : la banque (0.8)
+Fait et testé automatiquement : 60 kicks (10 par style), 90 basses (15 par style), 30 paires (5 par style), 24 patterns et 18 fills (4 et 3 par style). Le test `bank` mesure la distance entre tous les sons, sur la même note et sans compter le volume, et refuse deux voisins ; le test `match` refuse une paire à laquelle l'assistant trouve à redire. Keep my note, sur la page Presets, accorde un kick ou une basse à la note en cours.
+Limite : ces sons suivent ce que le brief dit de chaque style. Ils n'ont pas encore été comparés à de vrais morceaux.
 
 ## Phase 7, page Mix / Master (0.7)
 Fait et testé automatiquement : pour le kick et la basse, égaliseur trois bandes (médium à fréquence réglable), attaque, drive, largeur, volume et coupure ; volume et coupure de la batterie ; pour le master, égaliseur, contrôle des transitoires, Booster, saturation, soft clip, limiteur et sortie ; crêtes et niveau moyen de chaque canal, voyant de saturation, analyseur de spectre. Tous ces réglages sont des paramètres automatisables. Les presets ne changent jamais le mix.
@@ -39,6 +42,6 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 - L'égaliseur de sample du brief passe par les filtres et l'égaliseur du canal, pas par un égaliseur propre au sample.
 
 ## Suite
-6. Suite des presets : 10 kicks, 15 basses et 5 paires par style
+6. Recaler les sons sur des morceaux de référence, puis agrandir la banque (100 kicks, 200 basses)
 7. Retouches de l'interface
 8. Tests, finition, installeur
