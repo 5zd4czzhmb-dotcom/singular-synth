@@ -54,10 +54,17 @@ static Report look (const V& v, double bpm) {
     const auto m = Match::measure (v.data(), bpm); o.contrast = m.kickTop - m.bassTop; o.kickLead = m.kickRms - m.bassRms; o.together = m.together; return o;
 }
 static double top (const auto& x) { double t = 0; for (float s : x) t = std::max (t, (double) std::abs (s)); return t; }
+/** How loud the loop is as it plays, in dB RMS. */
+static double loud (const V& v, double bpm) {
+    Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (bpm, 0, false); e.preview (true); std::vector<float> l (96000), r (96000); double sum = 0;
+    for (int i = 0; i < 96000; i += 256) e.render (&l[(size_t) i], &r[(size_t) i], std::min (256, 96000 - i));
+    for (float x : l) sum += x * x;
+    return 10 * std::log10 (sum / 96000);
+}
 static void print (const std::string& kick, const std::string& bass, double bpm, const V& v, double fast, bool first) {
     const double step = 60000 / bpm / 4, tail = v[K_TAIL] + v[K_RELEASE], note = step * v[G_GATE] + v[B_RELEASE]; const auto a = look (v, bpm), b = look (v, fast); const auto m = Match::of (v.data(), bpm);
-    std::printf ("%s{\"kick\":\"%s\",\"bass\":\"%s\",\"bpm\":%g,\"step_ms\":%.1f,\"kick_ms\":%.1f,\"kick_steps\":%.2f,\"bass_ms\":%.1f,\"bass_steps\":%.2f,\"collision_ms\":%.1f,\"collision_fast_ms\":%.1f,\"dc_db\":%.0f,\"alias_db\":%.0f,\"readable_db\":%.1f,\"readable_fast_db\":%.1f,\"kick_attack_over_bass_db\":%.1f,\"kick_over_bass_db\":%.1f,\"peak_db\":%.1f,\"mud_db\":%.1f,\"hard_db\":%.1f,\"ring_db\":%.1f,\"kick_top\":%.2f,\"bass_top\":%.2f,\"apart_st\":%.2f,\"advice\":%d}\n",
-        first ? "" : ",", kick.c_str(), bass.c_str(), bpm, step, tail, tail / step, note, note / step, a.collision, b.collision, a.dc, folded (v), a.readable, b.readable, a.contrast, a.kickLead, a.peak, a.mud, a.hard, a.ring, top (previewKick (v.data()).wave), top (previewBass (v.data(), bpm).wave), (double) m.now.apart, (int) m.advice.size());
+    std::printf ("%s{\"kick\":\"%s\",\"bass\":\"%s\",\"bpm\":%g,\"step_ms\":%.1f,\"kick_ms\":%.1f,\"kick_steps\":%.2f,\"bass_ms\":%.1f,\"bass_steps\":%.2f,\"collision_ms\":%.1f,\"collision_fast_ms\":%.1f,\"dc_db\":%.0f,\"alias_db\":%.0f,\"readable_db\":%.1f,\"readable_fast_db\":%.1f,\"kick_attack_over_bass_db\":%.1f,\"kick_over_bass_db\":%.1f,\"peak_db\":%.1f,\"mud_db\":%.1f,\"hard_db\":%.1f,\"ring_db\":%.1f,\"kick_top\":%.2f,\"bass_top\":%.2f,\"apart_st\":%.2f,\"together_db\":%.2f,\"shared\":%.3f,\"loud_db\":%.1f,\"advice\":%d}\n",
+        first ? "" : ",", kick.c_str(), bass.c_str(), bpm, step, tail, tail / step, note, note / step, a.collision, b.collision, a.dc, folded (v), a.readable, b.readable, a.contrast, a.kickLead, a.peak, a.mud, a.hard, a.ring, top (previewKick (v.data()).wave), top (previewBass (v.data(), bpm).wave), (double) m.now.apart, (double) m.now.together, (double) m.now.shared, loud (v, bpm), (int) m.advice.size());
 }
 int main (int argc, char** argv) {
     if (argc < 2) return 2;

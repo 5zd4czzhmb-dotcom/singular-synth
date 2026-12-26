@@ -22,7 +22,7 @@ Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, r
 Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
 
 ## Lots de presets (0.9)
-Objectif : 250 nouvelles paires sur huit styles, en petits lots passés à l'audit. Faits : 40 paires en neuf lots (ht-01, ht-02, hy-01, exp-01, tw-01, fr-01, dk-01, pr-01, pc-01). Hypnotic et Experimental sont deux nouveaux styles, avec leurs patterns et leurs fills. Ajoutés au moteur pour ces lots : filtre notch déplacé par Movement, DC blocker, résonateur en peigne, voyelles, grains et filtre à diodes sur la basse ; tous sans effet par défaut, les anciennes paires sont rendues au bit près. L'aliasing se mesure en comparant un rendu à 48 kHz et un à 192 kHz ; deux paires très distordues restent vers -50 dB. Limite : les sons sont réglés par la mesure, pas à l'oreille.
+Objectif : 250 nouvelles paires sur huit styles, en petits lots passés à l'audit. Faits (0.10.0) : 252 paires, 29 à 35 par style, dans les lots listés par les commentaires de `core/src/Sounds.cpp`. Hypnotic et Experimental sont deux nouveaux styles, avec leurs patterns et leurs fills. Trois idées n'ont pas passé l'audit et n'ont pas été gardées. La place se réduit pour les kicks : les deux plus proches sont à 2,8 dB l'un de l'autre, la limite du test `bank` ; plusieurs paires reprennent donc un son existant avec un autre partenaire. Ajoutés au moteur pour ces lots : filtre notch déplacé par Movement, DC blocker, résonateur en peigne, voyelles, grains et filtre à diodes sur la basse ; tous sans effet par défaut, les anciennes paires sont rendues au bit près. L'aliasing se mesure en comparant un rendu à 48 kHz et un à 192 kHz ; deux paires très distordues restent vers -50 dB. Limite : les sons sont réglés par la mesure, pas à l'oreille.
 
 ## Phase 6, fin : la banque (0.8)
 Fait et testé automatiquement : 60 kicks (10 par style), 90 basses (15 par style), 30 paires (5 par style), 24 patterns et 18 fills (4 et 3 par style). Le test `bank` mesure la distance entre tous les sons, sur la même note et sans compter le volume, et refuse deux voisins ; le test `match` refuse une paire à laquelle l'assistant trouve à redire. Keep my note, sur la page Presets, accorde un kick ou une basse à la note en cours.
@@ -48,6 +48,6 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 - L'égaliseur de sample du brief passe par les filtres et l'égaliseur du canal, pas par un égaliseur propre au sample.
 
 ## Suite
-6. Recaler les sons sur des morceaux de référence, puis agrandir la banque (100 kicks, 200 basses)
+6. Recaler les sons sur des morceaux de référence, puis écouter la banque
 7. Retouches de l'interface
 8. Tests, finition, installeur
