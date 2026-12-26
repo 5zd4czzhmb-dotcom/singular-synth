@@ -114,6 +114,7 @@ static void safetyTests() {
 static void starterTests() {
     for (int k = 0; k < (int) starters().size(); ++k) {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const auto kick = previewKick (v.data()), bass = previewBass (v.data(), s.bpm); float a = 0, b = 0; for (float x : kick.wave) a = std::max (a, std::abs (x)); for (float x : bass.wave) b = std::max (b, std::abs (x));
+        const float root = 440 * std::exp2 ((v[B_ROOT] - 69) / 12); check (std::abs (1200 * std::log2 (v[K_END] / root)) < 3, "%s: the kick ends on the root note of the bass, %.2f and %.2f Hz", std::string (s.style).c_str(), (double) v[K_END], (double) root);
         Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true); const auto x = play (e, 96000); double rms = 0; for (float y : x) rms += y * y; rms = 10 * std::log10 (rms / (double) x.size());
         const double beat = 60 / s.bpm; check (a > .45f && a < .95f && b > .2f && b < .75f && a > b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
     }

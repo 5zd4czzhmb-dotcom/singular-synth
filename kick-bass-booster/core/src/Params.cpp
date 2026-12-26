@@ -103,30 +103,31 @@ std::string formatValue (int i, float v) {
 
 const std::vector<Starter>& starters() {
     static const std::vector<Starter> list {
+        // in every pair, the kick ends on the root note of the bass
         // round kick with a long body; saw bass, soft filter, no dirt
         { "Progressive", "Clean Foundation", "Round Runner", 138, {
-            { K_START, 1500 }, { K_END, 46 }, { K_SWEEP, 95 }, { K_CURVE, .55f }, { K_DECAY, 230 }, { K_SUSTAIN, .5f }, { K_TAIL, 215 }, { K_RELEASE, 45 }, { K_PUNCH, .35f }, { K_CLICK, .12f }, { K_DRIVE, .08f }, { K_LEVEL, -4.5f }, { X_BOOST, .2f },
+            { K_START, 1500 }, { K_END, 46.25f }, { K_SWEEP, 95 }, { K_CURVE, .55f }, { K_DECAY, 230 }, { K_SUSTAIN, .5f }, { K_TAIL, 215 }, { K_RELEASE, 45 }, { K_PUNCH, .35f }, { K_CLICK, .12f }, { K_DRIVE, .08f }, { K_LEVEL, -4.5f }, { X_BOOST, .2f },
             { B_WAVE, 2 }, { B_ROOT, 30 }, { B_SUB, .5f }, { B_CUTOFF, 190 }, { B_RES, .15f }, { B_FENV, 3.2f }, { B_FTIME, 90 }, { B_ATTACK, 1.5f }, { B_DECAY, 200 }, { B_SUSTAIN, .8f }, { B_RELEASE, 12 }, { B_DRIVE, .08f }, { B_LEVEL, -6.5f }, { G_GROOVE, 2 }, { G_GATE, .8f } } },
         // darker kick, no click; square bass driven into the filter
         { "Twilight", "Night Shift", "Burning Square", 146, {
             { K_START, 2400 }, { K_END, 49 }, { K_SWEEP, 80 }, { K_CURVE, .65f }, { K_DECAY, 180 }, { K_SUSTAIN, .45f }, { K_TAIL, 180 }, { K_PUNCH, .55f }, { K_CLICK, .1f }, { K_DRIVE, .3f }, { K_LOWPASS, 6500 }, { K_LEVEL, -5.5f },
-            { B_WAVE, 3 }, { B_ROOT, 28 }, { B_SUB, .35f }, { B_CUTOFF, 260 }, { B_RES, .4f }, { B_FENV, 3.6f }, { B_FTIME, 60 }, { B_DECAY, 130 }, { B_SUSTAIN, .65f }, { B_DRIVE, .3f }, { B_FDRIVE, .45f }, { B_LEVEL, -10 }, { G_GROOVE, 2 }, { G_GATE, .75f } } },
+            { B_WAVE, 3 }, { B_ROOT, 31 }, { B_SUB, .35f }, { B_CUTOFF, 260 }, { B_RES, .4f }, { B_FENV, 3.6f }, { B_FTIME, 60 }, { B_DECAY, 130 }, { B_SUSTAIN, .65f }, { B_DRIVE, .3f }, { B_FDRIVE, .45f }, { B_LEVEL, -10 }, { G_GROOVE, 2 }, { G_GATE, .75f } } },
         // woody: a sine with a little FM whose filter closes slowly
         { "Forest", "Root Hammer", "Wet Bark", 150, {
-            { K_START, 1100 }, { K_END, 47 }, { K_SWEEP, 60 }, { K_CURVE, .4f }, { K_DECAY, 150 }, { K_SUSTAIN, .3f }, { K_TAIL, 165 }, { K_RELEASE, 40 }, { K_PUNCH, .5f }, { K_CLICK, .3f }, { K_DRIVE, .2f }, { K_LOWPASS, 4200 }, { K_SUB, .4f }, { K_LEVEL, -5.5f }, { X_BOOST, .15f },
-            { B_WAVE, 1 }, { B_ROOT, 29 }, { B_SUB, .4f }, { B_FM, .38f }, { B_RATIO, 1.5f }, { B_PENV, 5 }, { B_PTIME, 25 }, { B_CUTOFF, 520 }, { B_RES, .45f }, { B_FENV, 2.4f }, { B_FTIME, 110 }, { B_ATTACK, 2 }, { B_DECAY, 170 }, { B_SUSTAIN, .5f }, { B_RELEASE, 14 }, { B_DRIVE, .22f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .7f } } },
+            { K_START, 1100 }, { K_END, 46.25f }, { K_SWEEP, 60 }, { K_CURVE, .4f }, { K_DECAY, 150 }, { K_SUSTAIN, .3f }, { K_TAIL, 165 }, { K_RELEASE, 40 }, { K_PUNCH, .5f }, { K_CLICK, .3f }, { K_DRIVE, .2f }, { K_LOWPASS, 4200 }, { K_SUB, .4f }, { K_LEVEL, -5.5f }, { X_BOOST, .15f },
+            { B_WAVE, 1 }, { B_ROOT, 30 }, { B_SUB, .4f }, { B_FM, .38f }, { B_RATIO, 1.5f }, { B_PENV, 5 }, { B_PTIME, 25 }, { B_CUTOFF, 520 }, { B_RES, .45f }, { B_FENV, 2.4f }, { B_FTIME, 110 }, { B_ATTACK, 2 }, { B_DECAY, 170 }, { B_SUSTAIN, .5f }, { B_RELEASE, 14 }, { B_DRIVE, .22f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .7f } } },
         // deep and hollow: low root, resonant filter, FM at the octave
         { "Darkpsy", "Cellar Door", "Black Throat", 158, {
-            { K_START, 3800 }, { K_END, 44 }, { K_SWEEP, 50 }, { K_CURVE, .75f }, { K_DECAY, 140 }, { K_SUSTAIN, .4f }, { K_TAIL, 150 }, { K_RELEASE, 30 }, { K_PUNCH, .6f }, { K_CLICK, .25f }, { K_DRIVE, .4f }, { K_LOWPASS, 9000 }, { K_LEVEL, -6.5f },
-            { B_WAVE, 2 }, { B_ROOT, 26 }, { B_SUB, .25f }, { B_FM, .22f }, { B_RATIO, 2 }, { B_CUTOFF, 210 }, { B_RES, .62f }, { B_FENV, 4.2f }, { B_FTIME, 48 }, { B_DECAY, 120 }, { B_SUSTAIN, .55f }, { B_FDRIVE, .35f }, { B_DRIVE, .4f }, { X_BOOST, .3f }, { B_LEVEL, -11.5f }, { G_GROOVE, 2 }, { G_GATE, .68f } } },
+            { K_START, 3800 }, { K_END, 43.65f }, { K_SWEEP, 50 }, { K_CURVE, .75f }, { K_DECAY, 140 }, { K_SUSTAIN, .4f }, { K_TAIL, 150 }, { K_RELEASE, 30 }, { K_PUNCH, .6f }, { K_CLICK, .25f }, { K_DRIVE, .4f }, { K_LOWPASS, 9000 }, { K_LEVEL, -6.5f },
+            { B_WAVE, 2 }, { B_ROOT, 29 }, { B_SUB, .25f }, { B_FM, .22f }, { B_RATIO, 2 }, { B_CUTOFF, 210 }, { B_RES, .62f }, { B_FENV, 4.2f }, { B_FTIME, 48 }, { B_DECAY, 120 }, { B_SUSTAIN, .55f }, { B_FDRIVE, .35f }, { B_DRIVE, .4f }, { X_BOOST, .3f }, { B_LEVEL, -11.5f }, { G_GROOVE, 2 }, { G_GATE, .68f } } },
         // short and sharp, everything over before the next step
         { "Hi-Tech", "Laser Tap", "Scalpel", 185, {
-            { K_START, 7000 }, { K_END, 54 }, { K_SWEEP, 42 }, { K_CURVE, .8f }, { K_DECAY, 90 }, { K_SUSTAIN, .3f }, { K_TAIL, 95 }, { K_RELEASE, 22 }, { K_PUNCH, .7f }, { K_CLICK, .5f }, { K_DRIVE, .25f }, { K_LEVEL, -4 },
-            { B_WAVE, 2 }, { B_ROOT, 31 }, { B_SUB, .2f }, { B_PENV, 12 }, { B_PTIME, 6 }, { B_CUTOFF, 240 }, { B_RES, .3f }, { B_FENV, 5 }, { B_FTIME, 26 }, { B_ATTACK, .5f }, { B_DECAY, 60 }, { B_SUSTAIN, .5f }, { B_RELEASE, 5 }, { B_DRIVE, .25f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .6f } } },
+            { K_START, 7000 }, { K_END, 55 }, { K_SWEEP, 42 }, { K_CURVE, .8f }, { K_DECAY, 90 }, { K_SUSTAIN, .3f }, { K_TAIL, 95 }, { K_RELEASE, 22 }, { K_PUNCH, .7f }, { K_CLICK, .5f }, { K_DRIVE, .25f }, { K_LEVEL, -4 },
+            { B_WAVE, 2 }, { B_ROOT, 33 }, { B_SUB, .2f }, { B_PENV, 12 }, { B_PTIME, 6 }, { B_CUTOFF, 240 }, { B_RES, .3f }, { B_FENV, 5 }, { B_FTIME, 26 }, { B_ATTACK, .5f }, { B_DECAY, 60 }, { B_SUSTAIN, .5f }, { B_RELEASE, 5 }, { B_DRIVE, .25f }, { B_LEVEL, -7 }, { G_GROOVE, 2 }, { G_GATE, .6f } } },
         // clipped kick and metallic FM on a ternary grid
         { "Psycore", "Bone Breaker", "Rust Engine", 200, {
-            { K_START, 5200 }, { K_END, 52 }, { K_SWEEP, 65 }, { K_CURVE, .6f }, { K_DECAY, 110 }, { K_SUSTAIN, .6f }, { K_TAIL, 115 }, { K_RELEASE, 20 }, { K_PUNCH, .8f }, { K_CLICK, .35f }, { K_SUB, .5f }, { K_DRIVE, .75f }, { K_LEVEL, -8.5f }, { X_BOOST, .2f },
-            { B_WAVE, 0 }, { B_ROOT, 28 }, { B_SUB, .15f }, { B_FM, .7f }, { B_RATIO, 3 }, { B_CUTOFF, 700 }, { B_RES, .35f }, { B_FENV, 3.5f }, { B_FTIME, 35 }, { B_ATTACK, .5f }, { B_DECAY, 80 }, { B_SUSTAIN, .6f }, { B_RELEASE, 6 }, { B_DRIVE, .7f }, { B_LEVEL, -11 }, { G_GROOVE, 4 }, { G_GATE, .62f } } },
+            { K_START, 5200 }, { K_END, 51.9f }, { K_SWEEP, 65 }, { K_CURVE, .6f }, { K_DECAY, 110 }, { K_SUSTAIN, .6f }, { K_TAIL, 115 }, { K_RELEASE, 20 }, { K_PUNCH, .8f }, { K_CLICK, .35f }, { K_SUB, .5f }, { K_DRIVE, .75f }, { K_LEVEL, -8.5f }, { X_BOOST, .2f },
+            { B_WAVE, 0 }, { B_ROOT, 32 }, { B_SUB, .15f }, { B_FM, .7f }, { B_RATIO, 3 }, { B_CUTOFF, 700 }, { B_RES, .35f }, { B_FENV, 3.5f }, { B_FTIME, 35 }, { B_ATTACK, .5f }, { B_DECAY, 80 }, { B_SUSTAIN, .6f }, { B_RELEASE, 6 }, { B_DRIVE, .7f }, { B_LEVEL, -11 }, { G_GROOVE, 4 }, { G_GATE, .62f } } },
     };
     return list;
 }
