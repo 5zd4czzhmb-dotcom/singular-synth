@@ -7,11 +7,14 @@ namespace kbb {
 
 /** One hit of the loop. Times in ticks, 960 to a quarter note: sixteenths (240) and triplets (320) are both exact. */
 struct Note {
-    enum Lane { kick, bass } lane = kick;
-    int at = 0, length = 240; float velocity = 1; int pitch = 0;        // semitones, bass only
+    enum Lane { kick, bass, drum } lane = kick;
+    int at = 0, length = 240; float velocity = 1; int pitch = 0;        // semitones; the kick ignores it
     float chance = 1;                                                    // how often it plays, 0 to 1
     int repeat = 1, look = 0;                                            // equal hits it is cut into; its own sound, counted from 1 in Pattern::looks, 0: the sound of the knobs
+    int kind = 0, fill = 0;                                              // drums: which one, see DrumKind; the fill it belongs to, counted from 1 in Pattern::fills, 0: the loop itself
 };
+/** A fill lies on the loop without changing it: its notes play in its place or on top, and taking it away brings the loop back. `about` is for the interface: how it was made. */
+struct Fill { int at = 0, length = 960; bool replace = true; std::array<double, 5> about {}; };
 /** What makes the sound of one note its own: parameters (of its lane only) that take another value from this note to the next one. */
 struct Look { static constexpr int kMost = 64; std::vector<std::pair<int, float>> values; };
 /** A parameter that moves along the loop. One value (0 to 1, as the host sees it) each 32nd, straight lines in between; below 0: the knob decides there. */
@@ -21,16 +24,17 @@ struct Motion { static constexpr int kCell = 120; int param = 0; std::vector<flo
 struct Pattern {
     static constexpr int kBeat = 960, kBar = 4 * kBeat, kMostBars = 16, kMostNotes = 2048;
     int bars = 1; std::vector<Note> notes;                               // in order of time
-    std::vector<Look> looks; std::vector<Motion> motions;
+    std::vector<Look> looks; std::vector<Motion> motions; std::vector<Fill> fills;
     int ticks() const { return bars * kBar; }
 
-    struct Hit { double at, length; float velocity; int note; }; std::vector<Hit> hits;      // what is played: the notes, cut into their repeats, in order of time
+    struct Hit { double at, length; float velocity; int note; bool covered; double cut; }; std::vector<Hit> hits;      // what is played: the notes, cut into their repeats, in order of time. covered: silent while a fill plays in its place; cut: its length when a fill starts under it
     void settle();                                                       // sorts the notes and fills `hits`; read() has done it
     /** The value of a motion, from 0 to 1, or below 0 where there is none. */
     static float valueAt (const Motion&, double tick);
 
     /** From and to a plain list of numbers. Null when the list makes no sense; what is out of range is dropped.
-        -2, bars, count of notes, 8 per note (lane, at, length, velocity, pitch, chance, repeat, look), count of looks, for each its size and pairs (parameter, value), count of motions, for each its parameter, its size and pairs (cell, value).
+        -3, bars, count of notes, 9 per note (lane, at, length, velocity, pitch, chance, repeat, look, fill), lanes from 2 on being the drums, count of looks, for each its size and pairs (parameter, value), count of motions, for each its parameter, its size and pairs (cell, value), count of fills, 8 for each (at, length, replaces, five about it).
+        Version 0.4 wrote -2, without fill and fills.
         Version 0.3 wrote: bars, 6 per note. */
     static std::shared_ptr<const Pattern> read (const double* data, int count);
     std::vector<double> write() const;
@@ -39,10 +43,10 @@ struct Pattern {
 using PatternPtr = std::shared_ptr<const Pattern>;
 
 /** Something to play, `offset` samples after the start of the block. */
-struct GrooveEvent { enum Kind { kick, bass, bassOff } kind; int offset; float velocity; int pitch; float length = 0; int look = 0; };      // length in quarter notes
+struct GrooveEvent { enum Kind { kick, bass, bassOff, drum } kind; int offset; float velocity; int pitch; float length = 0; int look = 0, drumKind = 0; };      // length in quarter notes
 
 /** How strictly the loop is played. */
-struct Feel { float gate = 1, swing = 0, human = 0; double rate = 48000; };
+struct Feel { float gate = 1, swing = 0, human = 0; double rate = 48000; float fill = 1; };                    // fill: 0 without the fills, 1 with all of their notes
 
 /** Follows a position given in quarter notes and gives each note its exact sample. The loop always starts at multiples of its length, wherever the playback starts. */
 class Sequencer {

@@ -1,5 +1,6 @@
 #pragma once
 #include "Bass.h"
+#include "Drum.h"
 #include "Pattern.h"
 #include "Kick.h"
 #include "Params.h"
@@ -38,7 +39,7 @@ public:
     /** The loop to play instead of the basic one that `g_groove` names; null goes back to it. Same threads. There are four, `g_slot` says which one plays. With `g_groove` at Off nothing plays. */
     static constexpr int kSlots = 4;
     void setPattern (PatternPtr, int slot = 0);
-    void mute (bool kick, bool bass);                                    // for exports: takes a sound out of the mix, whatever its volume; before prepare()
+    void mute (bool kick, bool bass, bool drums);                                    // for exports: takes a sound out of the mix, whatever its volume; before prepare()
     bool previewing() const;
 
     void render (float* left, float* right, int samples);
@@ -57,8 +58,8 @@ struct Preview {
     std::array<float, kBands> spectrum {};                              // dB, 20 Hz to 20 kHz in equal musical steps, loudest at 0
     float seconds = 0, strongest = 0;                                   // strongest partial, Hz
 };
-/** The loop as audio, exactly as long as its bars at this tempo, and seamless: what rings over the end is heard at the start. Not for the audio thread. */
-struct Export { enum What { kick, bass, both }; std::vector<float> left, right; };
+/** The loop as audio, exactly as long as its bars at this tempo, and seamless: what rings over the end is heard at the start. `both` leaves the drums out. Not for the audio thread. */
+struct Export { enum What { kick, bass, both, full }; std::vector<float> left, right; };
 Export renderLoop (const float* params, double bpm, double sampleRate, Export::What, PatternPtr, SamplePtr kickSample, SamplePtr bassSample);
 
 Preview previewKick (const float* params, SamplePtr = {});

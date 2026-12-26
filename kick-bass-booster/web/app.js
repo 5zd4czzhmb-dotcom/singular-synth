@@ -123,7 +123,7 @@ function drawMeter(c) { const s = surface(c); if (!s) return; const [g, w, h] = 
 function draw() {
   const c = (n) => $(`[data-draw="${n}"]`), k = pictures.kick, b = pictures.bass;
   if (page === "main") { drawWave(c("kick-small"), k, BONE); drawWave(c("bass-small"), b, RED); drawPattern(c("pattern")); drawCross(c("cross")); drawMeter(c("meter")); $("#db").textContent = shown[2] < .004 ? "Silent" : `${(20 * Math.log10(shown[2])).toFixed(1)} dB`; }
-  if (page === "pattern") drawEditor();
+  if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
   if (page === "kick" && k) { drawWave(c("kick"), k, BONE, "kick"); drawSpectrum(c("kick-spectrum"), k, BONE); $("#kickTitle").textContent = `${names.kick.toUpperCase()}, ${Math.round(k.seconds * 1000)} MS`; const n = 69 + 12 * Math.log2(get("k_end") / 440); $("#kickNote").textContent = `Ends on ${format(index.k_end, get("k_end"))}, ${noteName(Math.round(n))} ${((n - Math.round(n)) * 100).toFixed(0).replace(/^(?=\d)/, "+")} ct`; }
   if (page === "bass" && b) { drawWave(c("bass"), b, RED, "bass"); drawSpectrum(c("bass-spectrum"), b, RED); $("#bassTitle").textContent = `${names.bass.toUpperCase()}, ONE NOTE, ${Math.round(b.seconds * 1000)} MS`; const n = get("b_root") + get("b_pitch") + get("b_fine") / 100; $("#bassNote").textContent = `Note ${noteName(Math.round(n))}, ${(440 * 2 ** ((n - 69) / 12)).toFixed(1)} Hz`; }
 }
@@ -134,18 +134,18 @@ function frame() {
   requestAnimationFrame(frame); if (!P.length) return;
   if (dirtyPictures.kick || dirtyPictures.bass) picture();
   shown.forEach((v, i) => { shown[i] = Math.max(meters[i], v * .9); if (shown[i] < .002) shown[i] = 0; meters[i] = 0; });
-  const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" ? meters[4] : 0, scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
+  const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); }
+function go(to) { if (to !== "fills") stopTrial(); page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
-function play(on) { playing = on; post({ t: "play", on }); showPlay(); }
+function play(on) { if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
 function hit(what) { if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
 
 function build(table, values) {
   P = table.params; starters = table.starters; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
-    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bgx".includes(key[0]) && key !== "x_freq", name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
+    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq", name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
     buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => load(starters.findIndex((s) => s.style === style), "kbgx"); $("#styles").append(b); });
   }
   refresh();
@@ -162,7 +162,7 @@ let picture = () => {};
 showUndo();
 if (native) {
   $("#bpm").readOnly = true; $("#source").textContent = "Host tempo"; post = (m) => native.emitEvent("msg", m); let asked = 0;
-  exportLoop = (what) => post({ t: "export", what: ["kick", "bass", "both"].indexOf(what) }); $$("[data-export=all]").forEach((b) => b.remove());
+  exportLoop = (what) => post({ t: "export", what: ["kick", "bass", "both", "full"].indexOf(what) }); $$("[data-export=all]").forEach((b) => b.remove());
   bring = (slot) => post({ t: "import", slot }); drop = (slot) => post({ t: "remove", slot });
   accept = (slot, f) => { if (f.size > 60e6) return say("This file is larger than 60 MB."); const r = new FileReader(); r.onload = () => post({ t: "file", slot, name: f.name, data: r.result.split(",")[1] }); r.readAsDataURL(f); };
   picture = () => { const now = performance.now(); if (now - asked < 60) return; asked = now; const what = dirtyPictures.kick ? "kick" : "bass"; dirtyPictures[what] = false; post({ t: "picture", what }); };
@@ -181,7 +181,7 @@ if (native) {
   picture = () => { for (const what of ["kick", "bass"]) if (dirtyPictures[what]) { dirtyPictures[what] = false; new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const at = what === "kick" ? x.kb_kick() : x.kb_bass(bpm); pictures[what] = unpack(new Float32Array(x.memory.buffer, at, x.kb_picture_size())); } pictures.serial = (pictures.serial || 0) + 1; };
   const sounds = [null, null]; $$("[data-export]:not([data-export=all])").forEach((b) => b.remove());
   const tellPage = (data) => { new Float32Array(x.memory.buffer, x.kb_incoming(data.length), data.length).set(data); x.kb_pattern(0, data.length); };
-  const renderAll = () => ["Kick", "Bass", "Kick and bass"].map((name, what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000), a = new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), b = new Float32Array(x.memory.buffer, x.kb_export_right(), n).slice(); return [`${name} ${+bpm.toFixed(2)} BPM.wav`, wav(a, b, 48000)]; });
+  const renderAll = () => ["Kick", "Bass", "Kick and bass", "Full pattern"].map((name, what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000), a = new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), b = new Float32Array(x.memory.buffer, x.kb_export_right(), n).slice(); return [`${name} ${+bpm.toFixed(2)} BPM.wav`, wav(a, b, 48000)]; });
   exportLoop = async () => {
     if (!get("g_groove")) return say("Choose a pattern first"); const filename = `Kick Bass Booster ${+bpm.toFixed(2)} BPM.zip`, data = zip(renderAll());
     try { if (window.claude?.use) { const d = await window.claude.use("downloads"); if (!d) return say("Saving files is not possible in this view. Open the page in a browser."); await d.save({ filename, data }); } else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } } catch (e) { if (e.code !== "declined") say("The file could not be saved here."); }

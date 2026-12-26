@@ -12,7 +12,7 @@ static constexpr int kLive[] { K_BODY, K_BRIGHT, K_SAT, K_CLIP, K_HARD, K_FOLD, 
 struct Engine::Impl {
     static constexpr int kChunk = 32;                                   // host samples computed at a time
     float knobs[P_COUNT] {}, p[P_COUNT] {}, before[P_COUNT] {};              // as set from outside; as heard now, with the motions of the loop and the look of each note; for the bass note that fades out
-    struct Own { std::array<std::pair<int, float>, Look::kMost> values {}; int count = 0; } own[2]; double place = -1; bool muted[2] {}; int hurry = 0; double rate = 48000; float fast = 192000;
+    struct Own { std::array<std::pair<int, float>, Look::kMost> values {}; int count = 0; } own[2]; double place = -1; bool muted[3] {}; std::array<DrumVoice, 8> drums; int drumNow = 0; Smooth drumGain; Drive drumDirt; std::array<float, 2 * Decimator::kDelay> drumLate {}; int drumAt = 0; int hurry = 0; double rate = 48000; float fast = 192000;
     KickVoice kicks[2]; BassVoice basses[2]; int kickNow = 0, bassNow = 0, held = -1; unsigned notes = 0; double lfo = 0;
     Decimator kickDown, bassDown; Svf kickTone, kickCut; std::array<Smooth, P_COUNT> live {}; int tick = 0; float kickAir = 0, bassAir = 0;
     Dirt kickDirt, bassDirt; Tone kickShape, bassShape; Split kickLow1, bassLow1, roomSmooth; Turn turn; Limiter limiter; Smooth crossover, boost, phase, push, limitOn; Smooth kickDrive, kickOpen, kickGain, bassDrive, bassGain, cutoff, resonance, master, bend;
@@ -36,7 +36,7 @@ struct Engine::Impl {
     void targets() {
         std::copy_n (knobs, P_COUNT, p); if (place >= 0) for (const auto& m : loop().motions) if (const float v = Pattern::valueAt (m, place); v >= 0) p[m.param] = toReal (m.param, v);
         for (const auto& o : own) for (int i = 0; i < o.count; ++i) p[o.values[(size_t) i].first] = o.values[(size_t) i].second;
-        kickDrive.goal = p[K_DRIVE]; kickOpen.goal = std::log2 (p[K_LOWPASS]); kickGain.goal = dbToGain (p[K_LEVEL]);
+        drumGain.goal = dbToGain (p[D_LEVEL]); drumDirt.set (p[D_DRIVE]); kickDrive.goal = p[K_DRIVE]; kickOpen.goal = std::log2 (p[K_LOWPASS]); kickGain.goal = dbToGain (p[K_LEVEL]);
         bassDrive.goal = p[B_DRIVE]; bassGain.goal = dbToGain (p[B_LEVEL]); cutoff.goal = std::log2 (p[B_CUTOFF]); resonance.goal = p[B_RES]; master.goal = dbToGain (p[M_LEVEL]);
         crossover.goal = std::log2 (p[X_FREQ]); boost.goal = p[X_BOOST]; phase.goal = p[X_PHASE]; push.goal = dbToGain (12 * p[M_LIMIT]); limitOn.goal = p[M_LIMIT] > 0 ? 1.f : 0.f; for (int i : kLive) live[(size_t) i].goal = p[i];
     }
@@ -50,6 +50,11 @@ struct Engine::Impl {
     }
     void hitBass (float note, float velocity, float seconds = 0) {
         const float from = basses[bassNow].active() ? basses[bassNow].pitch() : note; basses[bassNow].stop(); bassNow ^= 1; basses[bassNow].start (note, from, velocity, notes++, p, sound[bassSample], fast, seconds);
+    }
+    void hitDrum (DrumKind kind, float semitones, float velocity, float seconds) {
+        for (auto& d : drums) if (d.active() && d.kind() == kind) d.stop();          // one skin of each: a roll does not pile up
+        size_t free = 0; for (size_t i = 0; i < drums.size(); ++i) { const size_t k = ((size_t) drumNow + 1 + i) % drums.size(); if (i == 0 || ! drums[k].active()) { free = k; if (! drums[k].active()) break; } }
+        drumNow = (int) free; drums[free].start (kind, semitones + p[D_TUNE], velocity, seconds, p[D_DECAY], (float) rate);
     }
     float at (int i) const { return live[(size_t) i].now; }
     void shape() {                                                      // the settings of the filters follow the knobs every 16 samples
@@ -87,7 +92,9 @@ struct Engine::Impl {
             const float hzSplit = std::exp2 (crossover.next()); kickLow1.tune (hzSplit, (float) rate); bassLow1.tune (hzSplit, (float) rate);
             const float room = std::min (1.f, roomSmooth.low (std::max (kicks[0].loudness(), kicks[1].loudness()))), kickLow = kickLow1.low (kick), bassLow = bassLow1.low (bass);
             bass -= amount * room * bassLow; const float under = kickLow + bassLow * (1 - amount * room), lift = amount * .7f * std::tanh (under * 1.4f);
-            const float on = limitOn.next(), gain = master.next(), mid = (kick + bass + lift) * gain, side = (kickSide + bassSide) * gain; float l = mid + side, r = mid - side; limiter.process (l, r, push.next(), on); L[i] = l = safety (l); R[i] = r = safety (r);
+            float drum = 0, drumSide = 0; for (auto& d : drums) if (d.active()) { const float x = d.next(); drum += x; drumSide += x * d.side(); }
+            { const float dg = muted[2] ? 0 : drumGain.next(), bent = drumDirt.process (drum) * dg, wide = drumSide * dg; auto* late = drumLate.data() + 2 * drumAt; drum = late[0]; drumSide = late[1]; late[0] = bent; late[1] = wide; drumAt = drumAt + 1 == Decimator::kDelay ? 0 : drumAt + 1; }      // as late as the filters make kick and bass
+            const float on = limitOn.next(), gain = master.next(), mid = (kick + bass + lift + drum) * gain, side = (kickSide + bassSide + drumSide) * gain; float l = mid + side, r = mid - side; limiter.process (l, r, push.next(), on); L[i] = l = safety (l); R[i] = r = safety (r);
             topKick = std::max (topKick, std::abs (kick)); topBass = std::max (topBass, std::abs (bass)); topOut = std::max ({ topOut, std::abs (l), std::abs (r) });
             cut = std::max (cut, on * limiter.cut());
         }
@@ -101,8 +108,8 @@ int Engine::latency (double sr) { return Decimator::kDelay + Limiter::latency (s
 
 void Engine::prepare (double sr) {
     auto& e = *impl; e.rate = sr; e.fast = (float) (sr * kOversample);
-    for (auto* s : { &e.kickDrive, &e.kickGain, &e.bassDrive, &e.bassGain, &e.kickOpen, &e.cutoff, &e.resonance, &e.bend, &e.master, &e.crossover, &e.boost, &e.phase, &e.push, &e.limitOn }) s->prepare ((float) sr, .005f);
-    e.targets(); for (auto* s : { &e.kickDrive, &e.kickGain, &e.bassDrive, &e.bassGain, &e.kickOpen, &e.cutoff, &e.resonance, &e.master, &e.crossover, &e.boost, &e.phase, &e.push, &e.limitOn }) s->jump (s->goal);
+    for (auto* s : { &e.drumGain, &e.kickDrive, &e.kickGain, &e.bassDrive, &e.bassGain, &e.kickOpen, &e.cutoff, &e.resonance, &e.bend, &e.master, &e.crossover, &e.boost, &e.phase, &e.push, &e.limitOn }) s->prepare ((float) sr, .005f);
+    e.targets(); for (auto* s : { &e.drumGain, &e.kickDrive, &e.kickGain, &e.bassDrive, &e.bassGain, &e.kickOpen, &e.cutoff, &e.resonance, &e.master, &e.crossover, &e.boost, &e.phase, &e.push, &e.limitOn }) s->jump (s->goal);
     for (int i : kLive) { auto& s = e.live[(size_t) i]; s.prepare ((float) sr, .005f); s.jump (s.goal); }
     for (auto* d : { &e.kickDirt, &e.bassDirt }) d->prepare (e.fast);
     for (auto* t : { &e.kickShape, &e.bassShape }) t->prepare ((float) sr);
@@ -110,7 +117,7 @@ void Engine::prepare (double sr) {
     e.bend.jump (0); e.kickDown.reset(); e.bassDown.reset(); e.kickTone.reset(); e.limiter.prepare (sr); e.roomSmooth.tune (80, (float) sr); for (auto* s : { &e.kickLow1, &e.bassLow1, &e.roomSmooth, &e.turn.split }) s->z = 0; e.groove.reset(); e.ownClock = 0; panic();
 }
 void Engine::panic() {
-    auto& e = *impl; for (auto& k : e.kicks) k = {}; for (auto& b : e.basses) b.reset();
+    auto& e = *impl; for (auto& k : e.kicks) k = {}; for (auto& b : e.basses) b.reset(); for (auto& d : e.drums) d.reset(); e.drumLate.fill (0);
     e.changeSamples();
 }
 void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) { impl->knobs[i] = sanitise (i, v); impl->targets(); } }
@@ -124,7 +131,7 @@ void Engine::noteOn (int note, float velocity) {
 void Engine::noteOff (int note) { if (note == impl->held) { impl->endBass(); impl->held = -1; } }
 void Engine::bend (float semitones) { impl->bend.goal = semitones; }
 void Engine::releaseAll() { impl->endBass(); impl->held = -1; }
-void Engine::mute (bool kick, bool bass) { impl->muted[0] = kick; impl->muted[1] = bass; }
+void Engine::mute (bool kick, bool bass, bool drums) { impl->muted[0] = kick; impl->muted[1] = bass; impl->muted[2] = drums; }
 void Engine::setPattern (PatternPtr p, int slot) {
     if (slot < 0 || slot >= kSlots) return;
     auto& e = *impl; const std::lock_guard hold (e.shelf); auto& wanted = e.wantedLoop[slot]; auto& kept = e.keptLoops[slot]; const auto* now = wanted.load(); if (e.settledLoop[slot].load (std::memory_order_acquire) == now) std::erase_if (kept, [now] (const PatternPtr& k) { return k.get() != now; });
@@ -141,18 +148,19 @@ void Engine::setSample (Slot slot, SamplePtr s) {
 
 void Engine::render (float* L, float* R, int total) {
     auto& e = *impl; e.changeSamples(); const double perSample = e.bpm / 60 / e.rate; const bool own = ! e.hostPlaying && e.wantPreview, rolling = own || e.hostPlaying;
-    if (! rolling && e.wasRolling) { e.groove.reset(); if (e.held < 0) e.endBass(); e.place = -1; e.own[0].count = e.own[1].count = 0; e.targets(); }
+    if (! rolling && e.wasRolling) { e.groove.reset(); for (auto& d : e.drums) if (d.kind() == DrumKind::riser) d.stop(); if (e.held < 0) e.endBass(); e.place = -1; e.own[0].count = e.own[1].count = 0; e.targets(); }
     if (own && ! e.wasRolling) e.ownClock = 0;
     e.wasRolling = rolling;
     for (int done = 0; done < total;) {
         const int n = std::min (Impl::kChunk, total - done); int count = 0; const double at = own ? e.ownClock : e.quarters;
         const auto& loop = e.loop(); if (rolling) { const double turn = loop.ticks(), tick = at * Pattern::kBeat, was = e.place; e.place = tick - std::floor (tick / turn) * turn; if (! loop.motions.empty()) e.targets(); else if (was < 0) e.targets(); }
-        if (rolling) count = e.groove.run (loop, { e.p[G_GATE], e.p[G_SWING], e.p[G_HUMAN], e.rate }, at, perSample, n, e.events);
+        if (rolling) count = e.groove.run (loop, { e.p[G_GATE], e.p[G_SWING], e.p[G_HUMAN], e.rate, e.p[G_FILL] }, at, perSample, n, e.events);
         int pos = 0;
         for (int i = 0; i < count; ++i) {
             const auto& ev = e.events[(size_t) i];
             if (ev.offset > pos) { e.render (L + done + pos, R + done + pos, ev.offset - pos); pos = ev.offset; }
-            if (ev.kind == GrooveEvent::kick) { e.wear (0, &loop, ev.look); e.hitKick (ev.velocity, 0); }
+            if (ev.kind == GrooveEvent::drum) e.hitDrum ((DrumKind) ev.drumKind, (float) ev.pitch, ev.velocity, (float) (ev.length * 60 / e.bpm));
+            else if (ev.kind == GrooveEvent::kick) { e.wear (0, &loop, ev.look); e.hitKick (ev.velocity, 0); }
             else if (e.held < 0) { if (ev.kind == GrooveEvent::bass) { std::copy_n (e.p, P_COUNT, e.before); e.wear (1, &loop, ev.look); e.hitBass (e.p[B_ROOT] + (float) ev.pitch, ev.velocity, (float) (ev.length * 60 / e.bpm)); } else e.endBass(); }      // a key held on the keyboard takes the bass over
         }
         if (n > pos) e.render (L + done + pos, R + done + pos, n - pos);
@@ -166,7 +174,7 @@ void Engine::meters (float* out) {
 
 Export renderLoop (const float* params, double bpm, double sr, Export::What what, PatternPtr pattern, SamplePtr kickSample, SamplePtr bassSample) {
     Engine e; e.loadState (params); e.setSample (Engine::kickSample, std::move (kickSample)); e.setSample (Engine::bassSample, std::move (bassSample)); const int bars = pattern ? pattern->bars : 1; e.setPattern (std::move (pattern));
-    e.setParam (G_SLOT, 0); e.mute (what == Export::bass, what == Export::kick);
+    e.setParam (G_SLOT, 0); e.mute (what == Export::bass, what == Export::kick, what != Export::full);
     e.prepare (sr); const double exact = bars * 4 * 60 / bpm * sr; const auto n = (int) std::lround (exact); const int skip = n + Engine::latency (sr);       // the first turn is only there for what it leaves ringing
     Export x; x.left.resize ((size_t) (skip + n)); x.right.resize (x.left.size()); e.transport (bpm, 0, true); e.render (x.left.data(), x.right.data(), skip + n);
     for (auto* c : { &x.left, &x.right }) c->erase (c->begin(), c->begin() + skip);

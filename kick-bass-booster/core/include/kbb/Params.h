@@ -24,6 +24,7 @@ enum Param : int {
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion
     B_WIDTH, B_PAN, B_MONO, B_POLARITY, B_LEVEL,                    // bass: stereo and output
     G_GROOVE, G_SLOT, G_GATE, G_SWING, G_HUMAN,                                               // built-in groove
+    G_FILL, D_LEVEL, D_TUNE, D_DECAY, D_DRIVE,                      // fills: how much of them plays, and their drums
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
     M_LEVEL, M_LIMIT,
     P_COUNT

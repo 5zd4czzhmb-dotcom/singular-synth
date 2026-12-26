@@ -8,7 +8,7 @@
 <div id="stage">
   <header>
     <img id="logo" src="ART_TITLE" alt="Kick Bass Booster">
-    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button></nav>
+    <nav aria-label="Pages"><button type="button" data-page="main">MAIN</button><button type="button" data-page="kick">KICK</button><button type="button" data-page="bass">BASS</button><button type="button" data-page="pattern">PATTERN</button><button type="button" data-page="fills">FILLS</button></nav>
     <div id="clock"><label class="tempo"><span><input id="bpm" type="number" min="60" max="300" step="1" aria-label="Tempo in BPM">BPM</span><small id="source">Your tempo</small></label>
     <button type="button" id="play">Play</button><button type="button" id="undo">Undo</button><button type="button" id="redo">Redo</button></div>
   </header>
@@ -53,12 +53,20 @@
       <div class="panel edit"><div class="head"><h2 id="pbar"></h2><span class="hint" id="pinfo"></span><select id="pcurve" aria-label="What is edited: the notes, or the curve of a control"></select><div class="seg" id="perase" role="group" aria-label="Pen" hidden></div></div><canvas data-draw="strip" aria-label="Overview of the loop: choose a bar" role="img"></canvas><canvas data-draw="editor" tabindex="0" aria-label="Kicks and basses. Arrow keys move the chosen note, Delete removes it"></canvas></div>
       <div class="groups"><div class="panel detail"><div class="seg stack" id="ptab" role="group" aria-label="Page of controls"></div>
         <div class="row" data-tab="note"><div class="knobs" id="pnote"></div><button type="button" data-tool="remove">Delete</button></div>
-        <div class="row" data-tab="sound"><div class="fields"><select id="ppreset0" aria-label="Kick of the chosen notes"></select><select id="ppreset1" aria-label="Bass of the chosen notes"></select><select id="ptypeOf" aria-label="Bass type of the chosen notes"></select><div class="seg"><button type="button" id="preverse">Reverse</button><button type="button" id="preset">Reset</button></div></div><div class="knobs" id="plook0"></div><div class="knobs" id="plook1"></div></div>
+        <div class="row" data-tab="sound"><div class="fields"><select id="ppreset0" aria-label="Kick of the chosen notes"></select><select id="ppreset1" aria-label="Bass of the chosen notes"></select><select id="ptypeOf" aria-label="Bass type of the chosen notes"></select><select id="pdrum" aria-label="Drum of the chosen notes" hidden></select><div class="seg" id="plooks"><button type="button" id="preverse">Reverse</button><button type="button" id="preset">Reset</button></div></div><div class="knobs" id="plook0"></div><div class="knobs" id="plook1"></div></div>
         <div class="row" data-tab="groove"><div class="knobs" data-knobs="b_root:Note g_gate g_swing g_human"></div></div>
         <div class="seg two-by" id="pscope" role="group" aria-label="What a change applies to"></div></div></div>
       <div class="groups last"><div class="panel"><h2>THIS BAR</h2><div class="seg"><button type="button" data-tool="copy">Copy</button><button type="button" data-tool="paste">Paste</button><button type="button" data-tool="clear">Clear</button><button type="button" data-tool="vary">Vary</button></div></div>
         <div class="panel"><h2>LOOPS</h2><div class="row"><div class="seg" id="pslot" role="group" aria-label="Which loop plays"></div><button type="button" data-tool="double">Double</button></div></div>
-        <div class="panel"><h2>EXPORT WAV</h2><div class="seg"><button type="button" data-export="all">Kick, bass, both (zip)</button><button type="button" data-export="kick">Kick</button><button type="button" data-export="bass">Bass</button><button type="button" data-export="both">Kick + bass</button></div></div></div>
+        <div class="panel"><h2>EXPORT WAV</h2><div class="seg"><button type="button" data-export="all">All parts and full mix (zip)</button><button type="button" data-export="kick">Kick</button><button type="button" data-export="bass">Bass</button><button type="button" data-export="both">Kick + bass</button><button type="button" data-export="full">Full</button></div></div></div>
+    </section>
+    <section class="page" id="fills">
+      <div class="panel"><div class="seg" id="ftype" role="group" aria-label="Type of fill"></div></div>
+      <div class="panel edit"><div class="head"><h2 id="fwhere"></h2><span class="hint" id="finfo"></span></div><canvas data-draw="fills" role="img" aria-label="The loop and its fills: tap to choose a place, or a fill"></canvas></div>
+      <div class="groups"><div class="panel"><h2>SHAPE</h2><div class="row"><div class="fields"><span class="hint">Length in bars</span><div class="seg" id="flength" role="group" aria-label="Length in bars"></div><select id="fsound" aria-label="Drum of the fill"></select></div><div class="knobs" id="fshape"></div><button type="button" id="fagain">Another one</button></div></div>
+        <div class="panel"><h2>DRUMS</h2><div class="knobs" data-knobs="g_fill:Fills d_level:Volume d_tune:Pitch d_decay:Length d_drive:Drive"></div></div></div>
+      <div class="groups last"><div class="panel"><h2>HOW IT LIES ON THE LOOP</h2><div class="seg" id="fmodeOf" role="group" aria-label="How the fill lies on the loop"></div></div>
+        <div class="panel act"><div class="seg"><button type="button" id="flisten">Listen</button><button type="button" id="finsert">Insert</button><button type="button" id="fedit">Edit its notes</button></div></div></div>
     </section>
   </main>
 </div>

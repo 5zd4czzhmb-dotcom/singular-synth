@@ -110,6 +110,12 @@ const std::vector<ParamInfo>& paramTable() {
         { "g_swing",   "GROOVE", "Swing",     "%", 0, 1, 0 },
         { "g_human",   "GROOVE", "Humanize",  "%", 0, 1, 0 },
 
+        { "g_fill",    "FILLS", "Fill Amount", "%", 0, 1, 1 },
+        { "d_level",   "DRUMS", "Drum Volume", "dB", -60, 6, -6 },
+        { "d_tune",    "DRUMS", "Drum Pitch", "st", -12, 12, 0 },
+        { "d_decay",   "DRUMS", "Drum Length", "x", .3f, 3, 1, exponential },
+        { "d_drive",   "DRUMS", "Drum Drive", "%", 0, 1, .15f },
+
         { "x_freq",    "BLEND", "Crossover Frequency", "Hz", 40, 400, 110, exponential },
         { "x_boost",   "BLEND", "Booster",    "%", 0, 1, 0 },
         { "x_phase",   "BLEND", "Bass Phase", "deg", 0, 180, 0 },

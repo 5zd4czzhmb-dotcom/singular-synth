@@ -78,9 +78,9 @@ std::vector<int> KbbProcessor::takeChangesForUi() { std::vector<int> out; take (
 
 /** Loops name parameters by number, and numbers may change from a version to the next: projects keep the ids next to them. Puts the numbers of this version in place of those of `ids`. */
 static juce::var renumber (const juce::var& v, const juce::var& ids) {
-    const auto* a = v.getArray(); const auto* names = ids.getArray(); if (a == nullptr || names == nullptr || a->isEmpty() || (double) a->getReference (0) != -2) return v;
+    const auto* a = v.getArray(); const auto* names = ids.getArray(); if (a == nullptr || names == nullptr || a->isEmpty() || (double) a->getReference (0) > -2) return v;
     auto d = *a; const int n = d.size(); const auto number = [&] (int at) { if (at < n) d.set (at, findParam ((*names)[(int) d[at]].toString().toStdString())); }; const auto size = [&] (int at) { return at < n ? juce::jlimit (0, 100000, (int) d[at]) : 0; };
-    int i = 3 + 8 * size (2); for (int looks = size (i++); looks > 0 && i < n; --looks) for (int k = size (i++); k > 0; --k, i += 2) number (i);
+    int i = 3 + ((double) d[0] == -3 ? 9 : 8) * size (2); for (int looks = size (i++); looks > 0 && i < n; --looks) for (int k = size (i++); k > 0; --k, i += 2) number (i);
     for (int motions = size (i++); motions > 0 && i < n; --motions) { number (i); i += 2 + 2 * size (i + 1); }
     return d;
 }
