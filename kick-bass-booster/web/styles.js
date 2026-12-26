@@ -26,6 +26,14 @@ const FLOOR = "x...x...x...x...", STYLE_PATTERNS = [
   ["Psycore", "Double Hammer", "x...x...x...x.:.", ".0r0.0r0.0r0.r.r"],
   ["Psycore", "No Mercy", `x...x...x...x...|x.x.x.x.x.x.::::`, ".r0r.r0r.r0r.t0t|.0.0.0.0.r.r...."],
   ["Psycore", "Torn Bar", "x...x..x..x.x...", ".000.r0.0r.0.q.q"],
+  ["Hypnotic", "Slow Hinge", FLOOR, "..0_..0_..,0..0_"],
+  ["Hypnotic", "Late Answer", `${FLOOR}|${FLOOR}`, "..0_..0_..0_..00|..0_..0_..0_.v.."],
+  ["Hypnotic", "Under Water", `${FLOOR}|${FLOOR}`, ".,0_.,0_.,0_.,0_|.,0_.,0_.,3_.,0_"],
+  ["Hypnotic", "Eight Bar Drift", Array(8).fill(FLOOR).join("|"), "..0_..0_..0_..0_|..0_..0_..0_..,0|..0_..0_..0_..0_|..0_..0_..3_..0_|..0_..0_..0_..0_|..0_..0_..0_..,0|..0_..0_..5_..3_|..0_..0_..0_...."],
+  ["Experimental", "Loose Contact", "x...x..x..x.x...", "..0,.0..,..r..0."],
+  ["Experimental", "Five Against Four", FLOOR, "..0..0...0.,..0."],
+  ["Experimental", "Buffer Error", `${FLOOR}|x...x...x.:.....`, ".0.t.0.0.0.r.0.0|.0.t.0.0.....tqq"],
+  ["Experimental", "Bent Thirds", "x..x..x..x..|x..x..x..xo.", ".0c.0..6..0r|.0c.0..6...."],
 ].map(([style, name, kicks, basses]) => ({ style, name, kicks, basses }));
 /** The notes a pattern stands for. */
 function writeStyle({ kicks, basses }) {
@@ -48,6 +56,8 @@ const STYLE_FILLS = [
   fillIdea("Darkpsy", "Dead Air", 9, 1920, .8, 0), fillIdea("Darkpsy", "Skull Roll", 0, 1920, .8, .55), fillIdea("Darkpsy", "Low Toms", 3, 1920, .85, .35),
   fillIdea("Hi-Tech", "Short Circuit", 7, 960, .85, .9), fillIdea("Hi-Tech", "Bullet Bass", 5, 1920, .8, .85), fillIdea("Hi-Tech", "Laser Snares", 2, 1920, .85, .95, 6),
   fillIdea("Psycore", "Jackhammer", 0, 3840, 1, .9), fillIdea("Psycore", "Stuck Machine", 8, 1920, 1, .7), fillIdea("Psycore", "Total Failure", 7, 3840, 1, .8),
+  fillIdea("Hypnotic", "One Breath", 9, 960, .4, 0), fillIdea("Hypnotic", "Distant Toms", 3, 3840, .3, .25, 0, false), fillIdea("Hypnotic", "Slow Sink", 11, 7680, .35, .2),
+  fillIdea("Experimental", "Bad Buffer", 8, 960, .9, .95), fillIdea("Experimental", "Lost Packets", 7, 1920, .65, .5), fillIdea("Experimental", "Wrong Way", 6, 1920, .9, .4),
 ];
 /** The idea a fill was made from, as long as nobody has changed it. */
 const ideaOf = (f) => STYLE_FILLS.findIndex((s) => ["type", "length", "intensity", "density", "sound", "replace"].every((k) => s[k] === f[k]));

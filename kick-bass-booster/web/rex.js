@@ -20,10 +20,10 @@ void main(){
   col+=vec3(1.,.3,.2)*lum*(flash*.55+glow*.12)*smoothstep(190.,40.,x);
   col+=vec3(1.,.25,.2)*wave*.16;
   float a=t.a;
-  for(int i=0;i<16;i++){float n=float(i),life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(243.+(hash(n+40.)-.5)*70.,222.)+vec2(sin(way)*190.,-cos(way)*150.)*life*(.5+hash(n+60.))+vec2(0.,70.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
+  if(ring<1.4)for(int i=0;i<16;i++){float n=float(i),life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(243.+(hash(n+40.)-.5)*70.,222.)+vec2(sin(way)*190.,-cos(way)*150.)*life*(.5+hash(n+60.))+vec2(0.,70.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
   a=max(a,0.);gl_FragColor=vec4(min(col,1.)*a,a);
 }`;
-const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], own: 0, awake: false, count: 0 };
+const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
 function buildRex() {
   const img = $("#rex img"), c = $("#rex canvas"), gl = c.getContext("webgl", { alpha: true, antialias: false }); if (!gl) return;                        // without WebGL the picture itself moves, see drawRex
   const part = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); return s; };
@@ -48,8 +48,10 @@ function drawRex(now) {
   if (page !== "main" || !rex.awake) return; const t = (now - rex.hit) / 1000, bite = t < .035 ? t / .035 : t < .07 ? 1 : Math.exp(-(t - .07) / .075), quiet = calmly.matches ? 0 : 1;
   if (now - rex.held > 110) rex.hold *= .86; const kick = rex.bite * bite, want = Math.max(kick, rex.hold); rex.jaw += (want - rex.jaw) * (want > rex.jaw ? .75 : .5); rex.lift += (kick - rex.lift) * .55;
   const ring = Math.min(1.2, t / .55), glow = Math.max(rex.jaw, rex.hold * 1.3), flash = rex.bite * Math.exp(-t / .09), still = rex.jaw < .004 && ring >= 1.2 && rex.hold < .004; if (still) { rex.jaw = rex.lift = rex.hold = 0; rex.awake = false; }
-  if (!rex.gl) { $("#rex img").style.transform = `scale(${1 + .05 * rex.lift * quiet}) rotate(${rex.lean * rex.lift * quiet}deg)`; $("#rex img").style.filter = `brightness(${1 + .5 * flash}) saturate(${1 + glow})`; return; }
-  const gl = rex.gl, c = gl.canvas, k = Math.min(1.5, (devicePixelRatio || 1) * scale), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  if (!rex.gl) { $("#rex img").style.transform = `scale(${1 + (.05 * rex.lift + .03 * rex.jaw) * quiet}) rotate(${rex.lean * rex.lift * quiet}deg)`; $("#rex img").style.filter = `brightness(${1 + .5 * flash}) saturate(${1 + glow})`; return; }
+  // a machine without a graphics card gets fewer points, then the plain picture that moves: the sound and the rest of the window come first
+  const step = now - rex.drew; rex.drew = now; if (step < 400) rex.took += (step - rex.took) * .15; if (rex.took > 45) { rex.took = 16; rex.fine /= 2; if (rex.fine < .5) { rex.gl = null; $("#rex canvas").hidden = true; $("#rex img").style.opacity = 1; return; } }
+  const gl = rex.gl, c = gl.canvas, k = Math.min(rex.fine, (devicePixelRatio || 1) * scale), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", 25 * rex.jaw * quiet); u("lift", rex.lift * quiet); u("tilt", rex.lean * .022 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("ring", quiet ? ring : 1.2); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 

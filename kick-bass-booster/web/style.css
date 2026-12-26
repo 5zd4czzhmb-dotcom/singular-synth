@@ -35,7 +35,7 @@ h2{margin:0;font-size:14px;font-weight:600;letter-spacing:.03em;color:var(--dim)
 article.kick h2{color:var(--bone)}article.bass h2{color:#ff5f62}
 .strip{width:308px;height:26px;background:url(ART_STRIP) 0 0/100% 100%}
 .seg{display:flex;gap:7px}.seg button{flex:1 1 auto}
-#styles button{flex:1 1 0;min-height:36px;font-size:15px;position:relative}
+#styles button{flex:1 1 auto;min-height:36px;font-size:14.5px;position:relative;padding:0 10px 0 26px}
 #styles button::before{content:"";position:absolute;left:12px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:#5a1b20;box-shadow:0 0 0 2px #0c0a0a,0 0 0 3px #564c4c}
 #styles button[aria-pressed=true]::before{background:#ff6a66;box-shadow:0 0 0 2px #0c0a0a,0 0 0 3px #7c4a4a,0 0 10px #ff4a4a}
 .trio{display:flex;height:392px;position:relative}
@@ -118,7 +118,7 @@ input[type=search],input[type=text]{background:#141011;color:#f4ece0;border:1px 
 .phone .panel{--b:44px!important;padding:16px 18px 20px;height:auto}
 .phone .trio,.phone .top,.phone .groups{flex-direction:column;height:auto;gap:8px}
 .phone .trio>article{width:auto}.phone .middle{order:-1;padding-top:200px;flex:none}.phone #main.keys .trio{display:contents}.phone #main.keys .trio>article{order:3}.phone #main.keys .middle{order:1}.phone #main.keys #styles{order:0}.phone #main.keys .sequence{order:2}.phone #main.keys .cross{display:none}.phone #main.keys .bar{order:2;display:grid;grid-template-columns:1fr 1fr}.phone #main.keys .bar .seg,.phone #main.keys .bar .hint{grid-column:1/3}.phone #rex{width:390px;height:223px;margin-left:-195px}.phone #keyboard{flex:1 0 100%;height:150px;gap:6px}.phone #lower,.phone #higher{width:34px;padding:0;flex:none}.phone .kickkey{width:66px;font-size:14px}
-.phone #styles{display:grid;grid-template-columns:repeat(3,1fr)}.phone #styles button{padding:0 4px 0 22px;font-size:12px;letter-spacing:0;min-height:44px}.phone #styles button::before{left:8px}
+.phone #styles{display:grid;grid-template-columns:repeat(6,1fr)}.phone #styles button{grid-column:span 2}.phone #styles button:nth-child(n+7){grid-column:span 3}.phone #styles button{padding:0 4px 0 22px;font-size:12px;letter-spacing:0;min-height:44px}.phone #styles button::before{left:8px}
 .phone .strip{width:220px}
 .phone .bar{flex-direction:column;align-items:stretch;gap:8px}.phone .bar .seg{width:auto;gap:5px}.phone .seg button{padding:0 4px;min-height:44px;font-size:13px}
 .phone .lanes{flex-wrap:wrap}.phone .lanes>canvas{flex:1 0 100%;height:150px}.phone .out{flex-direction:row;flex:1;justify-content:flex-start}.phone .level canvas{height:80px;flex:none}

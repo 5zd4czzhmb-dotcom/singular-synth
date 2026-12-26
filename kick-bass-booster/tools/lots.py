@@ -56,8 +56,11 @@ for s in chosen:
                  "click": {"amount": round(v["k_click"], 3), "ms_to_minus_60_db": 11 if v["k_click"] else 0}, "saturation_before_sub": {i: round(v[i], 3) for i in ("k_drive", "k_sat", "k_clip", "k_fold") if v[i]}, "highpass_hz": round(v["k_highpass"], 1), "settings": pick("k_")},
         "bass": {"id": basses[s["bass"]], "name": s["bass"], "generator": choice("b_type"), "wave": choice("b_wave"), "note_hz": round(440 * 2 ** ((v["b_root"] - 69) / 12), 2),
                  "fm": {"ratio": round(v["b_ratio"], 3), "amount": round(v["b_fm"], 3), "index_clamp_cycles": 1.2} if v["b_fm"] else None,
-                 "filter": {"mode": choice("b_fmode"), "topology": "4-pole ladder, saturated loop", "slope_db_per_octave": 24, "cutoff_hz": round(v["b_cutoff"]), "envelope_octaves": round(v["b_fenv"], 2), "envelope_ms": round(v["b_ftime"], 1), "envelope_curve": "exponential", "resonance": round(v["b_res"], 3), "keyboard_tracking": "none"},
+                 "filter": {"mode": choice("b_fmode"), "topology": "diode ladder, 4 coupled poles" if v["b_circuit"] else "4-pole ladder, saturated loop", "slope_db_per_octave": 24, "cutoff_hz": round(v["b_cutoff"]), "envelope_octaves": round(v["b_fenv"], 2), "envelope_ms": round(v["b_ftime"], 1), "envelope_curve": "exponential", "resonance": round(v["b_res"], 3), "keyboard_tracking": "none"},
                  "notch": {"topology": "state variable", "depth": round(v["b_notch"], 2), "hz": round(v["b_nfreq"]), "moved_by": "Movement"} if v["b_notch"] else None,
+                 "comb": {"feedback": round(.93 * v["b_comb"], 3), "feedback_clamp": "0.93, tanh in the loop", "tuned_to_note_times": round(v["b_ctune"], 2)} if v["b_comb"] else None,
+                 "vowel": {"topology": "3 formant band filters", "depth": round(v["b_vowel"], 2), "position_a_to_u": round(v["b_vpos"], 2), "moved_by": "Movement"} if v["b_vowel"] else None,
+                 "grains": {"amount": round(v["b_grain"], 2), "size_ms": round(v["b_gsize"], 1), "pitch_semitones": round(v["b_gpitch"], 1), "low_end": "kept whole under 110 Hz"} if v["b_grain"] else None,
                  "movement": {"amount": round(v["b_move"], 2), "hz": round(v["b_mrate"], 2), "sync": "free"} if v["b_move"] else None,
                  "attack_ms": round(v["b_attack"], 2), "gate_ms": round(step * v["g_gate"], 1), "release_ms": round(v["b_release"], 1), "length": part(step * v["g_gate"] + v["b_release"]), "phase_reset": "every note", "dc_blocker": bool(v["b_dc"]), "settings": pick("b_")},
         "together": {"first_bass_note_after_kick_ms": round(step * {0: 0, 1: 2, 2: 1, 3: 2, 4: 2 / 3 * 1}[int(v["g_groove"])], 1), "booster": round(v["x_boost"], 2), "bass_phase_deg": round(v["x_phase"]), "bass_inverted": bool(v["b_polarity"]), "headroom_before_limiter_db": round(-a["peak_db"], 1), "oversampling": "4x"},
@@ -66,9 +69,9 @@ out.mkdir(parents=True, exist_ok=True)
 save = lambda name, x: (out / name).write_text(json.dumps(x, indent=1, ensure_ascii=False) + "\n")
 save("index.json", index); save(f"{lot}.json", {"lot": lot, "presets": sheets})
 ok = lambda good, text: f"{text} {'✓' if good else '⚠'}"
-rows = [f"| ID | Preset | BPM | 1/16 | Kick | Collision grave (à {fast}) | DC | Aliasing | Lisibilité (à {fast}) | Marge crête |", "|---|---|---|---|---|---|---|---|---|---|"]
+rows = [f"| ID | Preset | BPM | 1/16 | Kick | Collision grave (à {fast}) | DC | Aliasing | Lisibilité (à {fast}) | Boue bas-médium | Dureté | Résonance | Marge crête |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 for s in sheets:
     a = s["audit"]
-    rows.append(f'| {s["id"]} | {s["name"]} | {s["bpm"]:g} | {a["step_ms"]} ms | {a["kick_ms"]} ms, {a["kick_steps"]} pas | ' + ok(max(a["collision_ms"], a["collision_fast_ms"]) <= 10, f'{a["collision_ms"]} ({a["collision_fast_ms"]}) ms') + " | " + ok(a["dc_db"] < -40, f'{a["dc_db"]} dB') + " | " + ok(a["alias_db"] < -60, f'{a["alias_db"]} dB') + " | " + ok(a["readable_fast_db"] > 12, f'{a["readable_db"]} ({a["readable_fast_db"]}) dB') + f' | {-a["peak_db"]} dB |')
+    rows.append(f'| {s["id"]} | {s["name"]} | {s["bpm"]:g} | {a["step_ms"]} ms | {a["kick_ms"]} ms, {a["kick_steps"]} pas | ' + ok(max(a["collision_ms"], a["collision_fast_ms"]) <= 10, f'{a["collision_ms"]} ({a["collision_fast_ms"]}) ms') + " | " + ok(a["dc_db"] < -40, f'{a["dc_db"]} dB') + " | " + ok(a["alias_db"] < -60, f'{a["alias_db"]} dB') + " | " + ok(a["readable_fast_db"] > 12, f'{a["readable_db"]} ({a["readable_fast_db"]}) dB') + " | " + ok(a["mud_db"] < -6, f'{a["mud_db"]} dB') + f' | {a["hard_db"]} dB | ' + ok(a["ring_db"] < 18, f'{a["ring_db"]} dB') + f' | {-a["peak_db"]} dB |')
 (out / f"{lot}-audit.md").write_text("\n".join(rows) + "\n")
 print("\n".join(rows))
