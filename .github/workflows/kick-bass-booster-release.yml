@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.9.1
-      RUN: 51999809292
+      VERSION: 0.10.0
+      RUN: 52017948355
     steps:
       - run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-Windows -D in; gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n window-Windows -D in; mv in/window.png in/window-Windows.png; unzip -l in/KICK-BASS-BOOSTER-Windows.zip
