@@ -1,5 +1,6 @@
 // Tests of the engine alone. Each one measures the sound that comes out.
 #include "kbb/Engine.h"
+#include "kbb/Match.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -216,15 +217,40 @@ static void starterTests() {
         const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const auto kick = previewKick (v.data()), bass = previewBass (v.data(), s.bpm); float a = 0, b = 0; for (float x : kick.wave) a = std::max (a, std::abs (x)); for (float x : bass.wave) b = std::max (b, std::abs (x));
         const float root = 440 * std::exp2 ((v[B_ROOT] - 69) / 12); check (std::abs (1200 * std::log2 (v[K_END] / root)) < 3, "%s: the kick ends on the root note of the bass, %.2f and %.2f Hz", std::string (s.style).c_str(), (double) v[K_END], (double) root);
         Engine e; e.loadState (v.data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true); const auto x = play (e, 96000); double rms = 0; for (float y : x) rms += y * y; rms = 10 * std::log10 (rms / (double) x.size());
-        const double beat = 60 / s.bpm; check (a > .45f && a < .95f && b > .2f && b < .75f && a > b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
+        const double beat = 60 / s.bpm; check (a > .36f && a < .95f && b > .2f && b < .75f && a > b && peak (x) < 1 && rms > -16 && rms < -7 && kick.seconds / 1.05 < beat * .75, "%s: kick %.2f, bass %.2f, loop peak %.2f, %.1f dB RMS, kick %.0f ms at %.1f Hz, bass at %.1f Hz", std::string (s.style).c_str(), (double) a, (double) b, (double) peak (x), rms, kick.seconds / 1.05 * 1000, (double) kick.strongest, (double) bass.strongest);
     }
     for (double sr : { 44100., 96000., 192000. }) { const auto a = song (starterValues (0), 48000), b = song (starterValues (0), sr); check (std::abs (peak (a) - peak (b)) < .03f, "same level at %.0f Hz: %.3f and %.3f", sr, (double) peak (b), (double) peak (a)); }
+}
+static void matchTests() {
+    const auto has = [] (const Match& m, std::string_view id) -> const Match::Advice* { for (const auto& a : m.advice) if (a.id == id) return &a; return nullptr; };
+    const auto apply = [] (std::vector<float> v, const Match::Advice& a) { for (auto [i, x] : a.values) v[(size_t) i] = x; return v; };
+    for (int k = 0; k < (int) starters().size(); ++k) {
+        const auto& s = starters()[(size_t) k]; const auto v = starterValues (k); const std::string name (s.kick); const auto m = Match::of (v.data(), s.bpm); const auto& now = m.now;
+        check (m.advice.empty() && now.together > -.1f && std::abs (now.apart) < .1f, "%s + %s: nothing to correct, %.1f Hz on %.1f Hz, low ends %+.1f dB together, %.0f %% shared", name.c_str(), std::string (s.bass).c_str(), (double) now.kickHz, (double) now.bassHz, (double) now.together, (double) now.shared * 100);
+        // every advice is applied for real and measured again on the whole
+        const auto fault = [&] (const char* id, const char* what, auto spoil, auto cured) {
+            auto w = v; spoil (w); const auto bad = Match::of (w.data(), s.bpm); const auto* a = has (bad, id); if (a == nullptr) { check (false, "%s, %s: not noticed", name.c_str(), what); return; }
+            const auto then = Match::measure (apply (w, *a).data(), s.bpm); check (cured (then) && std::isfinite (a->after), "%s, %s: noticed and cured, %.2f then %.2f", name.c_str(), what, (double) a->before, (double) a->after);
+        };
+        fault ("tune", "kick 3 semitones too high", [] (auto& w) { w[K_END] *= 1.189f; }, [] (const auto& t) { return std::abs (t.apart) < .15f; });
+        fault ("tail", "kick far too long", [] (auto& w) { w[K_TAIL] *= 2.2f; w[K_DECAY] *= 2; w[K_SUSTAIN] = .8f; }, [] (const auto& t) { return t.shared < .45f; });
+        fault ("gate", "bass that never stops", [] (auto& w) { w[G_GATE] = 1; w[B_RELEASE] = 120; }, [] (const auto& t) { return t.bassLeft < -20; });
+        fault ("level", "bass too loud", [] (auto& w) { w[B_LEVEL] = 6; w[X_BOOST] = 0; w[B_SAT] = .4f; }, [] (const auto& t) { return t.kickRms - t.bassRms > -5.5f; });
+        fault ("peak", "output too hot", [] (auto& w) { w[M_LEVEL] = 6; }, [] (const Match::Measure& t) { return t.peak < -.5f && t.peak > -1.5f; });
+        if (now.shared > .15f) fault ("phase", "bass turned over", [] (auto& w) { w[B_POLARITY] = 1 - w[B_POLARITY]; }, [] (const auto& t) { return t.together > .5f; });
+    }
+    { auto v = starterValues (0); v[K_LOWPASS] = 500; v[K_CLICK] = v[K_PUNCH] = 0; v[B_CUTOFF] = 9000; v[B_BRIGHT] = 9; v[B_LEVEL] = -3; const auto m = Match::of (v.data(), 138); check (has (m, "bright") != nullptr && has (m, "bright")->after > has (m, "bright")->before, "a bass that covers the attack: its highs come down"); }
+    { auto v = starterValues (4); v[K_TAIL] *= 2.2f; v[K_DECAY] *= 2; v[K_SUSTAIN] = .8f; const auto m = Match::of (v.data(), 185); check (has (m, "share") != nullptr && has (m, "tail") != nullptr, "two ways are offered for a long kick: shorten it, or let the bass step back"); }
+    { auto v = starterValues (0); v[B_LEVEL] = -60; const auto m = Match::of (v.data(), 138); check (m.advice.empty(), "without a bass, nothing is claimed"); v[M_LEVEL] = std::nanf (""); check (! Match::of (v.data(), 138).json().empty(), "numbers that are not numbers are refused"); }
+    { Audio x; for (int i = 0; i < 9600; ++i) x.push_back (.8f * (float) (std::sin ((2 * std::numbers::pi) * 62 * i / 48000.) * std::exp (-i / 6000.))); const float* one = x.data(); const auto kick = Sample::make (&one, 1, 9600, 48000); auto v = starterValues (0); v[KS_SYNTH] = 0; v[KS_LEVEL] = 1;
+      const auto m = Match::of (v.data(), 138, kick); const auto* a = has (m, "tune"); check (a != nullptr && a->values.size() == 1 && a->values[0].first == KS_TUNE && std::abs (a->after) < .2f && std::abs (m.now.kickHz - 62) < 1.5f, "an imported kick at 62 Hz is heard at %.1f Hz and tuned to the bass", (double) m.now.kickHz); }
+    { const auto v = starterValues (3); const auto t = std::chrono::steady_clock::now(); for (int i = 0; i < 3; ++i) Match::of (v.data(), 158); const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t).count() / 3; check (ms < 1500, "one analysis: %.0f ms", ms); }
 }
 static void speedTest() {
     Engine e; e.loadState (starterValues (3).data()); e.prepare (48000); e.preview (true); const auto t = std::chrono::steady_clock::now(); play (e, 48000 * 10); const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count(); check (s < 2, "processor: %.1f %% of one core at 48 kHz", s * 10);
 }
 int main (int argc, char** argv) {                                      // without a name, everything runs
-    const std::pair<const char*, void (*)()> all[] { { "kick", kickTests }, { "bass", bassTests }, { "types", typeTests }, { "samples", sampleTests }, { "clicks", clickTests }, { "groove", grooveTests }, { "variations", variationTests }, { "fills", fillTests }, { "pattern", patternTests }, { "blend", blendTests }, { "parameters", parameterTests }, { "safety", safetyTests }, { "starters", starterTests }, { "speed", speedTest } };
+    const std::pair<const char*, void (*)()> all[] { { "kick", kickTests }, { "bass", bassTests }, { "types", typeTests }, { "samples", sampleTests }, { "clicks", clickTests }, { "groove", grooveTests }, { "variations", variationTests }, { "fills", fillTests }, { "pattern", patternTests }, { "blend", blendTests }, { "parameters", parameterTests }, { "safety", safetyTests }, { "starters", starterTests }, { "match", matchTests }, { "speed", speedTest } };
     for (auto& [name, run] : all) if (argc < 2 || std::string_view (argv[1]) == name) run();
     std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
 }
