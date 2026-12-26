@@ -18,6 +18,9 @@ Fait et testé automatiquement : 12 types de fills, de 1/4 de mesure à 2 mesure
 ## Phase 6, première partie : presets et assistant (0.6)
 Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, recherche, catégories, tags, favoris, récents, les siens), écoute dans la boucle avant de charger, chargement, sauvegarde, suppression, import et export en fichier, sons sur la même note proposés ensemble, presets personnels utilisables note par note dans la page Pattern. Assistant de compatibilité : note, niveaux, grave partagé, attaque, phase, crête, avec des conseils essayés et mesurés avant d'être proposés ; il ne change jamais rien seul. Il a montré que dix des douze paires de départ s'annulaient en partie dans le grave : leur phase est corrigée, et le volume de cinq d'entre elles est un peu plus bas.
 
+## T-Rex et mises à jour (0.9.1)
+Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
+
 ## Lots de presets (0.9)
 Objectif : 250 nouvelles paires sur huit styles, en petits lots passés à l'audit. Livré : lot ht-01 (HT_P06 à HT_P10). Ajoutés au moteur pour ces lots : filtre notch déplacé par Movement, DC blocker de la basse. Limites : pas de synthèse granulaire (approchée par une FM de rapport 0,5 et le notch), et les sons sont réglés par la mesure, pas à l'oreille.
 

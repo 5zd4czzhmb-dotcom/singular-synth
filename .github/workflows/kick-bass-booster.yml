@@ -50,14 +50,14 @@ jobs:
           W="$GITHUB_WORKSPACE"; if [ "$RUNNER_OS" = Windows ]; then W=$(cygpath -m "$W"); extra="-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$W/packages"; fi
           cmake -B "$W/b/plugin" -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_UI="$W/b/web/plugin.html" ${{ matrix.args }} $extra
       - name: Build
-        run: cmake --build ../b/plugin --config Release --parallel 4 --target KickBassBooster_VST3 kbb_host_test kbb_store_test
+        run: cmake --build ../b/plugin --config Release --parallel 4 --target KickBassBooster_VST3 kbb_host_test kbb_store_test kbb_update_test
       - name: Find the results
         run: |
           cd "$GITHUB_WORKSPACE"; V=$(find "$PWD/b/plugin" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/b/plugin" -name "kbb_host_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); if [ "$RUNNER_OS" = Windows ]; then V=$(cygpath -m "$V"); T=$(cygpath -m "$T"); fi
           echo "V=$V" >> "$GITHUB_ENV"; echo "T=$T" >> "$GITHUB_ENV"
       - name: Import and project recall
         run: |
-          S=$(find ../b/plugin -name "kbb_store_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); "$S"
+          for t in store update; do S=$(find ../b/plugin -name "kbb_${t}_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1); "$S"; done
       - name: Loaded like a DAW does
         run: '"$T" "$V"'
       - name: Window, with a picture
@@ -76,5 +76,27 @@ jobs:
         run: |
           mkdir out; cp -R "$V" out/; cp docs/INSTALLATION.md out/
           if [ "$RUNNER_OS" = macOS ]; then codesign --force --deep -s - "out/KICK BASS BOOSTER.vst3"; lipo -archs "out/KICK BASS BOOSTER.vst3/Contents/MacOS/KICK BASS BOOSTER"; (cd out && ditto -c -k . ../KICK-BASS-BOOSTER-macOS.zip); else (cd out && "/c/Program Files/7-Zip/7z.exe" a -tzip ../KICK-BASS-BOOSTER-Windows.zip . >/dev/null); fi
+      - name: Installer, tried on a clean machine and over a copy in use
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Host }
+          $version = [regex]::Match((Get-Content plugin\CMakeLists.txt -Raw), 'KickBassBooster VERSION ([0-9.]+)').Groups[1].Value
+          & $iscc "/DAppVersion=$version" "/DBundle=$PWD\out" "/DOut=$PWD" plugin\installer\windows.iss; if ($LASTEXITCODE) { exit 1 }
+          $vst = "$env:CommonProgramFiles\VST3\KICK BASS BOOSTER.vst3"; $bin = "$vst\Contents\x86_64-win"; $dll = "$bin\KICK BASS BOOSTER.vst3"; $want = (Get-FileHash "out\KICK BASS BOOSTER.vst3\Contents\x86_64-win\KICK BASS BOOSTER.vst3").Hash
+          function Setup { $p = Start-Process .\KICK-BASS-BOOSTER-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "setup returned $($p.ExitCode)" }; if ((Get-FileHash $dll).Hash -ne $want) { throw "the plugin in place is not the new one" } }
+          # the way a person runs it: without options, no choice before the files are in place
+          $p = Start-Process .\KICK-BASS-BOOSTER-Setup.exe -PassThru; for ($i = 0; $i -lt 40 -and !(Test-Path $dll); $i++) { Start-Sleep 1 }; Start-Sleep 3; Get-Process KICK-BASS-BOOSTER-Setup* | Stop-Process -Force; Start-Sleep 1
+          if (!(Test-Path $dll)) { throw "a page waits for a click before installing" }; "in place after $i s without a click"
+          Setup; "installed over itself"
+          # an older copy, open in a host, as when the plugin updates itself from FL Studio
+          Add-Content "$vst\old-version.txt" "x"; $bytes = [IO.File]::ReadAllBytes($dll); [IO.File]::WriteAllBytes($dll, $bytes + [byte[]](0) * 512); if ((Get-FileHash $dll).Hash -eq $want) { throw "not older" }
+          $host_ = Start-Process $env:T "`"$vst`" 25" -PassThru -NoNewWindow; Start-Sleep 12; if ($host_.HasExited) { throw "the host is not running" }
+          $locked = $false; try { [IO.File]::OpenWrite($dll).Close() } catch { $locked = $true }; if (!$locked) { throw "the plugin was not in use: this proves nothing" }
+          Setup; $aside = (Get-ChildItem $bin -Filter *.old).Count; if ($host_.HasExited -or $aside -ne 1) { throw "host closed: $($host_.HasExited), copies aside: $aside" }; "replaced while a host had it open"
+          $host_.WaitForExit(); $p = Start-Process $env:T "`"$vst`"" -PassThru -Wait -NoNewWindow; if ($p.ExitCode) { throw "the new one does not load" }
+          Setup; if (Get-ChildItem $bin -Filter *.old) { throw "old copies stay behind" }; "the old copy is cleaned at the next update"
+          Set-Content "$env:CommonProgramFiles\VST3\other.txt" x; Start-Process "$env:ProgramFiles\KICK BASS BOOSTER\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; Start-Sleep 4
+          if (Test-Path $dll) { throw "left behind" }; if (!(Test-Path "$env:CommonProgramFiles\VST3\other.txt")) { throw "removed something else" }; "removed cleanly"
       - uses: actions/upload-artifact@v4
-        with: { name: "KICK-BASS-BOOSTER-${{ matrix.name }}", path: "kick-bass-booster/KICK-BASS-BOOSTER-*.zip" }
+        with: { name: "KICK-BASS-BOOSTER-${{ matrix.name }}", path: "kick-bass-booster/KICK-BASS-BOOSTER-*.*" }

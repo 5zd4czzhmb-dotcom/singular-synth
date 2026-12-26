@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickBassBooster VERSION 0.9.0 LANGUAGES C CXX)
+project(KickBassBooster VERSION 0.9.1 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -45,13 +45,13 @@ juce_add_plugin(KickBassBooster
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth Drum
   NEEDS_WEBVIEW2 ${KBB_WEB} NEEDS_WEB_BROWSER ${KBB_WEB})
 juce_add_binary_data(KbbAssets SOURCES ${KBB_UI})
-target_sources(KickBassBooster PRIVATE source/Processor.cpp source/Editor.cpp source/Focus.cpp source/SampleStore.cpp source/Library.cpp)
+target_sources(KickBassBooster PRIVATE source/Processor.cpp source/Editor.cpp source/Focus.cpp source/SampleStore.cpp source/Library.cpp source/Updater.cpp)
 if(APPLE)
   target_sources(KickBassBooster PRIVATE source/Focus.mm)
   set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
 endif()
 target_compile_definitions(KickBassBooster PUBLIC JUCE_WEB_BROWSER=$<BOOL:${KBB_WEB}> JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 $<$<BOOL:${KBB_WEB}>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
-target_link_libraries(KickBassBooster PRIVATE kbb_core KbbAssets juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_link_libraries(KickBassBooster PRIVATE kbb_core KbbAssets juce::juce_audio_utils juce::juce_cryptography juce::juce_recommended_config_flags)
 
 # Import and project recall, on the processor itself
 juce_add_console_app(kbb_store_test PRODUCT_NAME "kbb_store_test")
@@ -59,6 +59,12 @@ target_sources(kbb_store_test PRIVATE tests/store_test.cpp)
 target_include_directories(kbb_store_test PRIVATE $<TARGET_PROPERTY:KickBassBooster,INCLUDE_DIRECTORIES>)
 target_compile_definitions(kbb_store_test PRIVATE $<TARGET_PROPERTY:KickBassBooster,COMPILE_DEFINITIONS>)
 target_link_libraries(kbb_store_test PRIVATE KickBassBooster kbb_core)
+
+# Which release is announced, and what may be downloaded
+juce_add_console_app(kbb_update_test PRODUCT_NAME "kbb_update_test")
+target_sources(kbb_update_test PRIVATE tests/update_test.cpp source/Updater.cpp)
+target_compile_definitions(kbb_update_test PRIVATE JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(kbb_update_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
 
 # Loads the finished .vst3 the way a host does
 juce_add_console_app(kbb_host_test PRODUCT_NAME "kbb_host_test")

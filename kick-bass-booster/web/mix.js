@@ -4,7 +4,7 @@ const tops = Array(12).fill(0), since = Array(12).fill(0);      // the numbers s
 let clipped = false, watching = false, watch = () => {};
 /** New measures from the engine. Peaks add up until they are drawn, the rest is what is true now. */
 function takeMeters(d, samplesOrBands) {
-  d.forEach((v, i) => { meters[i] = IS_PEAK.includes(i) ? Math.max(meters[i] || 0, v) : v; }); if (d[8] >= 1) clipped = true;
+  d.forEach((v, i) => { meters[i] = IS_PEAK.includes(i) ? Math.max(meters[i] || 0, v) : v; }); if (d[8] >= 1) clipped = true; rexMeters(d[0], d[1]);
   if (samplesOrBands) { const s = samplesOrBands; scan.spectrum = scan.spectrum ? scan.spectrum.map((v, i) => Math.max(s[i], v - 2.2)) : [...s]; scan.peaks = scan.peaks ? scan.peaks.map((v, i) => Math.max(s[i], v - .25)) : [...s]; }
 }
 function settleMeters() { for (const i of IS_PEAK) { level[i] = Math.max(meters[i] || 0, level[i] * .9); if (level[i] < .002) level[i] = 0; meters[i] = 0; if (level[i] >= tops[i] || performance.now() - since[i] > 1500) { tops[i] = level[i]; since[i] = performance.now(); } } for (const i of [9, 10, 11]) level[i] = playing || meters[4] >= 0 || meters[i] > .002 ? meters[i] || 0 : 0; }

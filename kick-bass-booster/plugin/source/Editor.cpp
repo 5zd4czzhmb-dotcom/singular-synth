@@ -26,9 +26,9 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
     { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffe9dfcd)); addAndMakeVisible (help); }
     int w = processor.editorWidth;                              // read first: setting the limits already calls resized()
     if (w <= 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userBounds.toFloat() : juce::Rectangle<float> (1440, 900); w = juce::roundToInt (kWidth * juce::jmin (1.f, .94f * area.getWidth() / kWidth, .86f * area.getHeight() / kHeight)); }
-    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 540, 2688, 1512); setSize (w, w * kHeight / kWidth); startTimerHz (40);
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 540, 2688, 1512); setSize (w, w * kHeight / kWidth); startTimerHz (40); updater->addChangeListener (this);
 }
-KbbEditor::~KbbEditor() { stopTimer(); analysis.removeAllJobs (true, 20000); processor.endAudition(); processor.endGestures(); processor.play (false); processor.playNote (-1, 0); }
+KbbEditor::~KbbEditor() { stopTimer(); updater->removeChangeListener (this); analysis.removeAllJobs (true, 20000); processor.endAudition(); processor.endGestures(); processor.play (false); processor.playNote (-1, 0); }
 void KbbEditor::resized() {
     processor.editorWidth = getWidth(); help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60));
    #if JUCE_WEB_BROWSER
@@ -107,7 +107,12 @@ void KbbEditor::receive (const var& m) {
         if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (m["i"])) if (auto menu = c->getContextMenuForParameter (h)) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
     }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendAll(); sendLibrary(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendAll(); sendLibrary(); sendUpdate(); updater->check(); }
+    else if (t == "update") updater->install();
+}
+void KbbEditor::sendUpdate() {
+    if (! ready) return; const auto s = updater->status(); static const char* const names[] { "idle", "available", "downloading", "ready", "failed" };
+    send (object ({ { "t", "update" }, { "state", names[(int) s.state] }, { "version", s.version }, { "progress", s.progress }, { "text", s.message } }));
 }
 void KbbEditor::sendLibrary() { librarySeen = library.changed(); send (object ({ { "t", "library" }, { "data", library.all() } })); }
 void KbbEditor::auditionPreset (const var& m) {

@@ -1,14 +1,14 @@
 # Installer KICK BASS BOOSTER dans FL Studio
 
-Version 0.2, version d'essai : garde une copie de tes projets importants avant de l'utiliser.
+Version d'essai : garde une copie de tes projets importants avant de l'utiliser.
 
 ## Windows (10 ou 11, 64 bits)
-1. Ferme FL Studio et décompresse `KICK-BASS-BOOSTER-Windows.zip`.
-2. Copie le dossier `KICK BASS BOOSTER.vst3` **entier** dans `C:\Program Files\Common Files\VST3\`.
-3. Dans FL Studio : **Options > Manage plugins > Find installed plugins**.
-4. Ajoute-le depuis **Plugin database > Installed > Generators > VST3**.
+1. Ouvre `KICK-BASS-BOOSTER-Setup.exe` et accepte la demande de Windows. Le plugin n'est pas signé : si « Windows a protégé votre ordinateur » s'affiche, choisis **Informations complémentaires**, puis **Exécuter quand même**.
+2. Dans FL Studio : **Options > Manage plugins > Find installed plugins**, puis **Plugin database > Installed > Generators > VST3**.
 
-Le plugin n'est pas signé. Si Windows bloque le zip : clic droit, **Propriétés**, **Débloquer**, puis décompresse à nouveau. L'interface utilise Microsoft Edge WebView2, déjà présent sur Windows 11 et la plupart des Windows 10.
+**Mises à jour** : quand une nouvelle version existe, une bande l'annonce dans le plugin. **Update** la télécharge et la vérifie, Windows demande ton accord, puis elle se charge à la prochaine ouverture de FL Studio. Ni site à visiter, ni recherche de plugins à refaire.
+
+À la main : copie le dossier `KICK BASS BOOSTER.vst3` **entier** du zip dans `C:\Program Files\Common Files\VST3\`. L'interface utilise Microsoft Edge WebView2, déjà présent sur Windows 11 et la plupart des Windows 10.
 
 ## macOS (11 ou plus récent, Apple Silicon et Intel)
 1. Décompresse `KICK-BASS-BOOSTER-macOS.zip` et copie `KICK BASS BOOSTER.vst3` dans `/Library/Audio/Plug-Ins/VST3/`.

@@ -68,7 +68,7 @@ class Knob {
 //PATTERN//
 
 // ---------------------------------------------------------------- choices
-const HINTS = ["You play everything from the piano roll. C5 in FL Studio is the kick, lower keys are the bass.", "One bass note between two kicks.", "Three bass notes after each kick: the classic rolling line.", "Two bass notes in the second half of each beat.", "Two bass notes on a real ternary grid: thirds of a beat."];
+const HINTS = ["Played by hand: C5 and up is the kick, below is the bass.", "One bass note between two kicks.", "Three bass notes after each kick.", "Two bass notes at the end of each beat.", "Two bass notes, on thirds of a beat."];
 function choices(where, id) { const i = index[id]; P[i].choices.forEach((name, v) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => { remember(); if (id === "g_groove") applyType(v); else set(i, v); endEdit(); }; $(where).append(b); }); }
 function showChoices() {
   for (const [where, id] of [["#groove", "g_groove"], ["#wave", "b_wave"], ["#types", "b_type"], ["#fmode", "b_fmode"]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", +b.dataset.v === get(id));
@@ -93,6 +93,12 @@ let hush; function say(text) { $("#note").textContent = text; $("#note").classLi
 for (const box of $$(".sample")) { const slot = +box.dataset.slot; $(".import", box).onclick = () => { importing = slot; bring(slot); }; $(".remove", box).onclick = () => { samples[slot] = null; drop(slot); refresh(); if (!slot && get("ks_synth") === 0) { remember(); set(index.ks_synth, 1); endEdit(); } }; }
 addEventListener("dragover", (e) => { e.preventDefault(); }); addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0], slot = page === "bass" ? 1 : page === "kick" ? 0 : e.target.closest?.("article.bass") ? 1 : 0; if (f) accept(slot, f); });
 $("#file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) accept(importing, f); };
+/** A newer version exists: the plugin says so, downloads it on a click and starts its installer. Later hides it until the window is opened again. */
+function showUpdate(m) {
+  $("#update").hidden = m.state === "idle"; $("#upnow").hidden = m.state !== "available" && m.state !== "failed"; $("#uplater").hidden = m.state === "downloading"; $("#upnow").textContent = m.state === "failed" ? "Try again" : "Update"; $("#uplater").textContent = m.state === "ready" ? "Close" : "Later";
+  $("#uptext").textContent = { available: `Version ${m.version} is available.`, downloading: `Downloading version ${m.version}: ${Math.round((m.progress || 0) * 100)} %`, ready: "Accept the Windows prompt. Then save your project, close FL Studio and open it again: the new version will be there.", failed: m.text }[m.state] || "";
+}
+$("#upnow").onclick = () => post({ t: "update" }); $("#uplater").onclick = () => { $("#update").hidden = true; };
 let accept = () => {}, recall = () => {};
 
 // ---------------------------------------------------------------- drawing
@@ -127,27 +133,27 @@ const shown = [0, 0, 0, 0];
 function frame() {
   requestAnimationFrame(frame); if (!P.length) return;
   if (dirtyPictures.kick || dirtyPictures.bass) picture(); watchMatch();
-  settleMeters(); shown.forEach((_, i) => { shown[i] = level[i]; });
+  settleMeters(); drawRex(performance.now()); shown.forEach((_, i) => { shown[i] = level[i]; });
   const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, mixKey(), scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
+function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
 function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
-function hit(what) { if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
+function hit(what) { rex.own = performance.now(); rexNote(what === "kick"); if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
 
 function build(table, values) {
   P = table.params; starters = table.starters; sounds = table; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
     for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replace("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
-    makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix();
+    makeFactory(); buildPattern(); choices("#groove", "g_groove"); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix(); buildRex(); buildKeyboard();
   }
   refresh();
 }
 for (const b of $$("[data-page]")) b.onclick = () => go(b.dataset.page);
 for (const b of $$("[data-pick]")) b.onclick = () => pick(b.dataset.pick, +b.dataset.by);
 for (const b of $$("[data-hit]")) b.onclick = () => hit(b.dataset.hit);
-$("#undo").onclick = () => travel(past, future); $("#redo").onclick = () => travel(future, past); $("#play").onclick = () => play(!playing); $("#bpm").onchange = (e) => tempo(+e.target.value); addEventListener("resize", fit); fit(); go("main");
+$("#undo").onclick = () => travel(past, future); $("#redo").onclick = () => travel(future, past); $("#play").onclick = () => play(!playing); $("#bpm").onchange = (e) => tempo(+e.target.value); addEventListener("resize", () => { fit(); rex.awake = true; if (P.length) showKeyboard(); }); fit(); go("main");
 
 // ---------------------------------------------------------------- the two hosts
 const FIELDS = [["wave", 1024], ["pitch", 1024], ["amp", 1024], ["spectrum", 160], ["seconds", 0], ["strongest", 0]];
@@ -172,6 +178,7 @@ if (native) {
     else if (m.t === "imported-presets") importedPresets(m.good, m.bad, m.id);
     else if (m.t === "match") { if (m.serial === matchSerial) takeMatch(m.data); }
     else if (m.t === "imported") imported(m.slot, m.sample);
+    else if (m.t === "update") showUpdate(m);
     else if (m.t === "error") say(m.text);
     else if (m.t === "m") { takeMeters(m.d, m.s); if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
   });
