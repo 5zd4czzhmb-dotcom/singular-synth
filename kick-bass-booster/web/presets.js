@@ -47,7 +47,7 @@ function loadPreset(p) {
   startedByListening = false; remember(); let parts = PARTS[p.kind]; const keep = parts.includes("g") && !pristine(); if (keep) parts = parts.replace("g", ""); state = stateWith(p, parts);
   if (parts.includes("g")) { const had = [0, 1, 2, 3].filter((i) => loops[i]), mine = loopFrom(p); loops = [null, null, null, null]; chosen.clear(); if (mine) loop = mine; tellLoops([...new Set([...had, get("g_slot")])]); } else if (keep && p.loop) say("The loops you made were kept. This pair has its own: clear yours to hear it.");
   if (p.kind !== "bass") names.kick = p.kind === "kick" ? p.name : p.kick || p.name; if (p.kind !== "kick") names.bass = p.kind === "bass" ? p.name : p.bass || p.name; if (p.kind === "pair") { names.style = p.style; names.pair = p.id; if (!native) tempo(p.bpm); }
-  if (usesSample(p).some(Boolean)) soundsOf(p); ignored.clear(); post({ t: "load", state: [...state] }); label(); store("used", p.id); refresh(); showPresets();
+  if (styles().includes(p.style)) $("#psavestyle").value = p.style; if (usesSample(p).some(Boolean)) soundsOf(p); ignored.clear(); post({ t: "load", state: [...state] }); label(); store("used", p.id); refresh(); showPresets();
 }
 function pick(kind, by) { const all = bank(kind), now = all.indexOf(nowIn(kind)); loadPreset(all[((now < 0 ? (by > 0 ? -1 : 0) : now) + by + all.length) % all.length]); }
 /** Heard in the loop, with everything else as it is: nothing of the project changes. */
