@@ -200,7 +200,7 @@ const std::vector<Starter>& starters() {
         // a kick that lands hard; a folded wave behind a resonant filter that slowly wanders
         { "Darkpsy", "Black Mass", "Nerve Pit", 160, {
             { K_START, 4500 }, { K_END, 41.2f }, { K_SWEEP, 48 }, { K_CURVE, .8f }, { K_DECAY, 130 }, { K_SUSTAIN, .5f }, { K_TAIL, 150 }, { K_RELEASE, 28 }, { K_PUNCH, .65f }, { K_CLICK, .3f }, { K_CLIP, .35f }, { K_HARD, .6f }, { K_WEIGHT, .4f }, { K_AGGR, .2f }, { K_LOWPASS, 8000 }, { K_LEVEL, -9 },
-            { B_TYPE, 4 }, { B_WAVE, 2 }, { B_ROOT, 28 }, { B_SUB, .4f }, { B_CUTOFF, 260 }, { B_RES, .55f }, { B_FENV, 3.6f }, { B_FTIME, 42 }, { B_DECAY, 110 }, { B_SUSTAIN, .5f }, { B_MOVE, .35f }, { B_MRATE, .22f }, { B_MULTI, .3f }, { B_DRIVE, .2f }, { B_LEVEL, -11 }, { X_BOOST, .25f }, { G_GROOVE, 2 }, { G_GATE, .66f } } },
+            { B_TYPE, 4 }, { B_WAVE, 2 }, { B_ROOT, 28 }, { B_SUB, .25f }, { B_CUTOFF, 430 }, { B_RES, .55f }, { B_FDRIVE, .35f }, { B_FENV, 3.6f }, { B_FTIME, 60 }, { B_DECAY, 110 }, { B_SUSTAIN, .5f }, { B_MOVE, .35f }, { B_MRATE, .22f }, { B_MULTI, .5f }, { B_DRIVE, .3f }, { B_LEVEL, -11 }, { X_BOOST, .25f }, { G_GROOVE, 2 }, { G_GATE, .66f } } },
         // all attack; FM whose brightness is gone in a few milliseconds
         { "Hi-Tech", "Needle Gun", "Glass Worm", 190, {
             { K_START, 9000 }, { K_END, 51.9f }, { K_SWEEP, 38 }, { K_CURVE, .85f }, { K_DECAY, 80 }, { K_SUSTAIN, .35f }, { K_TAIL, 90 }, { K_RELEASE, 20 }, { K_PUNCH, .75f }, { K_CLICK, .4f }, { K_TRANS, .4f }, { K_BRIGHT, 3 }, { K_HIGHPASS, 28 }, { K_LEVEL, -10.5f },
