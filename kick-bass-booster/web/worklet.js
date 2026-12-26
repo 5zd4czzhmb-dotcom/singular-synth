@@ -1,5 +1,5 @@
 // Audio thread of the web version. Loaded as text and turned into a blob: plain JavaScript, no import.
-// The same class runs on the page when a browser refuses AudioWorklet.
+// The page also runs this script: the same class plays there when a browser refuses AudioWorklet.
 class KickBassCore {
   constructor(module, rate, post) {
     const imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0;

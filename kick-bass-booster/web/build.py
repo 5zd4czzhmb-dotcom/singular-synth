@@ -15,4 +15,4 @@ def make(name, data, about=""):
 make("plugin.html", "")
 if (out / "kbb.wasm").exists() and len(sys.argv) > 2:
     table = json.dumps(json.loads(pathlib.Path(sys.argv[2]).read_text("utf-8")), separators=(",", ":"))
-    make("index.html", f'<script type="application/json" id="table">{table}</script>\n<script type="text/plain" id="worklet">{script(read("worklet.js"))}</script>\n<script type="text/plain" id="wasm">{b64(out / "kbb.wasm")}</script>', ABOUT)
+    make("index.html", f'<script type="application/json" id="table">{table}</script>\n<script id="worklet">{script(read("worklet.js"))}</script>\n<script type="text/plain" id="wasm">{b64(out / "kbb.wasm")}</script>', ABOUT)

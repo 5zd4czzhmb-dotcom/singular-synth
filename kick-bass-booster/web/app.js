@@ -167,7 +167,7 @@ if (native) {
       try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); } catch { await ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(code)); }     // a page opened from a file refuses the first way
       const node = new AudioWorkletNode(ctx, "kick-bass", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } }); node.port.onmessage = (e) => receive(e.data); node.connect(ctx.destination); send = (m) => node.port.postMessage(m); way = "worklet";
     } catch {                                                    // plays from the page itself
-      new Function(code)(); const core = new KickBassCore(module, ctx.sampleRate, receive), node = keep = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = (e) => core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); node.connect(ctx.destination); send = (m) => core.message(m); way = "page";
+      const core = new KickBassCore(module, ctx.sampleRate, receive), node = keep = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = (e) => core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); node.connect(ctx.destination); send = (m) => core.message(m); way = "page";
     }
     send({ t: "load", state: [...state] }); send({ t: "tempo", bpm });
   })();
