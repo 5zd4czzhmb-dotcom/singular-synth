@@ -9,12 +9,14 @@ namespace kbb {
 enum Param : int {
     K_START, K_END, K_SWEEP, K_CURVE,                               // kick: pitch
     K_ATTACK, K_DECAY, K_SUSTAIN, K_TAIL, K_RELEASE,                // kick: amplitude
+    KS_SYNTH, KS_LEVEL, KS_TUNE, KS_START, KS_END, KS_REVERSE, KS_STRETCH, KS_LOWCUT,       // kick: the imported sample, and how much of the synth goes with it
     K_PUNCH, K_CLICK, K_SUB, K_BODY, K_HARM, K_BRIGHT,              // kick: tone
     K_DRIVE, K_SAT, K_CLIP, K_HARD, K_FOLD,                         // kick: distortion
     K_LOWPASS, K_HIGHPASS, K_RES, K_FENV, K_FTIME,                  // kick: filter
     K_WARM, K_AGGR, K_WEIGHT, K_TRANS, K_TEXTURE,                   // kick: character
     K_PHASE, K_POLARITY, K_WIDTH, K_LEVEL,                          // kick: output
     B_TYPE, B_WAVE, B_OSC, B_SUB, B_DETUNE, B_FM, B_RATIO, B_TABLE, B_PHASE,        // bass: oscillators
+    BS_KEY, BS_START, BS_END, BS_REVERSE, BS_LOOP,                  // bass: the imported sample
     B_ROOT, B_PITCH, B_FINE, B_PENV, B_PTIME, B_GLIDE,                  // bass: pitch
     B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME,            // bass: filter
     B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE,                        // bass: amplitude

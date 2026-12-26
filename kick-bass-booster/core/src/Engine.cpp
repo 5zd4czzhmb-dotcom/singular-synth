@@ -1,6 +1,7 @@
 #include "kbb/Engine.h"
 #include "Dsp.h"
 #include "Shape.h"
+#include <mutex>
 
 namespace kbb {
 
@@ -17,6 +18,16 @@ struct Engine::Impl {
     Groove groove; std::array<GrooveEvent, Groove::kMax> events {};
     double bpm = 145, quarters = 0, ownClock = 0; bool hostPlaying = false; std::atomic<bool> wantPreview { false }; bool wasRolling = false;
     std::atomic<float> meter[kMeters] {};
+    std::atomic<const Sample*> wanted[2] {}, settled[2] {}; const Sample* sound[2] {}; std::mutex shelf; std::vector<SamplePtr> kept[2];     // the audio thread only reads `wanted` and writes `settled`
+
+    void changeSamples() {
+        for (int k = 0; k < 2; ++k) {
+            const auto* s = wanted[k].load (std::memory_order_acquire);
+            if (s != sound[k]) { sound[k] = s; if (k == 0) for (auto& v : kicks) { if (v.source()) v.stop(); } else for (auto& v : basses) if (v.source()) v.stop(); }
+            const Sample* a = k == 0 ? kicks[0].source() : basses[0].source(); const Sample* b = k == 0 ? kicks[1].source() : basses[1].source();
+            if ((a == nullptr || a == s) && (b == nullptr || b == s)) settled[k].store (s, std::memory_order_release);
+        }
+    }
 
     void targets() {
         kickDrive.goal = p[K_DRIVE]; kickOpen.goal = std::log2 (p[K_LOWPASS]); kickGain.goal = dbToGain (p[K_LEVEL]);
@@ -25,10 +36,10 @@ struct Engine::Impl {
     }
 
     void hitKick (float velocity, float semitones) {
-        kicks[kickNow].stop(); kickNow ^= 1; kicks[kickNow].start (KickShape::from (p, velocity, semitones), fast);
+        kicks[kickNow].stop(); kickNow ^= 1; kicks[kickNow].start (KickShape::from (p, velocity, semitones), sound[kickSample], fast);
     }
     void hitBass (float note, float velocity) {
-        const float from = basses[bassNow].active() ? basses[bassNow].pitch() : note; basses[bassNow].stop(); bassNow ^= 1; basses[bassNow].start (note, from, velocity, notes++, p, fast);
+        const float from = basses[bassNow].active() ? basses[bassNow].pitch() : note; basses[bassNow].stop(); bassNow ^= 1; basses[bassNow].start (note, from, velocity, notes++, p, sound[bassSample], fast);
     }
     float at (int i) const { return live[(size_t) i].now; }
     void shape() {                                                      // the settings of the filters follow the knobs every 16 samples
@@ -87,6 +98,7 @@ void Engine::prepare (double sr) {
 }
 void Engine::panic() {
     auto& e = *impl; for (auto& k : e.kicks) k = {}; for (auto& b : e.basses) b.reset();
+    e.changeSamples();
 }
 void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) { impl->p[i] = sanitise (i, v); impl->targets(); } }
 void Engine::loadState (const float* v) { for (int i = 0; i < P_COUNT; ++i) impl->p[i] = sanitise (i, v[i]); impl->targets(); }
@@ -102,9 +114,14 @@ void Engine::releaseAll() { impl->endBass(); impl->held = -1; }
 void Engine::transport (double bpm, double quarters, bool playing) { if (bpm > 1 && bpm < 2000) impl->bpm = bpm; impl->quarters = quarters; impl->hostPlaying = playing && std::isfinite (quarters); }
 void Engine::preview (bool on) { impl->wantPreview = on; }
 bool Engine::previewing() const { return impl->wantPreview; }
+void Engine::setSample (Slot slot, SamplePtr s) {
+    auto& e = *impl; const std::lock_guard hold (e.shelf); auto& kept = e.kept[slot]; const auto* now = e.wanted[slot].load();
+    if (e.settled[slot].load (std::memory_order_acquire) == now) std::erase_if (kept, [now] (const SamplePtr& p) { return p.get() != now; });       // nothing older sounds any more
+    e.wanted[slot].store (s.get(), std::memory_order_release); if (s) kept.push_back (std::move (s));
+}
 
 void Engine::render (float* L, float* R, int total) {
-    auto& e = *impl; const double perSample = e.bpm / 60 / e.rate; const bool own = ! e.hostPlaying && e.wantPreview, rolling = own || e.hostPlaying;
+    auto& e = *impl; e.changeSamples(); const double perSample = e.bpm / 60 / e.rate; const bool own = ! e.hostPlaying && e.wantPreview, rolling = own || e.hostPlaying;
     if (! rolling && e.wasRolling) { e.groove.reset(); if (e.held < 0) e.endBass(); }
     if (own && ! e.wasRolling) e.ownClock = 0;
     e.wasRolling = rolling;
@@ -140,8 +157,8 @@ static void analyse (Preview& p, const std::vector<float>& x, double rate) {
     for (auto& m : p.spectrum) m = std::max (-72.f, 20 * std::log10 (m / top + 1e-9f));
     p.strongest = best;
 }
-static Preview draw (const float* params, int note, double seconds, double hold) {
-    constexpr double rate = 48000; Engine e; e.loadState (params); e.setParam (G_GROOVE, 0); e.setParam (M_LEVEL, 0); e.setParam (M_LIMIT, 0); e.setParam (X_BOOST, 0); e.prepare (rate); std::vector<float> l, r;
+static Preview draw (const float* params, int note, double seconds, double hold, Engine::Slot slot, SamplePtr sound) {
+    constexpr double rate = 48000; Engine e; e.setSample (slot, std::move (sound)); e.loadState (params); e.setParam (G_GROOVE, 0); e.setParam (M_LEVEL, 0); e.setParam (M_LIMIT, 0); e.setParam (X_BOOST, 0); e.prepare (rate); std::vector<float> l, r;
     const int n = (int) (seconds * rate), skip = Engine::latency (rate); l.resize ((size_t) (n + skip)); r.resize (l.size());
     e.noteOn (note, 1); const int off = std::min (n + skip, (int) (hold * rate)); e.render (l.data(), r.data(), off); e.noteOff (note); e.render (l.data() + off, r.data() + off, n + skip - off);
     Preview p; p.seconds = (float) seconds; l.erase (l.begin(), l.begin() + skip);
@@ -152,14 +169,15 @@ static Preview draw (const float* params, int note, double seconds, double hold)
     }
     analyse (p, l, rate); return p;
 }
-Preview previewKick (const float* params) {
-    const auto s = KickShape::from (params, 1, 0); auto p = draw (params, Engine::kKickFrom, std::max (.05f, s.length() * 1.05f), 10);
+Preview previewKick (const float* params, SamplePtr sound) {
+    const auto s = KickShape::from (params, 1, 0); double length = s.synth > 0 || ! sound ? s.length() : 0; if (sound && s.layer > 0) length = std::max (length, SamplePlayer::seconds (*sound, s.first, s.last, s.tune, s.stretch));
+    auto p = draw (params, Engine::kKickFrom, std::clamp (length * 1.05, .05, 3.), 10, Engine::kickSample, std::move (sound));
     for (int i = 0; i < Preview::kPoints; ++i) { const float t = p.seconds * (float) i / Preview::kPoints; p.pitch[(size_t) i] = s.pitchAt (t); p.amp[(size_t) i] = s.ampAt (t); }
     return p;
 }
-Preview previewBass (const float* params, double bpm) {
+Preview previewBass (const float* params, double bpm, SamplePtr sound) {
     std::array<double, 4> at {}; double length = .25; Groove::steps ((int) params[G_GROOVE], at, length);
-    const double hold = length * params[G_GATE] * 60 / bpm; auto p = draw (params, (int) params[B_ROOT], std::max (.12, hold * 1.25), hold);
+    const double hold = length * params[G_GATE] * 60 / bpm; auto p = draw (params, (int) params[B_ROOT], std::max (.12, hold * 1.25), hold, Engine::bassSample, std::move (sound));
     for (int i = 0; i < Preview::kPoints; ++i) p.pitch[(size_t) i] = bassCutoffAt (params, p.seconds * (float) i / Preview::kPoints);
     return p;
 }

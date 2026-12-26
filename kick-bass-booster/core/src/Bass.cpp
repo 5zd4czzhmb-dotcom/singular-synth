@@ -68,7 +68,7 @@ struct BassVoice::State {
     double modulator = 0, sub = 0, modStep = 0, subStep = 0; float feedback = 0, index = 0, table = 0;
     enum { attack, decay, release } stage = attack; int tick = 0; long samples = 0; bool playing = false; BassType type = BassType::psy;
     float attackStep = 1, decayFall = 0, releaseFall = 0, wanderCut = 0, wanderPitch = 0, wanderGoal[2] {}; std::uint32_t seed = 1;
-    Ladder ladder; Split droop; Svf vowel[2]; float breath = 0;
+    Ladder ladder; Split droop; Svf vowel[2]; float breath = 0; SamplePlayer player;
 
     float roll() { seed = seed * 1664525u + 1013904223u; return (float) (std::int32_t) seed / 2147483648.f; }
     void control (const float* p, const BassMotion& m) {
@@ -79,8 +79,9 @@ struct BassVoice::State {
         float drift = organic * .22f * wanderPitch; if (type == BassType::analog) drift += .03f * std::sin (4.1f * t + (float) (seed % 7)) + .02f * wanderPitch;
         glide *= p[B_GLIDE] > .5f ? fall (p[B_GLIDE], 4, kControl) : 0.f; if (std::abs (glide) < 1e-4f) glide = 0;
         now = note + glide; const float base = now + p[B_PITCH] + p[B_FINE] / 100 + m.bend + drift, hz = noteToHz (base + p[B_PENV] * pitchEnv);
-        const float spread = p[B_DETUNE] / 200 + (type == BassType::analog ? .025f : 0.f); layers = spread > 0 && type != BassType::sub ? 2 : 1;
+        const float spread = p[B_DETUNE] / 200 + (type == BassType::analog ? .025f : 0.f); layers = spread > 0 && type != BassType::sub && type != BassType::sample ? 2 : 1;
         osc[0].step = hz * std::exp2 (-spread / 12 * (layers > 1 ? 1.f : 0.f)) / rate; osc[1].step = hz * std::exp2 (spread / 12) / rate; modStep = (double) hz * p[B_RATIO] / rate; subStep = noteToHz (base) / rate;
+        if (player.active()) player.setSpeed (std::exp2 ((base + p[B_PENV] * pitchEnv - p[BS_KEY]) / 12));
         attackStep = 1000 / (p[B_ATTACK] * rate); decayFall = fall (p[B_DECAY], 3, 1); releaseFall = fall (p[B_RELEASE], 6.9f, 1);
         pitchEnv = pitchEnv * fall (p[B_PTIME], 3, kControl) + kHush; filterEnv = filterEnv * fall (p[B_FTIME], 3, kControl) + kHush;
         const float amount = p[B_FM] * p[B_FM]; index = type == BassType::fm ? (.3f + .9f * p[B_FM]) * (.35f + .65f * filterEnv) : amount * 1.2f;      // in the FM type the brightness of the FM follows the filter envelope
@@ -107,10 +108,12 @@ BassVoice::~BassVoice() = default;
 bool BassVoice::active() const { return state->playing; }
 float BassVoice::age() const { return state->playing ? (float) state->samples / state->rate : 1e9f; }
 float BassVoice::pitch() const { return state->now; }
-void BassVoice::start (float note, float from, float velocity, unsigned count, const float* p, float rate) {
+const Sample* BassVoice::source() const { return state->playing ? state->player.source() : nullptr; }
+void BassVoice::start (float note, float from, float velocity, unsigned count, const float* p, const Sample* sound, float rate) {
     *state = {}; auto& s = *state; s.rate = rate; s.note = s.now = note; s.glide = from - note; s.velocity = velocity; s.playing = true; s.type = (BassType) (int) p[B_TYPE];
     for (auto& o : s.osc) { o.phase = p[B_PHASE] / 360; o.before = (float) o.phase; }
     s.seed = count * 2654435761u + 12345u; s.roll(); s.wanderCut = s.roll(); s.wanderPitch = s.roll(); s.tone = 1 + .25f * p[B_ORGANIC] * s.roll(); s.droop.tune (28, rate);
+    if (s.type == BassType::sample) s.player.start (sound, p[BS_START], p[BS_END], p[BS_REVERSE] > .5f, p[BS_LOOP] > .5f, 1, 1, rate);
 }
 void BassVoice::release() { state->stage = State::release; }
 void BassVoice::reset() { *state = {}; }
@@ -128,7 +131,7 @@ float BassVoice::next (const float* p, const BassMotion& m) {
 
     // phase modulation, whatever the wave: the corner is as wide as the distance really travelled
     float mod = 0; if (s.index > 0) { const float own = s.type == BassType::fm ? .12f * s.feedback : 0.f; s.feedback = std::sin (kTwoPi * ((float) s.modulator + own)); mod = s.index * s.feedback; }
-    float main = s.make (s.osc[0], p, mod); if (s.layers > 1) main = .5f * (main + s.make (s.osc[1], p, mod));
+    float main = s.type == BassType::sample ? s.player.next() : s.make (s.osc[0], p, mod); if (s.layers > 1) main = .5f * (main + s.make (s.osc[1], p, mod));
     s.modulator += s.modStep; s.modulator -= std::floor (s.modulator);
     if (s.type == BassType::analog) { main -= .8f * s.droop.low (main); main = 1.15f * (std::tanh (1.5f * main + .3f) - .2913f); }          // sagging, leaning waves: no straight lines
     if (s.type == BassType::organic) { s.breath += .08f * (s.roll() - s.breath); const float in = main + .5f * s.breath; main = .45f * main + 1.3f * s.vowel[0].process (in) + .9f * s.vowel[1].process (in); }

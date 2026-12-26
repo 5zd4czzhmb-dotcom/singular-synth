@@ -3,6 +3,7 @@
 #include "Groove.h"
 #include "Kick.h"
 #include "Params.h"
+#include "Sample.h"
 #include <array>
 #include <atomic>
 #include <memory>
@@ -31,6 +32,9 @@ public:
     void transport (double bpm, double quarters, bool playing);
     /** Plays the groove while the host is stopped. */
     void preview (bool on);
+    /** The imported sounds. From any thread but the audio one; what is no longer heard is freed here, at a later call. */
+    enum Slot { kickSample, bassSample };
+    void setSample (Slot, SamplePtr);
     bool previewing() const;
 
     void render (float* left, float* right, int samples);
@@ -49,7 +53,7 @@ struct Preview {
     std::array<float, kBands> spectrum {};                              // dB, 20 Hz to 20 kHz in equal musical steps, loudest at 0
     float seconds = 0, strongest = 0;                                   // strongest partial, Hz
 };
-Preview previewKick (const float* params);
-Preview previewBass (const float* params, double bpm);
+Preview previewKick (const float* params, SamplePtr = {});
+Preview previewBass (const float* params, double bpm, SamplePtr = {});
 
 } // namespace kbb
