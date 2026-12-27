@@ -21,6 +21,9 @@ Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, r
 ## T-Rex et mises à jour (0.9.1)
 Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
 
+## Refonte du séquenceur (0.11)
+Page Main : timeline Kick et Bass avec règle, zoom, tête de lecture, région, fills ; ajouter, déplacer, étirer, changer la hauteur à la main, copier, coller, dupliquer, supprimer ; inspecteur par note (vélocité, volume, hauteur, longueur, filtre, distorsion, autre son) ; modes Off, Offbeat, Rolling, Double, Triplet, Custom. La fenêtre passe de 16:9 à 3:2. Testé dans un navigateur, ordinateur et téléphone : pour onze écritures des modes, chaque basse affichée est retrouvée dans le son rendu, à sa place à 6 ms près. Pas encore essayé dans FL Studio.
+
 ## Ouverture de la fenêtre (0.10.1)
 Le tableau de la banque grandit avec les presets et part vers la page à l'ouverture. `emitEvent` de JUCE l'échappait en un temps qui croît comme le carré de sa longueur : 20 secondes avec 252 paires. `Script.h` le fait en une passe, moins de 10 ms, et `kbb_store_test` surveille ce temps.
 

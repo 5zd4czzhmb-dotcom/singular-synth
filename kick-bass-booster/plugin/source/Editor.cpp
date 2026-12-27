@@ -15,7 +15,7 @@ struct TracedWeb : juce::WebBrowserComponent {
     bool pageLoadHadNetworkError (const String& why) override { say ("error " + why); return true; }
 };
 #endif
-static constexpr int kWidth = 1344, kHeight = 756;
+static constexpr int kWidth = 1344, kHeight = 896;
 static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
 
 KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p) {
@@ -46,7 +46,8 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
     { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffe9dfcd)); addAndMakeVisible (help); }
     int w = processor.editorWidth;                              // read first: setting the limits already calls resized()
     if (w <= 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userBounds.toFloat() : juce::Rectangle<float> (1440, 900); w = juce::roundToInt (kWidth * juce::jmin (1.f, .94f * area.getWidth() / kWidth, .86f * area.getHeight() / kHeight)); }
-    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 540, 2688, 1512); setSize (w, w * kHeight / kWidth); startTimerHz (40); updater->addChangeListener (this);
+    else if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) w = juce::jmax (960, juce::jmin (w, juce::roundToInt (d->logicalBounds.getHeight() * kWidth / kHeight)));      // the window of a project made before 0.11 was less tall
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 640, 2688, 1792); setSize (w, w * kHeight / kWidth); startTimerHz (40); updater->addChangeListener (this);
 }
 KbbEditor::~KbbEditor() { stopTimer(); updater->removeChangeListener (this); analysis.removeAllJobs (true, 20000); processor.endAudition(); processor.endGestures(); processor.play (false); processor.playNote (-1, 0); }
 void KbbEditor::resized() {

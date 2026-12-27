@@ -45,6 +45,9 @@ JSON, valeurs en unités réelles rangées par identifiant (`"format": "kick-bas
 ## Interface
 Une page web autonome embarquée dans le VST3 (WebView2 sous Windows, WKWebView sous macOS). La version navigateur est la même page avec le moteur en WebAssembly. Les courbes affichées sont calculées par les vraies voix (`previewKick`, `previewBass`). Une page n'est montrée que lorsque ses commandes agissent sur le son.
 
+## Séquenceur de la page Main
+`web/sequencer.js` montre et édite la boucle que joue le moteur (`pattern.js`) : il n'en garde pas de copie. `WAYS` donne les écritures de chaque mode (densité du Rolling, unité du Double, grille du Triplet) ; `modeOf` reconnaît le mode à partir des notes, et dit Custom dès qu'une note a été changée. Une région se choisit sur la règle, en temps entiers ; `regionLoop` en fait une boucle que le moteur joue sans qu'elle entre dans le projet (`trial`). L'image est peinte une fois dans un canevas à part ; seules la tête de lecture et la lumière des notes traversées sont redessinées. Les matières (métal, dents, lames, losanges) sont dessinées par le code, aussi sur les pages Pattern et Fills.
+
 ## Mesurer un morceau de référence
 `tools/measure.py extrait.wav` trouve le tempo et la place du kick, superpose les temps pour effacer ce qui ne se répète pas, puis donne longueur, chute de hauteur, note, attaque et brillance du kick, note, longueur et brillance de la basse, et leur équilibre. Le même outil mesure les rendus de `kbb_render` : on compare à méthode égale. Essayé sur les 30 paires, seules puis noyées dans nappe, charleston, mélodie et MP3 : tempo juste 30 fois sur 30, mesures inchangées pour environ 24. Il se trompe surtout quand le kick n'a presque pas de grave. Les extraits d'autres artistes servent à mesurer et n'entrent jamais dans le dépôt.
 

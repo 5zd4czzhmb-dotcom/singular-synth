@@ -29,7 +29,7 @@ function unflat(d) {
   if (each === 9) for (let n = d[i++], id = 1; n > 0; n--, id++) { const [at, length, replace, type, intensity, density, seed, sound] = d.slice(i, i += 8); p.fills.push({ id, at, length, replace: !!replace, type: FILLS[type] ? type : 0, intensity, density, seed, sound }); } return p;
 }
 const waiting = new Set(); function tellLoops(slots) { for (const s of slots) { if (!waiting.size) setTimeout(sendLoops, 15); waiting.add(s); } }
-function sendLoops() { for (const slot of waiting) { const now = trial && slot === get("g_slot"); post({ t: "pattern", slot, data: flat(now ? trialLoop() : loops[slot]), trial: now }); } waiting.clear(); }
+function sendLoops() { for (const slot of waiting) { const here = slot === get("g_slot"), round = here && circling && region && !trial; if (!(trial && here)) post({ t: "pattern", slot, data: flat(loops[slot]), trial: false }); if (trial && here || round) post({ t: "pattern", slot, data: flat(round ? regionLoop() : trialLoop()), trial: true }); } waiting.clear(); }
 /** Two notes of one lane cannot start together: the one that was just placed stays. */
 function setLoop(p) {
   if (p) { const fills = p.fills || loop?.fills || [], ids = new Set([0, ...fills.map((f) => f.id)]), at = new Map(); for (const n of [...p.notes].sort((a, b) => chosen.has(a) - chosen.has(b))) if (ids.has(n.f)) at.set(`${n.f} ${n.lane} ${n.at}`, n); p = { bars: p.bars, notes: [...at.values()].sort(inOrder).slice(0, 2048), curves: p.curves || loop?.curves || {}, fills }; }
@@ -67,16 +67,17 @@ const tools = {
   clear() { remember(); const p = own(); chosen.clear(); const fills = p.fills.filter((f) => Math.floor(f.at / BAR) !== viewBar), kept = new Set(fills.map((f) => f.id)); setLoop({ bars: p.bars, notes: p.notes.filter((n) => n.f ? kept.has(n.f) : !inBar(n)), curves: barCurves(p), fills }); },
   double() { const b = current().bars; if (b === 16) return say("16 bars is the longest loop"); setBars(b * 2); },
   /** Varies the basses of this bar a little: strength, a missing note, a short repeat, an octave. The kicks and the note on the last step stay. */
-  vary() {
-    remember(); const p = own(), notes = []; chosen.clear();
+  vary() { remember(); varyNotes(inBar); },
+  remove: removeChosen
+};
+function varyNotes(inside) {
+    const p = own(), notes = []; chosen.clear();
     for (const n of p.notes) {
-      if (!inBar(n) || n.lane !== BASS || n.f) { notes.push(n); continue; } const r = Math.random(), last = n.at % BAR >= BAR - 320;
+      if (!inside(n) || n.lane !== BASS || n.f) { notes.push(n); continue; } const r = Math.random(), last = n.at % BAR >= BAR - 320;
       if (r < .1 && !last) continue; const m = { ...n, velocity: Math.min(1, Math.max(.55, n.velocity + (Math.random() - .5) * .3)) };
       if (r > .9) m.pitch = n.pitch + 12; else if (r > .82 && n.length >= 160) m.repeat = 2; notes.push(m);
     } setLoop({ bars: p.bars, notes });
-  },
-  remove: removeChosen
-};
+}
 
 // ---------------------------------------------------------------- knobs of the chosen notes
 const FIELDS_OF_NOTE = [
@@ -100,10 +101,10 @@ class LookKnob extends Knob {
   reset() { wear({ [this.i]: null }); }
 }
 /** Gives the chosen notes these values, next to those they have; null takes one away. `fresh`: instead of those they have. */
-function wear(values, fresh) { if (anchor) change((n) => { const look = { ...(fresh ? null : n.look), ...values }; for (const k of Object.keys(look)) if (look[k] === null) delete look[k]; n.look = Object.keys(look).length ? look : null; return n; }); }
+function wear(values, fresh) { if (anchor) change((n) => { if (n.lane !== anchor.lane) return n; const look = { ...(fresh ? null : n.look), ...values }; for (const k of Object.keys(look)) if (look[k] === null) delete look[k]; n.look = Object.keys(look).length ? look : null; return n; }); }
 /** The kicks or basses a note can wear: those of the bank and the player's own, by their id. Those that need a sample of their own cannot sound next to another one. */
 const wearable = (lane) => bank(lane ? "bass" : "kick").filter((p) => !usesSample(p).some(Boolean)).map((p) => [p.id, p.name, (i) => p.values[P[i].id], p.mine ? "Yours" : p.style]);
-function fillSoundChoices() { for (const lane of [0, 1]) { const e = $(`#ppreset${lane}`), had = e.value; e.querySelectorAll("optgroup").forEach((g) => g.remove()); const groups = new Map(); for (const [id, text, , of] of wearable(lane)) { if (!groups.has(of)) { const g = document.createElement("optgroup"); g.label = of; groups.set(of, g); e.append(g); } option(groups.get(of), id, text); } e.value = had; } }
+function fillSoundChoices() { for (const lane of [0, 1]) { for (const e of [$(`#ppreset${lane}`), $(`#sqsound${lane}`)]) { const had = e.value; e.querySelectorAll("optgroup").forEach((g) => g.remove()); const groups = new Map(); for (const [id, text, , of] of wearable(lane)) { if (!groups.has(of)) { const g = document.createElement("optgroup"); g.label = of; groups.set(of, g); e.append(g); } option(groups.get(of), id, text); } e.value = had; } } }
 /** What such a sound gives to a note. The tuning stays the one of the loop. */
 const presetLook = (lane, id) => { const of = wearable(lane).find(([k]) => k === id)[2]; return Object.fromEntries(P.flatMap((p, i) => p.id[0] === "kb"[lane] && !["k_end", "b_root", "b_pitch"].includes(p.id) ? [[i, of(i)]] : [])); };
 /** The sound a note wears, "" for none, "own" for a few values of its own. */
@@ -129,7 +130,7 @@ function buildPattern() {
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeChosen(); } else if (/^Arrow/.test(e.key) && anchor) { e.preventDefault(); remember(); const by = { ArrowLeft: -cut, ArrowRight: cut }[e.key]; change((n) => { if (by) n.at += by; else if (n.lane !== KICK) n.pitch = Math.min(24, Math.max(-24, n.pitch + (e.key === "ArrowUp" ? 1 : -1))); return n; }); } });
 }
 function showPattern() {
-  drawn = ""; if (!noteKnobs.length) return; const p = current(), type = get("g_groove") && typeOf(p), all = new Set(p.notes); chosen = new Set([...chosen].filter((n) => all.has(n))); if (!all.has(anchor)) anchor = [...chosen][0] || null; viewBar = Math.min(viewBar, p.bars - 1);
+  drawn = ""; sqStale = true; if (!noteKnobs.length) return; const p = current(), type = get("g_groove") && typeOf(p), all = new Set(p.notes); chosen = new Set([...chosen].filter((n) => all.has(n))); if (!all.has(anchor)) anchor = [...chosen][0] || null; viewBar = Math.min(viewBar, p.bars - 1);
   const lane = anchor?.lane ?? 1, drawing = curve >= 0, i = index[lane ? "b_reverse" : "k_reverse"]; for (const e of $$("[data-tab]")) e.hidden = e.dataset.tab !== tab; $("#pdrum").hidden = lane < 2; if (lane > 1) $("#pdrum").value = lane; $("#plooks").hidden = lane > 1; showFills(); showStyles();
   for (const l of [0, 1]) { $(`#plook${l}`).hidden = l !== lane; $(`#ppreset${l}`).hidden = l !== lane; lookKnobs[l].forEach((k) => { k.show(); k.e.classList.toggle("off", !anchor); k.e.classList.toggle("own", anchor?.look?.[k.i] !== undefined); }); }
   if (lane < 2) $(`#ppreset${lane}`).value = presetOf(anchor); $("#ptypeOf").hidden = lane !== BASS; $("#ptypeOf").value = anchor?.look?.[index.b_type] ?? get("b_type"); for (const e of [$("#ppreset0"), $("#ppreset1"), $("#ptypeOf"), $("#preverse"), $("#preset")]) e.disabled = !anchor; $("#preverse").setAttribute("aria-pressed", (anchor?.look?.[i] ?? state[i]) === 1); $("#preset").disabled = !anchor?.look;
@@ -137,7 +138,7 @@ function showPattern() {
   for (const b of $$("#pslot button")) b.classList.toggle("has", !!loops[b.dataset.v]); for (const [where, v] of [["#ptype", type], ["#pbars", p.bars], ["#pgrid", cut], ["#pscope", scope], ["#pslot", get("g_slot")], ["#ptab", tab], ["#perase", +erasing]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", b.dataset.v === String(v));
   for (const k of noteKnobs) { k.show(); k.e.classList.toggle("off", !anchor || anchor.lane === KICK && (k.i.id === "pitch" || k.i.id === "length" && anchor.repeat < 2)); } const n = chosen.size;
   $("#pinfo").textContent = drawing ? (erasing ? "Slide over the curve: the knob decides there again." : `Draw how ${P[curve].name} moves. Elsewhere, the knob decides.`) : !n ? "Tap an empty step to add a note, or a note to change it." : `${n > 1 ? `${n} notes` : "1 note"} chosen: ${anchor.lane > 1 ? DRUMS[anchor.lane - 2] : anchor.lane ? "Bass" : "Kick"}${anchor.f ? `, of the fill ${FILLS[p.fills.find((f) => f.id === anchor.f).type][0]}` : ""}. Drag to move, pull the right end to stretch.`; $("[data-tool=remove]").disabled = !n;
-  $("#pbar").textContent = `BAR ${viewBar + 1} OF ${p.bars}`;
+  showSequencer(); $("#pbar").textContent = `BAR ${viewBar + 1} OF ${p.bars}`;
 }
 
 // ---------------------------------------------------------------- fingers and mouse on the editor
@@ -179,23 +180,22 @@ function drawLanes(c, p, from, long, big, lit = 0) {
   g.font = `600 ${three ? 13 : 15}px Saira`; g.textBaseline = "middle"; const names3 = [["KICK", BONE], ["BASS", HOT], ["DRUMS", "#b9b2ae"]], shown3 = three ? [0, 1, 2] : [0, 1]; for (const k of shown3) { g.fillStyle = names3[k][1]; g.fillText(names3[k][0], 0, (rows[k][0] + rows[k][1]) / 2); }
   for (let q = 0; q < long / BEAT; q++) {
     g.strokeStyle = (from / BEAT + q) % 4 ? "#3d3435" : "#8a6f6c"; g.lineWidth = 1; g.beginPath(); g.moveTo(x(from + q * BEAT), 0); g.lineTo(x(from + q * BEAT), h); g.stroke();
-    for (let k = 0; k < per; k++) for (const o of shown3) cell(g, x(from + (q + k / per) * BEAT) + (tiny ? 1 : 3), rows[o][0], wide, rows[o][1] - rows[o][0], o === 2 ? "#26191b" : "#3a1318");
+    for (let k = 0; k < per; k++) for (const o of shown3) cell(g, x(from + (q + k / per) * BEAT) + (tiny ? 1 : 3), rows[o][0], wide, rows[o][1] - rows[o][0], o === 2 ? "#191213" : "#1d0d10");
   }
   g.save(); g.beginPath(); g.rect(left, 0, W, h); g.clip(); const gap = tiny ? 1 : 3, dim = big && curve >= 0 ? .3 : 1;
   for (let turn = Math.floor(from / total) * total; turn < from + long; turn += total) {
-    for (const f of p.fills) { const a = x(turn + f.at), b = x(turn + f.at + f.length); if (b <= left || a >= w) continue; g.globalAlpha = get("g_fill") > 0 ? 1 : .4; g.fillStyle = f.id === lit ? "#ffd23f2e" : "#ffd23f17"; g.fillRect(a, 0, b - a, h); g.strokeStyle = f.id === lit ? "#ffd23f" : "#ffd23f88"; g.lineWidth = f.id === lit ? 2 : 1; g.strokeRect(a + 1, 1, b - a - 2, h - 2); g.globalAlpha = 1; }
+    for (const f of p.fills) { const a = x(turn + f.at), b = x(turn + f.at + f.length); if (b <= left || a >= w) continue; g.globalAlpha = get("g_fill") > 0 ? 1 : .4; g.fillStyle = f.id === lit ? "#ff3a4430" : "#ff3a4418"; g.fillRect(a, 0, b - a, h); g.strokeStyle = f.id === lit ? "#ff6a66" : "#a5303a"; g.lineWidth = f.id === lit ? 2 : 1; g.strokeRect(a + 1, 1, b - a - 2, h - 2); g.globalAlpha = 1; }
     for (const n of p.notes) {
       const at = turn + n.at; if (at + n.length <= from || at >= from + long) continue; const off = covered(n, p); if (off && !big) continue; const on = big && chosen.has(n), o = rowOf(n), [y0, y1] = rows[o], deep = y1 - y0, r = n.repeat, step = n.length / r, X = x(at) + gap, alpha = off ? .13 : (.35 + .65 * n.chance) * dim; g.globalAlpha = alpha;
-      const tall = deep * (.32 + .68 * n.velocity), y = y1 - tall, short = W * (n.lane === BASS ? step * get("g_gate") : Math.min(240, r > 1 || n.length < 240 ? step : 240)) / long - gap - (r > 1 ? 0 : 1), size = Math.max(r > 1 || tiny ? 1.5 : big ? 5 : 4, n.lane === BASS || r > 1 ? short : Math.min(Math.max(wide, 4), short)); let fill = on ? "#fff" : n.lane === KICK ? "#f3ead9" : "#a9a19d", glow = on ? "#fff" : n.lane === KICK ? "#eadfcb66" : "";
-      if (n.lane === BASS) { fill = g.createLinearGradient(0, y, 0, y1); fill.addColorStop(0, on ? "#ffb0a8" : "#f06a68"); fill.addColorStop(1, on ? "#f0545a" : "#c02f38"); glow = on ? "#ff8a80" : "#e0353f55"; } if (n.lane === RISER) { const end = x(at + n.length) - 2; g.fillStyle = fill; g.beginPath(); g.moveTo(X, y1); g.lineTo(end, y); g.lineTo(end, y1); g.fill(); } else for (let k = 0; k < r; k++) cell(g, x(at + k * step) + gap, y, size, tall, fill, glow);
+      const tall = deep * (.32 + .68 * n.velocity), y = y1 - tall, short = W * (n.lane === BASS ? step * get("g_gate") : Math.min(240, r > 1 || n.length < 240 ? step : 240)) / long - gap - (r > 1 ? 0 : 1), size = Math.max(r > 1 || tiny ? 1.5 : big ? 5 : 4, n.lane === BASS || r > 1 ? short : Math.min(Math.max(wide, 4), short)); if (n.lane === RISER) { const end = x(at + n.length) - 2; g.fillStyle = on ? "#fff" : "#a9a19d"; g.beginPath(); g.moveTo(X, y1); g.lineTo(end, y); g.lineTo(end, y1); g.fill(); } else if (n.lane === BASS) bassBlock(g, X, y0, r > 1 ? Math.max(3, W * n.length / long - gap) : size, deep, n.velocity, on, r, 0); else for (let k = 0; k < r; k++) { if (n.lane === KICK) kickBlock(g, x(at + k * step) + gap, y0, size, deep, n.velocity, on); else drumBlock(g, x(at + k * step) + gap, y, size, tall, n.velocity, on, big ? DRUMS[n.lane - 2][0] : ""); }
       if (big && !off) {
-        g.globalAlpha = dim; if (n.look) { g.fillStyle = n.lane ? "#fff" : RED; g.beginPath(); g.arc(X + Math.min(8, size / 2), y + 10, 4, 0, 7); g.fill(); }
-        if (n.lane > 1 && size > 9) { g.fillStyle = "#1a1213"; g.font = "700 12px Saira"; g.fillText(DRUMS[n.lane - 2][0], X + 3, y1 - 9); } else if (n.lane === BASS && n.pitch) { g.fillStyle = "#fff"; g.font = "600 13px Saira"; g.fillText((n.pitch > 0 ? "+" : "") + n.pitch, X + 4, y1 - 13); }
+        g.globalAlpha = dim; if (n.look) rune(g, X + Math.min(9, size / 2), y0 + 10, on);
+        if (n.lane === BASS && n.pitch) { g.fillStyle = "#fff"; g.font = "600 13px Saira"; g.fillText((n.pitch > 0 ? "+" : "") + n.pitch, X + 4, y1 - 13); }
       }
     }
   }
   g.globalAlpha = 1; if (big && curve >= 0) {
-    const c = p.curves[curve] || {}, y = (v) => 4 + (1 - v) * (h - 8), knob = y(norm(curve, state[curve])); g.strokeStyle = "#fff6"; g.lineWidth = 1; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(left, knob); g.lineTo(w, knob); g.stroke(); g.setLineDash([]); g.strokeStyle = "#ffd23f"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); let on = false; const cells = p.bars * 32;
+    const c = p.curves[curve] || {}, y = (v) => 4 + (1 - v) * (h - 8), knob = y(norm(curve, state[curve])); g.strokeStyle = "#fff6"; g.lineWidth = 1; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(left, knob); g.lineTo(w, knob); g.stroke(); g.setLineDash([]); g.strokeStyle = "#ffc9a8"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); let on = false; const cells = p.bars * 32;
     for (let k = Math.floor(from / CELL); k <= (from + long) / CELL; k++) { const v = c[k % cells], X = x(k * CELL); if (v === undefined) { if (on) g.lineTo(X, y(c[(k - 1) % cells])); on = false; } else if (on) g.lineTo(X, y(v)); else { g.moveTo(X, y(v)); on = true; } } g.stroke();
   }
   if (big && hold?.box) { g.fillStyle = "#ffffff22"; const [a, b] = hold.box; const [y0, y1] = rows[hold.lane]; g.fillRect(x(a), y0, x(b) - x(a), y1 - y0); }
@@ -205,12 +205,11 @@ const seen = () => document.body.classList.contains("phone") ? 1 : Math.min(2, c
 function drawStrip(c) {
   const s = surface(c); if (!s) return; const [g, w, h] = s, p = current(), each = w / p.bars, x = (t) => t / BAR * each, first = Math.min(viewBar, p.bars - seen());
   for (let b = 0; b < p.bars; b++) cell(g, b * each + 1, 1, each - 2, h - 2, b >= first && b < first + seen() ? "#5a1b20" : "#221416");
-  for (const f of p.fills) { g.fillStyle = "#ffd23f33"; g.fillRect(x(f.at), 0, x(f.length), h); }
+  for (const f of p.fills) { g.fillStyle = "#ff3a4433"; g.fillRect(x(f.at), 0, x(f.length), h); }
   for (const n of p.notes) { if (covered(n, p)) continue; const o = rowOf(n); g.fillStyle = [BONE, RED, "#a9a19d"][o]; g.fillRect(x(n.at) + 2, [h * .27, h * .58, 2][o], Math.max(1.5, x(Math.min(n.length, 240)) * .7), [h * .25, h * .34 * n.velocity, h * .18][o]); }
-  g.strokeStyle = "#ffd23f"; g.lineWidth = 1.5; for (const c of Object.values(p.curves)) { g.beginPath(); for (const k of Object.keys(c)) { const X = +k * CELL / BAR * each; g.moveTo(X, h - 2); g.lineTo(X + each / 32, h - 2); } g.stroke(); }      // where something is automated
+  g.strokeStyle = "#ffc9a8"; g.lineWidth = 1.5; for (const c of Object.values(p.curves)) { g.beginPath(); for (const k of Object.keys(c)) { const X = +k * CELL / BAR * each; g.moveTo(X, h - 2); g.lineTo(X + each / 32, h - 2); } g.stroke(); }      // where something is automated
   if (meters[4] >= 0) { g.fillStyle = "#fff"; g.fillRect(x((meters[4] * BEAT) % (p.bars * BAR)) - 1, 0, 2, h); }
 }
-const drawPattern = (c) => drawLanes(c, current(), Math.floor(viewBar / 4) * 4 % current().bars * BAR, (document.body.classList.contains("phone") ? 2 : 4) * BAR, false);
 function drawEditor() { drawStrip($('[data-draw="strip"]')); const n = seen(); drawLanes($('[data-draw="editor"]'), current(), Math.min(viewBar, current().bars - n) * BAR, n * BAR, true); }
 
 // ---------------------------------------------------------------- export of the browser version: WAV files in one zip. The plugin asks where to save instead.

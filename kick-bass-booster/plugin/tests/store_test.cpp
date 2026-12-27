@@ -46,5 +46,8 @@ int main() {
         const auto odd = object (juce::String::fromUTF8 ("it's a \\ \"test\"\n\tété \xe2\x80\xa8 {}'")); const auto theirs = "window.__JUCE__.backend.emitByBackend(\"host\", '" + juce::JSON::toString (odd, true).replace ("\\", "\\\\").replace ("'", "\\'") + "');"; check (hostScript (odd) == theirs, "a message for the page is escaped as JUCE does");
         const auto table = object (juce::String::fromUTF8 (kbb::describeJson().c_str())); const auto start = juce::Time::getMillisecondCounterHiRes(); const auto script = hostScript (table); const auto took = juce::Time::getMillisecondCounterHiRes() - start; check (took < 1000 && script.length() > 100000, "the whole bank is ready for the page in " + juce::String (took, 0) + " ms, " + juce::String (script.length() / 1000) + " KB");
     }
+    {                                                          // a bar that goes round in the editor is heard, and the project keeps the whole loop
+        KbbProcessor q; const auto numbers = [] (int bars) { juce::Array<juce::var> d; for (double x : kbb::Pattern::basic (2).write()) d.add (x); d.set (1, bars); return juce::var (d); }; q.setPattern (0, numbers (4)); juce::MemoryBlock before, during; q.getStateInformation (before); q.tryPattern (0, numbers (1)); q.getStateInformation (during); check (before == during && before.getSize() > 100, "looping one bar does not touch the project");
+    }
     std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
 }
