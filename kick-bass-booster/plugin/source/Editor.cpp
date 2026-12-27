@@ -1,6 +1,7 @@
 #include "Editor.h"
 #include "BinaryData.h"
 #include "Focus.h"
+#include "Script.h"
 #include <kbb/Match.h>
 #include <kbb/Spectrum.h>
 using namespace kbb; using juce::String; using juce::var;
@@ -60,7 +61,7 @@ void KbbEditor::paint (juce::Graphics& g) {
 }
 void KbbEditor::send (const var& v) {
    #if JUCE_WEB_BROWSER
-    if (web) web->emitEventIfBrowserIsVisible ("host", v);
+    if (web && web->isVisible()) web->evaluateJavascript (hostScript (v));
    #else
     juce::ignoreUnused (v);
    #endif

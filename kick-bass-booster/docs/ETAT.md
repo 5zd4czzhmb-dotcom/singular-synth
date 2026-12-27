@@ -21,6 +21,9 @@ Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, r
 ## T-Rex et mises à jour (0.9.1)
 Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
 
+## Ouverture de la fenêtre (0.10.1)
+Le tableau de la banque grandit avec les presets et part vers la page à l'ouverture. `emitEvent` de JUCE l'échappait en un temps qui croît comme le carré de sa longueur : 20 secondes avec 252 paires. `Script.h` le fait en une passe, moins de 10 ms, et `kbb_store_test` surveille ce temps.
+
 ## Lots de presets (0.9)
 Objectif : 250 nouvelles paires sur huit styles, en petits lots passés à l'audit. Faits (0.10.0) : 252 paires, 29 à 35 par style, dans les lots listés par les commentaires de `core/src/Sounds.cpp`. Hypnotic et Experimental sont deux nouveaux styles, avec leurs patterns et leurs fills. Trois idées n'ont pas passé l'audit et n'ont pas été gardées. La place se réduit pour les kicks : les deux plus proches sont à 2,8 dB l'un de l'autre, la limite du test `bank` ; plusieurs paires reprennent donc un son existant avec un autre partenaire. Ajoutés au moteur pour ces lots : filtre notch déplacé par Movement, DC blocker, résonateur en peigne, voyelles, grains et filtre à diodes sur la basse ; tous sans effet par défaut, les anciennes paires sont rendues au bit près. L'aliasing se mesure en comparant un rendu à 48 kHz et un à 192 kHz ; treize paires très distordues restent entre -46 et -60 dB, et HT_P08 porte plus de bas-médium que la limite fixée ensuite. Limite : les sons sont réglés par la mesure, pas à l'oreille.
 

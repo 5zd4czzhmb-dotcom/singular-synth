@@ -1,6 +1,7 @@
 // Import and project recall, on the processor itself. Usage: kbb_store_test
 #include "../source/Library.h"
 #include "../source/Processor.h"
+#include "../source/Script.h"
 static int failures = 0;
 static void check (bool ok, const juce::String& what) { if (! ok) ++failures; std::printf ("%s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); }
 static juce::MemoryBlock wav (double hz, double seconds, double rate) {
@@ -40,5 +41,10 @@ int main() {
     }
     b.samples.loadMemory (0, juce::MemoryBlock ("not audio at all", 16), "notes.txt"); wait (b); check (b.samples.takeError().contains ("notes.txt") && b.samples.current (0) != nullptr, "a file that is not audio is refused, the sound before stays");
     b.samples.clear (0); wait (b); check (hit (b, 60).getMagnitude (0, 512 * 60) < 1e-4f && b.samples.current (0) == nullptr, "removed: silent");
+    {                                                          // what goes to the page: the same text as JUCE's own way, without its wait on a long one
+        const auto object = [] (const juce::String& text) { auto* o = new juce::DynamicObject(); o->setProperty ("t", "init"); o->setProperty ("table", text); return juce::var (o); };
+        const auto odd = object (juce::String::fromUTF8 ("it's a \\ \"test\"\n\tété \xe2\x80\xa8 {}'")); const auto theirs = "window.__JUCE__.backend.emitByBackend(\"host\", '" + juce::JSON::toString (odd, true).replace ("\\", "\\\\").replace ("'", "\\'") + "');"; check (hostScript (odd) == theirs, "a message for the page is escaped as JUCE does");
+        const auto table = object (juce::String::fromUTF8 (kbb::describeJson().c_str())); const auto start = juce::Time::getMillisecondCounterHiRes(); const auto script = hostScript (table); const auto took = juce::Time::getMillisecondCounterHiRes() - start; check (took < 1000 && script.length() > 100000, "the whole bank is ready for the page in " + juce::String (took, 0) + " ms, " + juce::String (script.length() / 1000) + " KB");
+    }
     std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
 }
