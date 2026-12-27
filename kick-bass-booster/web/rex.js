@@ -24,16 +24,21 @@ void main(){
   a=max(a,0.);gl_FragColor=vec4(min(col,1.)*a,a);
 }`;
 const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
-function buildRex() {
+/** The page is seen first: without a graphics card, building the shader can hold it for many seconds. */
+function buildRex() { const go = () => setTimeout(() => requestAnimationFrame(() => setTimeout(wakeRex, 60)), 0); $("#rex img").decode().then(go, go); }
+function wakeRex() {
   const img = $("#rex img"), c = $("#rex canvas"), gl = c.getContext("webgl", { alpha: true, antialias: false }); if (!gl) return;                        // without WebGL the picture itself moves, see drawRex
   const part = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); return s; };
   const make = () => {
-    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, REX_VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, REX_PIXEL)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, REX_VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, REX_PIXEL)); gl.linkProgram(prog); const aside = gl.getExtension("KHR_parallel_shader_compile");
+    const ready = () => { if (gl.isContextLost()) return; if (aside && !gl.getProgramParameter(prog, aside.COMPLETION_STATUS_KHR)) setTimeout(ready, 40); else if (gl.getProgramParameter(prog, gl.LINK_STATUS)) start(prog); }; ready();
+  };
+  const start = (prog) => {
     gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     rex.at = Object.fromEntries(["jaw", "lift", "tilt", "glow", "flash", "ring", "time", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)])); rex.gl = gl; rex.awake = true; img.style.opacity = 0;
   };
-  c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); rex.gl = null; img.style.opacity = 1; }); c.addEventListener("webglcontextrestored", make); img.decode().then(make, make);
+  c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); rex.gl = null; img.style.opacity = 1; }); c.addEventListener("webglcontextrestored", make); make();
 }
 /** A note starts: a kick opens the jaws wide and snaps them shut, a bass holds them half open as long as it sounds. */
 function rexNote(kick, force = 1) { rex.count++; rex.awake = true; const now = performance.now(); if (kick) { rex.hit = now; rex.bite = force; rex.lean = -rex.lean; } else { rex.held = now; rex.hold = Math.max(rex.hold, .55 * force); } }
