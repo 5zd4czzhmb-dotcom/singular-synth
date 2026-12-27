@@ -18,7 +18,7 @@ jobs:
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 3 } catch { "screen size kept: $_" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           Add-Type '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name U -Namespace W; [W.U]::SetProcessDPIAware() | Out-Null
-          $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "screen $($s.Width) x $($s.Height)"; $w = if ($s.Width -ge 1700) { 1600 } else { 980 }
+          $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "screen $($s.Width) x $($s.Height)"; $w = if ($s.Width -ge 1700) { 1440 } else { 980 }   # 1440 x 960 for the 3:2 window
           $exe = (Get-ChildItem b -Recurse -Filter shot.exe)[0].FullName
           foreach ($n in "KICK BASS BOOSTER", "VORTEX") {
             $p = Start-Process $exe "`"$PWD\pl\$n.vst3`" $w 25" -PassThru -NoNewWindow -RedirectStandardOutput "$n.txt"; Start-Sleep 20
