@@ -11,9 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          gh run download "$PAGE" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-web -D ../web; ls ../web
-          cmake -B ../b -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_TRACE=ON -DKBB_UI="$PWD/../web/plugin.html" && cmake --build ../b --parallel 4 --target KickBassBooster_VST3 kbb_host_test
+          gh run download "$PAGE" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-web -D ../kbb-page; ls ../kbb-page
+          cmake -B ../kbb-build -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_TRACE=ON -DKBB_UI="$PWD/../kbb-page/plugin.html" && cmake --build ../kbb-build --parallel 4 --target KickBassBooster_VST3 kbb_host_test
       - run: |
-          V=$(find "$PWD/../b" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../b" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see
-          "$T" "$V" 75 2> ../see/trace.txt & test=$!; for t in 10 20 30; do sleep $t; screencapture -x ../see/at-$t.png; ls -l ../see/at-$t.png; ps aux | grep -i "[W]ebKit" | cut -c1-160; done; wait $test || true
+          V=$(find "$PWD/../kbb-build" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../kbb-build" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see
+          "$T" "$V" 75 2> ../see/trace.txt & test=$!; for t in 10 20 30; do sleep $t; screencapture -x ../see/at-$t.png; sips -s format jpeg -s formatOptions 50 -Z 800 ../see/at-$t.png --out ../see/s.jpg >/dev/null; echo "PICTURE $t $(base64 -i ../see/s.jpg | tr -d "\n")"; ps aux | grep -i "[W]ebKit" | cut -c1-160; done; wait $test || true
           cat ../see/trace.txt; log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "kbb_host_test"' 2>/dev/null | grep -i "error\|fault\|crash\|terminat\|sandbox\|gpu" | head -60 | cut -c1-300 || true
