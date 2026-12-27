@@ -10,7 +10,7 @@ struct TracedWeb : juce::WebBrowserComponent {
     using WebBrowserComponent::WebBrowserComponent;
     static void say (const String& s) { std::fprintf (stderr, "TRACE %8.2f %s\n", juce::Time::getMillisecondCounterHiRes() / 1000, s.toRawUTF8()); }
     bool pageAboutToLoad (const String& url) override { say ("about to load " + url); return true; }
-    void pageFinishedLoading (const String& url) override { say ("finished " + url); evaluateJavascript ("JSON.stringify([document.readyState, document.title, document.body && document.body.children.length, typeof kickBass, innerWidth, innerHeight, navigator.userAgent, String(window.__faults || '')])", [] (EvaluationResult r) { say (r.getResult() != nullptr ? r.getResult()->toString() : r.getError() != nullptr ? r.getError()->message : String ("nothing")); }); }
+    void pageFinishedLoading (const String& url) override { say ("finished " + url); evaluateJavascript ("JSON.stringify([document.readyState, document.title, document.body && document.body.children.length, typeof kickBass, innerWidth, innerHeight, navigator.userAgent, String(window.__faults || ''), String(window.__slow || '')])", [] (EvaluationResult r) { say (r.getResult() != nullptr ? r.getResult()->toString() : r.getError() != nullptr ? r.getError()->message : String ("nothing")); }); }
     bool pageLoadHadNetworkError (const String& why) override { say ("error " + why); return true; }
 };
 #endif
@@ -32,7 +32,10 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
         .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> { if (path != "/" && path != "/index.html") return std::nullopt; const auto* d = reinterpret_cast<const std::byte*> (BinaryData::plugin_html); return Web::Resource { { d, d + BinaryData::plugin_htmlSize }, "text/html; charset=utf-8" }; });
     if (Web::areOptionsSupported (options)) { 
        #if KBB_TRACE
-        web = std::make_unique<TracedWeb> (options.withUserScript ("window.__faults = []; addEventListener('error', (e) => __faults.push(e.message + ' ' + e.lineno)); addEventListener('unhandledrejection', (e) => __faults.push(String(e.reason)));"));
+        web = std::make_unique<TracedWeb> (options.withUserScript (String ("window.__faults = []; window.__slow = []; addEventListener('error', (e) => __faults.push(e.message + ' ' + e.lineno)); addEventListener('unhandledrejection', (e) => __faults.push(String(e.reason)));"
+            "for (const n of ['DOMContentLoaded', 'load']) addEventListener(n, () => __slow.push(n + ' ' + Math.round(performance.now()))); { let was = performance.now(); const beat = (why) => { const now = performance.now(); if (now - was > 300) __slow.push(why + ' ' + Math.round(was) + ' to ' + Math.round(now)); was = now; }; setInterval(() => beat('stuck'), 50); let first = 0; const see = () => { if (first++ < 3) __slow.push('frame ' + Math.round(performance.now())); beat('stuck'); requestAnimationFrame(see); }; requestAnimationFrame(see); }")
+            + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("nogl") ? "{ const was = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return k.startsWith('webgl') ? null : was.call(this, k, ...r); }; }" : "")
+            + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("plain") ? "addEventListener('DOMContentLoaded', () => { const e = document.createElement('style'); e.textContent = '*,*::before,*::after{filter:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important;mask:none!important;-webkit-mask:none!important;animation:none!important}'; document.head.append(e); });" : "")));
        #else
         web = std::make_unique<Web> (options);
        #endif

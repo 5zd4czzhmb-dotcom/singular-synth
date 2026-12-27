@@ -1,4 +1,4 @@
-# Looks at the window of the Mac plugin, with what its page says. Runs when this file changes. PAGE: a green "kick-bass-booster" run that holds the page.
+# Looks at the window of the Mac plugin, with what its page says. Runs when this file changes. PAGE: a "kick-bass-booster" run that holds the page.
 name: kick-bass-booster-mac-window
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac-window.yml"] }
@@ -6,14 +6,18 @@ permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash, working-directory: kick-bass-booster } }
 jobs:
   window:
-    runs-on: macos-15-intel
-    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52020968152 }
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52032556014 }
     steps:
       - uses: actions/checkout@v4
       - run: |
           gh run download "$PAGE" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-web -D ../kbb-page; ls ../kbb-page
           cmake -B ../kbb-build -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_TRACE=ON -DKBB_UI="$PWD/../kbb-page/plugin.html" && cmake --build ../kbb-build --parallel 4 --target KickBassBooster_VST3 kbb_host_test
       - run: |
-          V=$(find "$PWD/../kbb-build" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../kbb-build" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see
-          "$T" "$V" 75 2> ../see/trace.txt & test=$!; for t in 10 20 30; do sleep $t; screencapture -x ../see/at-$t.png; sips -s format jpeg -s formatOptions 50 -Z 800 ../see/at-$t.png --out ../see/s.jpg >/dev/null; echo "PICTURE $t $(base64 -i ../see/s.jpg | tr -d "\n")"; ps aux | grep -i "[W]ebKit" | cut -c1-160; done; wait $test || true
-          cat ../see/trace.txt; log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "kbb_host_test"' 2>/dev/null | grep -i "error\|fault\|crash\|terminat\|sandbox\|gpu" | head -60 | cut -c1-300 || true
+          V=$(find "$PWD/../kbb-build" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../kbb-build" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see; uname -m
+          for trial in all nogl plain nogl-plain; do
+            echo "TRIAL $trial"; KBB_TRIAL=$trial "$T" "$V" 45 > ../see/out.txt 2>&1 & test=$!
+            for t in 6 12; do sleep $t; screencapture -x ../see/at.png || true; sips -s format jpeg -s formatOptions 45 -Z 700 ../see/at.png --out ../see/s.jpg >/dev/null || true; echo "PICTURE $trial-$t $(base64 -i ../see/s.jpg | tr -d "\n")"; done
+            wait $test || true; grep "TRACE\|FAIL\|good" ../see/out.txt || true
+          done
