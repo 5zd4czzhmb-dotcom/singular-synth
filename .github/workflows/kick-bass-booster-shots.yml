@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p KICK-BASS-BOOSTER-Windows.zip; gh release download latest-vortex -R "$GITHUB_REPOSITORY" -p VORTEX-Windows.zip; mkdir pl; unzip -q KICK-BASS-BOOSTER-Windows.zip -d pl; unzip -qo VORTEX-Windows.zip -d pl; ls pl
+          gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p KICK-BASS-BOOSTER-Windows.zip; gh release download latest-vortex -R "$GITHUB_REPOSITORY" -p VORTEX-Windows.zip; mkdir pl; for z in KICK-BASS-BOOSTER VORTEX; do 7z x -y -opl $z-Windows.zip > /dev/null; done; ls pl
           cmake -B b -S kick-bass-booster/tools/shot && cmake --build b --config Release --parallel 4 --target shot
       - shell: pwsh
         run: |
