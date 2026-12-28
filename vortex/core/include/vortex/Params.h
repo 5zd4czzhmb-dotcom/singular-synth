@@ -35,6 +35,8 @@ enum Param {
     P_LFO, P_LFO_LAST = P_LFO + 23, P_MENVA, P_MENVD, P_MENVS, P_MENVR, P_DEPTH, P_DEPTH_LAST = P_DEPTH + 15, P_PITCH,
     // version 0.10: vowels, shape of the envelopes, cleaner crusher and resonator, place of each effect
     P_VOWMIX, P_VOWEL, P_VOWSIZE, P_VOWSHARP, P_VOWENV, P_CURVE, P_CURVE_LAST = P_CURVE + kOps - 1, P_FCURVE, P_PCURVE, P_SCURVE, P_MCURVE, P_CRUSHCLEAN, P_COMBCLEAN, P_PLACE, P_PLACE_LAST = P_PLACE + 7,
+    // version 0.11: the kick that follows the bass, the way to a second sound. They belong to the player: a preset does not touch them
+    P_KICK, P_KNOTE, P_KLENGTH, P_KDROP, P_KTIME, P_KCLICK, P_KDRIVE, P_KLEVEL, P_KDUCK, P_MORPH,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
@@ -55,6 +57,8 @@ int findParam (const std::string& id);               // -1: unknown
 enum PlayMode { Poly, Mono, Legato };
 enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
 enum EnvCurve { Exp, Lin, LogCurve, SCurve };           // how a stage of an envelope travels
+constexpr bool ofPlayer (int i) { return i >= P_KICK && i <= P_MORPH; }
+enum KickMode { NoKick, OnBeats, OnKeys };
 enum SampleMode { Keys, Slices, OneShot };
 enum LoopMode { NoLoop, Forward, PingPong };
 enum MutationStart { WithSong, WithNote };

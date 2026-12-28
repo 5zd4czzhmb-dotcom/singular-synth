@@ -144,6 +144,9 @@ static std::vector<ParamInfo> build() {
     list (P_FCURVE, "flt_curve", "FILTER", "Curve", bends, 0); list (P_PCURVE, "pitch_curve", "PITCH", "Sweep Curve", bends, 0); list (P_SCURVE, "smp_curve", "SAMPLE", "Curve", bends, 0); list (P_MCURVE, "menv_curve", "MOD ENV", "Curve", bends, 0);
     list (P_CRUSHCLEAN, "crush_clean", "CRUSHER", "Clean", { "Off", "On" }, 0); list (P_COMBCLEAN, "comb_clean", "RESONATOR", "Clean", { "Off", "On" }, 0);
     { const char* const ids[] { "crush", "comb", "phaser", "punch", "eq", "wide", "delay", "reverb" }; const int first[] { P_CRUSH, P_COMB, P_PHAS, P_PUNCH, P_EQ, P_WIDE, P_DLY, P_REV }; for (int k = 0; k < 8; ++k) list (P_PLACE + k, std::string (ids[k]) + "_place", t[(size_t) first[k]].group, "Place", { "1", "2", "3", "4", "5", "6", "7", "8" }, k); }
+    list (P_KICK, "kick_on", "KICK", "Play", { "Off", "On beats", "Low keys" }, NoKick); list (P_KNOTE, "kick_note", "KICK", "Note", { "Follow bass", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#" }, 0); list (P_KLENGTH, "kick_length", "KICK", "Length", { "1/32", "1/16", "1/16.", "1/8", "1/8." }, 1);
+    set (P_KDROP, "kick_drop", "KICK", "Drop", 12, 72, 42, Linear, "st"); set (P_KTIME, "kick_time", "KICK", "Fall", .003f, .06f, .014f, Log, "s"); set (P_KCLICK, "kick_click", "KICK", "Click", 0, 1, .35f, Linear, "%"); set (P_KDRIVE, "kick_drive", "KICK", "Drive", 0, 1, .25f, Linear, "%"); set (P_KLEVEL, "kick_level", "KICK", "Level", 0, 1, .85f, Linear, "%"); set (P_KDUCK, "kick_duck", "KICK", "Make room", 0, 1, 1, Linear, "%");
+    set (P_MORPH, "morph", "MORPH", "Morph", 0, 1, 0, Linear, "%");
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }

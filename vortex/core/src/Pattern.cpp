@@ -18,7 +18,7 @@ Step cleanStep (const int* given, int count) {
 }
 void stepFields (const Step& s, int* o) { o[0] = s.action; o[1] = s.volume; o[2] = s.pitch; o[3] = s.pan; o[4] = s.chance; o[5] = s.amount; o[6] = s.gate; o[7] = s.tone; o[8] = s.fm; o[9] = s.band; }
 
-bool routable (int i) { return i >= 0 && i < P_COUNT && ! (i >= P_MACRO && i < P_MACRO + kMacros) && paramTable()[(size_t) i].smoothed(); }
+bool routable (int i) { return i >= 0 && i < P_COUNT && ! (i >= P_MACRO && i < P_MACRO + kMacros) && i != P_MORPH && paramTable()[(size_t) i].smoothed(); }
 bool linkable (int i) { return routable (i) && (i < P_LFO || i == P_PITCH || (i >= P_VOWMIX && i <= P_VOWENV)); }
 Link cleanLink (int source, int param, int via) { if (source <= NoSource || source >= kSources || ! linkable (param)) return {}; return { (std::int8_t) source, (std::int8_t) (via > NoSource && via < kSources ? via : NoSource), (std::int16_t) param }; }
 static const SourceInfo sources[kSources] { { "", "-" }, { "lfo1", "LFO 1" }, { "lfo2", "LFO 2" }, { "lfo3", "LFO 3" }, { "lfo4", "LFO 4" }, { "env", "Mod Env" }, { "vel", "Velocity" }, { "wheel", "Mod Wheel" }, { "touch", "Aftertouch" }, { "bend", "Pitch Bend" }, { "key", "Key" }, { "random", "Random" } };

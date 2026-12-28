@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(VortexCore LANGUAGES CXX)
-add_library(vortex_core STATIC src/Params.cpp src/Pattern.cpp src/Presets.cpp src/Bank.cpp src/Sample.cpp src/Engine.cpp src/Create.cpp)
+add_library(vortex_core STATIC src/Params.cpp src/Pattern.cpp src/Presets.cpp src/Bank.cpp src/Sample.cpp src/Engine.cpp src/Create.cpp src/Phrase.cpp)
 target_include_directories(vortex_core PUBLIC include)
 target_compile_features(vortex_core PUBLIC cxx_std_20)
 set_target_properties(vortex_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
@@ -16,6 +16,9 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   add_executable(vortex_create_tests tests/create_tests.cpp)
   target_link_libraries(vortex_create_tests PRIVATE vortex_core)
   add_test(NAME create COMMAND vortex_create_tests)
+  add_executable(vortex_phrase_tests tests/phrase_tests.cpp)
+  target_link_libraries(vortex_phrase_tests PRIVATE vortex_core)
+  add_test(NAME phrase COMMAND vortex_phrase_tests)
   add_executable(vortex_table tests/table.cpp)            # writes the parameter table for the web build
   target_link_libraries(vortex_table PRIVATE vortex_core)
   add_executable(vortex_bank tools/bank.cpp)              # writes docs/bank: the index of the sounds and the sheet of a batch
