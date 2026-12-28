@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.9.0
-      RUN: 51993490783
+      VERSION: 0.10.0
+      RUN: 52344582337
     steps:
       - run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n VORTEX-Windows -D in; unzip -l in/VORTEX-Windows.zip
