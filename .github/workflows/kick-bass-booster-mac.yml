@@ -1,5 +1,5 @@
 # The Mac plugin alone, when GitHub has few Macs free: asks for every kind of Mac, and asks again until one has built and tried the plugin.
-# Runs when this file changes. RUN: the kick-bass-booster run whose pages go into the plugin.
+# Runs when this file changes. RUN: the kick-bass-booster run whose pages go into the plugin. Second round, 28 December.
 name: kick-bass-booster-mac
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac.yml"] }
