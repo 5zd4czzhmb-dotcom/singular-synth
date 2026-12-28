@@ -1,15 +1,16 @@
-# Looks at the window of the Mac plugin, with what its page says. Runs when this file changes. PAGE: a "kick-bass-booster" run that holds the page.
+# Looks at the window of the Mac plugin, with what its page says, asking again until a Mac is free. Runs when this file changes. PAGE: a "kick-bass-booster" run that holds the page.
 name: kick-bass-booster-mac-window
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac-window.yml"] }
 permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash, working-directory: kick-bass-booster } }
 jobs:
-  window:
-    strategy: { fail-fast: false, matrix: { os: [macos-26-intel, macos-26, macos-15-intel, macos-15] } }
+  try1:
+    strategy: &every { fail-fast: false, matrix: { os: [macos-26-intel, macos-26, macos-15-intel, macos-15] } }
     runs-on: ${{ matrix.os }}
-    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52112920939 }
-    steps:
+    env: &page { GH_TOKEN: "${{ github.token }}", PAGE: 52112920939 }
+    outputs: &seen { done: "${{ steps.end.outputs.done }}" }
+    steps: &look
       - uses: actions/checkout@v4
       - run: |
           gh run download "$PAGE" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-web -D ../kbb-page; ls ../kbb-page
@@ -21,3 +22,45 @@ jobs:
             for t in 6 14 25 50; do sleep $((t-at)); at=$t; screencapture -x ../see/at.png || true; sips -s format jpeg -s formatOptions 40 -Z 640 ../see/at.png --out ../see/s.jpg >/dev/null || true; echo "PICTURE $n-$trial-$t $(base64 -i ../see/s.jpg | tr -d "\n")"; done
             wait $test || true; grep "TRACE\|FAIL\|good" ../see/out.txt | head -60 || true
           done
+      - id: end
+        run: echo "done=1" >> "$GITHUB_OUTPUT"
+  try2:
+    needs: [try1]
+    if: ${{ always() && !needs.try1.outputs.done }}
+    strategy: *every
+    runs-on: ${{ matrix.os }}
+    env: *page
+    outputs: *seen
+    steps: *look
+  try3:
+    needs: [try1, try2]
+    if: ${{ always() && !needs.try1.outputs.done && !needs.try2.outputs.done }}
+    strategy: *every
+    runs-on: ${{ matrix.os }}
+    env: *page
+    outputs: *seen
+    steps: *look
+  try4:
+    needs: [try1, try2, try3]
+    if: ${{ always() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done }}
+    strategy: *every
+    runs-on: ${{ matrix.os }}
+    env: *page
+    outputs: *seen
+    steps: *look
+  try5:
+    needs: [try1, try2, try3, try4]
+    if: ${{ always() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done }}
+    strategy: *every
+    runs-on: ${{ matrix.os }}
+    env: *page
+    outputs: *seen
+    steps: *look
+  try6:
+    needs: [try1, try2, try3, try4, try5]
+    if: ${{ always() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done }}
+    strategy: *every
+    runs-on: ${{ matrix.os }}
+    env: *page
+    outputs: *seen
+    steps: *look
