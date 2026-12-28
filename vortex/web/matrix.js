@@ -3,7 +3,7 @@ const LINKS = 16, LFOS = 4;
 let SOURCES = [], links = [], armed = 0, drawLinks = () => {}, DEPTH = 0;     // links: [source, parameter, through]; the depth of each line is a parameter
 const movers = [], history = Array.from({ length: LFOS }, () => new Float32Array(96)); let historyAt = 0;     // movers[i]: draws where parameter i really is
 const cleanLinks = (l) => Array.from({ length: LINKS }, (_, k) => { const [s, p, v] = l?.[k] ?? []; return s > 0 && s < SOURCES.length && linkable(p) ? [s, p, v > 0 && v < SOURCES.length ? v : 0] : [0, -1, 0]; });
-const linkable = (i) => !!P[i] && !P[i].choices && (i < id.lfo1_shape || i === id.pitch) && !(i >= MACRO && i < MACRO + 8);
+const linkable = (i) => !!P[i]?.link;
 const label = (i) => (P[i].name.startsWith(P[i].group) ? P[i].name : `${P[i].group} ${P[i].name}`);
 const sendLinks = () => links.forEach(([source, param, via], i) => post({ t: "link", i, source, param, via }));
 function setLink(k, source, param, via) {
@@ -47,7 +47,7 @@ function buildLfos() {
     const I = (n) => id[`lfo${l + 1}_${n}`], s = box("p-lfo", `LFO ${l + 1}`), c = el("canvas", "screen"), rate = knob(I("rate"), "Rate"); c.id = "lfo-" + l; c.setAttribute("role", "img"); c.setAttribute("aria-label", `Forme du LFO ${l + 1}`); s.firstChild.append(armButton(1 + l)); const pick = el("div", "picks"); pick.append(choice(I("shape"), "Shape"), choice(I("speed"), "Speed"), choice(I("start"), "Follows")); s.append(c, pick, line(rate, knob(I("phase"), "Phase"), knob(I("rise"), "Rise"))); page.append(s);
     const free = () => rate.classList.toggle("idle", val[I("speed")] > 0); watchers[I("speed")].push(free); free();
   }
-  const env = box("p-menv", "Mod envelope", envelope(["menv_a", "menv_d", "menv_s", "menv_r"].map((n) => id[n]), "Enveloppe de modulation"), line(...["a", "d", "s", "r"].map((n) => knob(id["menv_" + n])))); env.firstChild.append(armButton(5)); env.append(el("p", "", "Violet point on a knob: where the matrix has it right now.")); page.append(env);
+  const env = box("p-menv", "Mod envelope", envelope(["menv_a", "menv_d", "menv_s", "menv_r"].map((n) => id[n]), "Enveloppe de modulation", id.menv_curve), line(...["a", "d", "s", "r"].map((n) => knob(id["menv_" + n])))); env.firstChild.append(armButton(5)); env.append(choice(id.menv_curve, "Curve", "inline")); env.append(el("p", "", "Violet point on a knob: where the matrix has it right now.")); page.append(env);
   const table = el("div", "links"), rows = [], targets = P.map((p, i) => [p, i]).filter(([, i]) => linkable(i)), groups = [...new Set(targets.map(([p]) => p.group))], heads = (n) => { const e = el("div", "link titles"); for (const t of ["Source", "Knob", "Depth", "", "Through", ""]) e.append(el("span", "", t)); e.style.gridColumn = n; return e; };
   const list = (text, wide) => { const s = el("select"); s.setAttribute("aria-label", text); if (!wide) SOURCES.forEach((x, k) => { const e = el("option", "", x.name); e.value = k; s.append(e); }); else { const none = el("option", "", "-"); none.value = -1; s.append(none); for (const g of groups) { const o = el("optgroup"); o.label = g; o.append(...targets.filter(([p]) => p.group === g).map(([, i]) => { const e = el("option", "", label(i)); e.value = i; return e; })); s.append(o); } } return s; };
   table.append(heads(1), heads(2));

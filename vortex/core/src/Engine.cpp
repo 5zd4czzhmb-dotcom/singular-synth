@@ -14,23 +14,23 @@ constexpr int kLatency = 21;                                 // the same at ever
 
 struct Voice {
     int note = -1; bool held = false, sustained = false; uint64_t age = 0;
-    float velocity = 0, pitch = 60, fade = 1, fadeStep = 0, sweep = 0;     // fadeStep < 0: stolen, on its way out
+    float velocity = 0, pitch = 60, fade = 1, fadeStep = 0, sweep = 0, swept = 0;     // fadeStep < 0: stolen, on its way out
     std::array<Envelope, kOps> env; Envelope fenv;
     std::array<uint32_t, kOps> phase {}; std::array<float, kOps> last {}, last2 {}, amp {}, index {}; uint32_t subPhase = 0;
     float subAmp = 0, noiseAmp = 0, crossMem = 0; std::array<float, 2> noiseLp {};
-    Svf flt[2][2]; Svf::Coef coef { 0, 2, 1 }; bool fresh = true;
+    Svf flt[2][2], mouth[2][4]; std::array<float, 4> mouthG {}, mouthA {}; float mouthK = 0; Svf::Coef coef { 0, 2, 1 }; bool fresh = true;
     Envelope senv; bool reading = false; double at = 0, from = 0, to = 0; bool sliced = false; float smpAmp = 0, open = 0;       // sample: position from the start of the region, in frames
     Mover mover; std::array<float, kLinks> push {}, was {};                 // the matrix: what each line adds, and where it had put its knob
     bool active() const { return note >= 0; }
 };
 bool needsDip (int i) {                                      // choices that would click if they changed under a sounding note
     if (i < P_ALGO) { const int f = i % op::Count; return f == op::On || f == op::Wave || f == op::Mode; }
-    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE || i == P_SPC || i == P_SPCSIZE || i == P_FXORDER;
+    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE || i == P_SPC || i == P_SPCSIZE || i == P_FXORDER || i >= P_CRUSHCLEAN;
 }
 }
 
 /** Knobs that each note reads for itself: the matrix moves them note by note. The others follow the last note played. */
-bool ofVoice (int i) { return i < P_QUALITY || (i > P_VOLUME && i < P_MON) || i == P_PITCH; }
+bool ofVoice (int i) { return i < P_QUALITY || (i > P_VOLUME && i < P_MON) || (i >= P_PITCH && i < P_MCURVE); }
 
 struct Engine::Impl {
     double rate = 48000; std::array<float, P_COUNT> raw {}, target {}, now {}, before {};    // what was asked, the same with the macros, the smoothed value, the value a chunk ago
@@ -63,7 +63,7 @@ struct Engine::Impl {
         target[(size_t) i] = push == 0 ? raw[(size_t) i] : toReal (i, std::clamp (toNorm (i, raw[(size_t) i]) + push, 0.f, 1.f));
     }
     void put (int i, float v) { raw[(size_t) i] = sanitise (i, v); aim (i); if (i >= P_MACRO && i < P_MACRO + kMacros) for (int k = 0; k < 8; ++k) if (const int to = routes[(size_t) ((i - P_MACRO) * 8 + k)].param; to >= 0) aim (to); }
-    static bool afterVoices (int i) { return (i >= P_SPC && i < P_LFO) || i == P_VOLUME; }                   // still heard when the last voice has gone, if a tail rings
+    static bool afterVoices (int i) { return (i >= P_SPC && i < P_LFO) || i == P_VOLUME || i >= P_CRUSHCLEAN; }                   // still heard when the last voice has gone, if a tail rings
     void settle() { const bool tail = ringing(); for (int i = 0; i < P_COUNT; ++i) if (! tail || ! afterVoices (i)) now[(size_t) i] = before[(size_t) i] = target[(size_t) i]; bend = bendTo; wheel = wheelTo; touch = touchTo; }
 
     // ------------------------------------------------------------ notes
@@ -106,7 +106,7 @@ struct Engine::Impl {
         }
         start (slot(), note, vel, from);
     }
-    void strike (Voice& v) { v.sweep = 1; for (auto& e : v.env) e.trigger(); v.fenv.trigger(); v.mover.strike ((uint32_t) ++strikes * 40503u + 7u); }
+    void strike (Voice& v) { v.sweep = 1; v.swept = 0; for (auto& e : v.env) e.trigger(); v.fenv.trigger(); v.mover.strike ((uint32_t) ++strikes * 40503u + 7u); }
     /** A step of the sequencer plays the held notes again. */
     void again() {
         const bool sampled = choice (P_SON) && audio() != nullptr; const uint64_t last = clock;
@@ -145,7 +145,7 @@ struct Engine::Impl {
     float adds (int k, const Values& x) const { const auto& l = links[(size_t) k]; const float depth = now[(size_t) (P_DEPTH + k)] * x[(size_t) l.source]; if (l.via == NoSource) return depth; const float by = x[(size_t) l.via]; const bool both = l.via <= Lfo4 || l.via >= FromBend; return depth * (both ? .5f + .5f * by : by); }
     static float moved (int i, float real, float by) { return by == 0 ? real : toReal (i, std::clamp (toNorm (i, real) + by, 0.f, 1.f)); }
     float atStart (const Voice& v, int param, float real) const { float by = 0; for (int k = 0; k < voiceLinks; ++k) if (links[(size_t) places[(size_t) k]].param == param) by += adds (places[(size_t) k], read (v.mover)); return moved (param, real, by); }
-    void advance (Mover& m, float dt) { m.age += dt; const double beats = mutation.tempo() / 60 * dt; for (int l = 0; l < kLfos; ++l) { const double length = lfoBeats (choice (lfoParam (l, lfo::Speed))); m.turns[(size_t) l] += length > 0 ? beats / length : p (lfoParam (l, lfo::Rate)) * dt; } m.env.step (dt, p (P_MENVA), p (P_MENVD), p (P_MENVS), p (P_MENVR)); }
+    void advance (Mover& m, float dt) { m.age += dt; const double beats = mutation.tempo() / 60 * dt; for (int l = 0; l < kLfos; ++l) { const double length = lfoBeats (choice (lfoParam (l, lfo::Speed))); m.turns[(size_t) l] += length > 0 ? beats / length : p (lfoParam (l, lfo::Rate)) * dt; } m.env.step (dt, p (P_MENVA), p (P_MENVD), p (P_MENVS), p (P_MENVR), choice (P_MCURVE)); }
     /** Puts the moved values in place of the knobs, for the lines from..to of `places`; `putBack` gives them back. */
     void lay (int from, int to, const Values& x, std::array<float, kLinks>& smooth, std::array<float, kLinks>& past, bool fresh, float k) {
         for (int a = from; a < to;) {
@@ -163,7 +163,7 @@ struct Engine::Impl {
     /** The sample of one voice into smpL and smpR. False when it has nothing left to play. */
     bool readSample (Voice& v, int n, int m, float srate, float st) {
         const auto* s = audio(); if (s == nullptr || ! v.reading) return false;
-        const float dt = (float) (n / rate), env = v.senv.step (dt, p (P_SA), p (P_SD), p (P_SS), p (P_SR)), level = p (P_SLEVEL) * p (P_SLEVEL); if (! v.sliced) v.to = std::max ((double) std::max (now[P_SSTART], now[P_SEND]) * s->frames, v.from + 16);
+        const float dt = (float) (n / rate), env = v.senv.step (dt, p (P_SA), p (P_SD), p (P_SS), p (P_SR), choice (P_SCURVE)), level = p (P_SLEVEL) * p (P_SLEVEL); if (! v.sliced) v.to = std::max ((double) std::max (now[P_SSTART], now[P_SEND]) * s->frames, v.from + 16);
         const bool tracked = ! v.sliced && choice (P_STRACK); const double step = s->rate / srate * std::exp2 ((st - (tracked ? (float) choice (P_SROOT) : v.pitch) + p (P_STUNE) + p (P_SFINE) * .01f) / 12.);
         int lv = 0; for (double x = step; x > 1.0001 && lv + 1 < (int) s->levels.size(); x *= .5) ++lv; const auto& data = s->levels[(size_t) lv]; const double scale = 1. / (1 << lv);
         const double size = v.to - v.from; const bool back = choice (P_SREV); int loop = choice (P_SLOOP); double a = 0, b = size;
@@ -184,20 +184,34 @@ struct Engine::Impl {
     }
     float where (const Voice& v) const { const auto* s = audio(); if (! s || ! v.reading) return -1; const double size = v.to - v.from; double u = v.at; if (choice (P_SLOOP) == PingPong) { const double la = v.sliced ? 0 : std::clamp ((double) std::min (p (P_SLSTART), p (P_SLEND)) * s->frames - v.from, 0., size), lb = v.sliced ? size : std::clamp ((double) std::max (p (P_SLSTART), p (P_SLEND)) * s->frames - v.from, 0., size), b = choice (P_SREV) ? size - la : lb; if (u > b) u = 2 * b - u; } return (float) std::clamp ((choice (P_SREV) ? v.to - u : v.from + u) / s->frames, 0., 1.); }
 
+    /** The mouth: four resonances side by side, whose places glide from one vowel to the next. */
+    void speak (Voice& v, float* L, float* R, int m, float srate, float env) {
+        struct Vowel { float hz[4], db[4]; }; static constexpr Vowel vowels[5] { { { 325, 700, 2530, 3500 }, { 0, -8, -22, -26 } }, { { 430, 820, 2700, 3500 }, { 0, -6, -20, -24 } }, { { 800, 1200, 2900, 3900 }, { 0, -3, -14, -20 } }, { { 420, 1700, 2600, 3500 }, { 0, -6, -10, -17 } }, { { 280, 2200, 3000, 3900 }, { 0, -7, -9, -15 } } };
+        const float at = 4 * std::clamp (p (P_VOWEL) + env * p (P_VOWENV), 0.f, 1.f), size = semis (p (P_VOWSIZE)), q = 4 * std::exp2 (2.6f * p (P_VOWSHARP)), k1 = 1 / q, make = .9f * std::sqrt (q), inv = 1.f / (float) m; const int i0 = std::min ((int) at, 3); const float f = at - (float) i0; const auto &a = vowels[i0], &b = vowels[i0 + 1];
+        const bool first = v.mouthK <= 0; const float k0 = first ? k1 : v.mouthK, w0 = before[P_VOWMIX], w1 = p (P_VOWMIX); if (first) for (auto& c : v.mouth) for (auto& s : c) s = {};
+        float g0[4], g1[4], l0[4], l1[4];
+        for (size_t j = 0; j < 4; ++j) { g1[j] = std::tan (kPi * std::min (a.hz[j] * std::pow (b.hz[j] / a.hz[j], f) * size / srate, .45f)); l1[j] = make * std::pow (10.f, (a.db[j] + f * (b.db[j] - a.db[j])) / 20); g0[j] = first ? g1[j] : v.mouthG[j]; l0[j] = first ? l1[j] : v.mouthA[j]; v.mouthG[j] = g1[j]; v.mouthA[j] = l1[j]; } v.mouthK = k1;
+        for (int i = 0; i < m; ++i) {
+            const float t = (float) (i + 1) * inv, k = k0 + t * (k1 - k0), w = w0 + t * (w1 - w0); float y[2] {};
+            for (int j = 0; j < 4; ++j) { const float g = g0[j] + t * (g1[j] - g0[j]), c = 1 / (1 + g * (g + k)), l = (l0[j] + t * (l1[j] - l0[j])) * k * (j & 1 ? -1.f : 1.f); y[0] += l * v.mouth[0][j].run (L[i], g, k, c).bp; y[1] += l * v.mouth[1][j].run (R[i], g, k, c).bp; }      // neighbours in opposite phase: no hole between them
+            L[i] += w * (y[0] - L[i]); R[i] += w * (y[1] - R[i]);
+        }
+    }
+
     /** One voice, n output samples (n * os inner samples), added to bufL and bufR. */
     void voice (Voice& v, int n, int os, int algoMask) {
         const auto& waves = Waves::get(); const int m = n * os; const float dt = (float) (n / rate), srate = (float) (rate * os), inv = 1.f / (float) m;
         const auto& routing = algorithm (choice (P_ALGO));
         // pitch
         const float glide = p (P_GLIDE), aim = (float) v.note + stepPitch; v.pitch = glide > .0005f ? aim + (v.pitch - aim) * std::exp (-dt * 4 / glide) : aim;
-        const float sweep = v.sweep; v.sweep *= std::exp (-dt * 5 / p (P_PDEC));
+        const float sweep = v.sweep; if (const int c = choice (P_PCURVE); c == Exp) { v.sweep *= std::exp (-dt * 5 / p (P_PDEC)); v.swept = 1; } else { v.swept = std::min (1.f, v.swept + dt / p (P_PDEC)); v.sweep = 1 - bent (c, v.swept); }
         const float st = v.pitch + p (P_PITCH) + bend * p (P_BEND) + p (P_PENV) * .5f * (sweep + v.sweep), hz = 440.f * semis (st - 69), base = hz / srate;
         // envelopes and levels, ramped over the chunk
         const float velAmp = 1 - p (P_VELAMP) * (1 - v.velocity * v.velocity), fm = p (P_FM) * (1 - p (P_VELFM) * (1 - v.velocity)) + wheel * p (P_WHEELFM) * 2, push = std::max (0.f, fm + stepFm * (stepFm > 0 ? 1.6f : fm));
         std::array<float, kOps> a0 = v.amp, a1; bool alive = false; float inc[kOps]; std::array<float, kOps> x0 = v.index, x1; int modes[kOps]; int carriers = 0;
         for (int o = 0; o < kOps; ++o) {
             const auto q = [&] (int f) { return p (opParam (o, f)); }; const size_t s = (size_t) o;
-            const float e = v.env[s].step (dt, q (op::A), q (op::D), q (op::S), q (op::R)), l = q (op::Level); a1[s] = e * l * l; modes[o] = choice (opParam (o, op::Mode));
+            const float e = v.env[s].step (dt, q (op::A), q (op::D), q (op::S), q (op::R), choice (P_CURVE + o)), l = q (op::Level); a1[s] = e * l * l; modes[o] = choice (opParam (o, op::Mode));
             inc[o] = std::min (base * q (op::Ratio) * semis (q (op::Fine) * .01f), .49f); x1[s] = q (op::Mod) * push;
             if ((algoMask >> o & 1) && (routing.carriers >> o & 1)) { ++carriers; alive |= heard (v.env[s], q (op::S)); }
         }
@@ -263,7 +277,7 @@ struct Engine::Impl {
         }
         v.subAmp = subTo; v.noiseAmp = noiseTo;
         // filter
-        const float fe = v.fenv.step (dt, p (P_FA), p (P_FD), p (P_FS), p (P_FR));
+        const float fe = v.fenv.step (dt, p (P_FA), p (P_FD), p (P_FS), p (P_FR), choice (P_FCURVE));
         if (const int type = choice (P_FTYPE); type != FOff) {
             const float cut = p (P_CUT) * semis (std::clamp (fe * p (P_FENV) + p (P_FKEY) * (v.pitch - 60) + touch * p (P_TOUCHCUT), -120.f, 120.f)), res = p (P_RES);
             const auto to = Svf::Coef::make (std::clamp (cut, 16.f, 21000.f), res, srate); const auto from = v.fresh ? to : v.coef; v.coef = to; const float trim = 1 - .45f * res;
@@ -275,6 +289,7 @@ struct Engine::Impl {
                     if (o0 > 0 || o1 > 0) x[i] += (o0 + (o1 - o0) * w) * (in - x[i]);
                 } }
         }
+        if (p (P_VOWMIX) > 0 || before[P_VOWMIX] > 0) speak (v, L.data(), R.data(), m, srate, fe); else v.mouthK = 0;
         if (sampled && choice (P_SROUTE) == 1) addSample();
         // level, and the fade of a stolen voice
         const float f0 = v.fade; if (v.fadeStep < 0) v.fade = std::max (0.f, v.fade + v.fadeStep * (float) n);
@@ -325,7 +340,7 @@ struct Engine::Impl {
         }
         bool down = false; for (const auto& v : voices) down |= v.active() && (v.held || v.sustained); const double beat = mutation.position(); mutation.run (bufL.data(), bufR.data(), n, cutting);
         spectral.run (bufL.data(), bufR.data(), n, { choice (P_SPC) > 0, choice (P_SPCSIZE), p (P_SPCMIX), choice (P_SPCFREEZE) > 0, p (P_SPCHOLD), p (P_SPCBLUR), p (P_SPCISO), p (P_SPCFORM), p (P_SPCSTRETCH), p (P_SPCSCRAM), choice (P_SPCRATE), p (P_SPCMOVE), p (P_SPCDENS) }, beat, mutation.tempo() / 60 / rate, down);
-        Fx::Settings f; f.order = choice (P_FXORDER); f.crush = choice (P_CRUSH) > 0; f.crushMix = p (P_CRUSHMIX); f.bits = p (P_CRUSHBITS); f.hold = p (P_CRUSHRATE);
+        Fx::Settings f; f.order = choice (P_FXORDER); f.crushClean = choice (P_CRUSHCLEAN) > 0; f.combClean = choice (P_COMBCLEAN) > 0; for (int k = 0; k < Fx::kUnits; ++k) f.place[(size_t) k] = choice (P_PLACE + k); f.crush = choice (P_CRUSH) > 0; f.crushMix = p (P_CRUSHMIX); f.bits = p (P_CRUSHBITS); f.hold = p (P_CRUSHRATE);
         f.comb = choice (P_COMB) > 0; f.combMix = p (P_COMBMIX); f.tune = p (P_COMBTUNE); f.ring = p (P_COMBRING); f.combTone = p (P_COMBTONE);
         f.phaser = choice (P_PHAS) > 0; f.phaserMix = p (P_PHASMIX); f.sweep = p (P_PHASRATE); f.depth = p (P_PHASDEPTH); f.resonance = p (P_PHASRES);
         f.punch = choice (P_PUNCH) > 0; f.amount = p (P_PUNCHAMT); f.attack = p (P_PUNCHATT); f.release = p (P_PUNCHREL); f.eq = choice (P_EQ) > 0; f.low = p (P_EQLOW); f.mid = p (P_EQMID); f.midAt = p (P_EQFREQ); f.high = p (P_EQHIGH);
@@ -347,7 +362,7 @@ struct Engine::Impl {
 };
 
 Engine::Engine() : d (std::make_unique<Impl>()) {
-    Waves::get(); Sinc::get(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = d->target[(size_t) i] = t[(size_t) i].def; d->settle();
+    Waves::get(); Sinc::get(); Edge::get(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = d->target[(size_t) i] = t[(size_t) i].def; d->settle();
     for (auto& ch : d->down) { ch[0].design (18, 9.); ch[1].design (6, 9.); ch[2].design (4, 9.); }
 }
 Engine::~Engine() = default;

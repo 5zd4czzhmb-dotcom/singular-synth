@@ -22,10 +22,28 @@ function drawFilm() {                                            // the sound of
   g.fillStyle = "#a39b8a"; for (const [hz, t] of [[100, "100"], [1000, "1k"], [10000, "10k"]]) { const y = h - (Math.log10(hz / 20) / 3) * h; g.fillStyle = "#ffffff14"; g.fillRect(0, y, w, 1); g.fillStyle = "#a39b8a"; g.fillText(t, 6, y - 4); }
   if (val[id.spc_on] && val[id.spc_freeze]) { g.fillStyle = "#f0bd84"; g.fillRect(0, 0, w, 2); g.fillText("FROZEN", w - 60, 18); }
 }
+/** The order of the effects, as the engine works it out (Fx::chain): numbers of RACK. */
+const placeOf = (k) => id[RACK[k][1] + "_place"], usualPlaces = () => RACK.every((_, k) => val[placeOf(k)] === k);
+function chainNow() { const all = RACK.map((_, k) => k); return usualPlaces() ? (val[id.fx_order] ? [6, 7, 0, 1, 2, 3, 4, 5] : all) : all.sort((a, b) => val[placeOf(a)] - val[placeOf(b)] || a - b); }
+function setChain(list) { set(id.fx_order, 0); list.forEach((k, at) => set(placeOf(k), at)); gestureEnd(); }
+function moveEffect(from, to) { const c = chainNow(); if (to < 0 || to > 7 || to === from) return; c.splice(to, 0, ...c.splice(from, 1)); setChain(c); }
+/** The two ready-made orders; it says "My order" once an effect has been moved by hand. */
+function orderList() {
+  const i = id.fx_order, box = el("label", "side"), s = el("select"); s.id = "c-fx_order"; box.title = tip(i); [...P[i].choices, "My order"].forEach((c, k) => { const o = el("option", "", c); o.value = k; o.disabled = k === 2; s.append(o); }); box.append(el("span", "name", "Order"), s);
+  s.onchange = () => { const want = +s.value; RACK.forEach((_, k) => set(placeOf(k), k)); set(i, want); gestureEnd(); draw(); s.blur(); }; const draw = () => (s.value = usualPlaces() ? val[i] : 2); watchers[i].push(draw); RACK.forEach((_, k) => watchers[placeOf(k)].push(draw)); draw(); return box;
+}
 function buildFx() {
-  const page = $("#fx"), order = choice(id.fx_order, "Order", "side"), chain = el("p", "chain"), bar = el("div", "bar"); bar.append(el("h2", "", "Effects"), chain, order); page.append(bar);
-  const boxes = RACK.map(([title, key, list]) => { const s = box("unit u-" + key, title), on = toggle(id[key + "_on"], "On"); on.classList.add("tag"); s.firstChild.append(on); const line = el("div", "line"); line.append(...list.map((n) => (P[id[key + "_" + n]].choices ? choice(id[key + "_" + n]) : knob(id[key + "_" + n])))); s.append(line); page.append(s);
+  const page = $("#fx"), order = orderList(), chain = el("div", "chain"), bar = el("div", "bar"); bar.append(el("h2", "", "Effects"), chain, order); page.append(bar);
+  const belt = el("div", "belt"), left = press("<", "Avance l'effet choisi d'une place", () => shift(-1), "fx-left"), right = press(">", "Recule l'effet choisi d'une place", () => shift(1), "fx-right"); let picked = -1; chain.append(belt); order.prepend(left, right); bar.title = "Glisse un effet pour le changer de place, ou touche-le puis utilise les flèches";
+  const pick = (k) => { picked = k; left.disabled = right.disabled = k < 0; draw(); }, shift = (d) => { const c = chainNow(), at = c.indexOf(picked); if (at >= 0) moveEffect(at, at + d); };
+  const chip = (b, yes, at) => {
+    const k = RACK.findIndex((r) => r[1] === b.key), c = el("button", (yes ? "on" : "") + (k === picked ? " picked" : ""), b.title); c.type = "button"; c.dataset.fx = b.key; c.setAttribute("aria-label", `${b.title}, place ${at + 1}`); let from = null;
+    c.addEventListener("pointerdown", (e) => { if (e.button) return; from = [e.clientX, e.clientY, false]; c.setPointerCapture(e.pointerId); }); c.addEventListener("pointermove", (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 6) from[2] = true; if (from[2]) c.style.transform = `translate(${dx / scale}px,${dy / scale}px)`; });
+    c.addEventListener("pointerup", (e) => { if (!from) return; const moved = from[2]; from = null; c.style.transform = ""; if (!moved) return pick(picked === k ? -1 : k); let best = at, near = 1e9; [...belt.querySelectorAll("button")].forEach((x, n) => { const r = x.getBoundingClientRect(), d = Math.hypot(e.clientX - (r.left + r.right) / 2, 2 * (e.clientY - (r.top + r.bottom) / 2)); if (d < near) { near = d; best = n; } }); picked = k; pick(k); moveEffect(at, best); }); c.addEventListener("pointercancel", () => { from = null; c.style.transform = ""; });
+    c.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); picked = k; moveEffect(at, at + d); belt.querySelector(`[data-fx=${b.key}]`)?.focus(); }); return c;
+  };
+  const boxes = RACK.map(([title, key, list]) => { const s = box("unit u-" + key, title), on = toggle(id[key + "_on"], "On"); on.classList.add("tag"); if (id[key + "_clean"] !== undefined) { const c = toggle(id[key + "_clean"], "Clean"); c.classList.add("tag", "clean"); s.firstChild.append(c); } s.firstChild.append(on); const line = el("div", "line"); line.append(...list.map((n) => (P[id[key + "_" + n]].choices ? choice(id[key + "_" + n]) : knob(id[key + "_" + n])))); s.append(line); page.append(s);
     const works = () => { const yes = val[id[key + "_on"]] > 0 && IDLE[key].some((n) => Math.abs(eff(id[key + "_" + n]) - P[id[key + "_" + n]].def) > 1e-3); s.classList.toggle("works", yes); return yes; }; return { title, key, works }; });
-  const draw = () => { const state = boxes.map((b) => [b, b.works()]), list = val[id.fx_order] ? [...state.slice(6), ...state.slice(0, 6)] : state; chain.replaceChildren(...list.flatMap(([b, yes], k) => [...(k ? [el("i", "", ">")] : []), el("span", yes ? "on" : "", b.title)])); }; watchers[id.fx_order].push(draw); for (const b of RACK) for (const n of ["on", ...IDLE[b[1]]]) watchers[id[b[1] + "_" + n]].push(draw); drawFx = draw; draw();
+  const draw = () => { const state = boxes.map((b) => [b, b.works()]), list = chainNow().map((k) => state[k]); belt.replaceChildren(...list.flatMap(([b, yes], k) => [...(k ? [el("i", "", ">")] : []), chip(b, yes, k)])); }; watchers[id.fx_order].push(draw); for (const b of RACK) for (const n of ["on", "place", ...IDLE[b[1]]]) watchers[id[b[1] + "_" + n]].push(draw); drawFx = draw; pick(-1);
 }
 let drawFx = () => {};

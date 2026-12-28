@@ -4,10 +4,25 @@
 #include "Dsp.h"
 
 namespace vortex {
+/** What to add around a jump so that it holds nothing above the audible range. */
+struct Edge {
+    static constexpr int kHalf = 8, kPhases = 64; float t[kPhases + 1][2 * kHalf] {};
+    static const Edge& get() { static const Edge e; return e; }
+    /** late: how long ago the jump took place, 0 to 1 sample. f (place around the current sample, amount). */
+    template <typename F> void add (float late, F f) const { const float p = late * kPhases; const int i = std::min ((int) p, kPhases - 1); const float w = p - (float) i; for (int k = 0; k < 2 * kHalf; ++k) f (k - kHalf, t[i][k] + w * (t[i + 1][k] - t[i][k])); }
+private:
+    Edge() {                                                  // the integral of a windowed sinc, less the bare step
+        constexpr int fine = 64, whole = 2 * kHalf * fine; std::vector<double> sum ((size_t) whole + 1); const auto w = [] (double x) { const double r = x / kHalf; return std::abs (r) >= 1 ? 0. : (.42 + .5 * std::cos (3.14159265358979 * r) + .08 * std::cos (2 * 3.14159265358979 * r)) * (std::abs (x) < 1e-9 ? .92 : std::sin (3.14159265358979 * .92 * x) / (3.14159265358979 * x)); };
+        for (int i = 1; i <= whole; ++i) sum[(size_t) i] = sum[(size_t) i - 1] + .5 * (w ((double) (i - 1) / fine - kHalf) + w ((double) i / fine - kHalf));
+        for (int p = 0; p <= kPhases; ++p) for (int k = 0; k < 2 * kHalf; ++k) t[p][k] = (float) (sum[(size_t) std::min (whole, k * fine + p * fine / kPhases)] / sum.back() - (k >= kHalf ? 1 : 0));
+    }
+};
+
 struct Fx {
-    enum Order { SpaceLast, SpaceFirst };
+    enum Order { SpaceLast, SpaceFirst };                     // used while every effect is at its own place
+    static constexpr int kUnits = 8;                          // crusher, resonator, phaser, punch, tone, width, delay, reverb
     struct Settings {
-        int order = SpaceLast;
+        int order = SpaceLast; std::array<int, kUnits> place { 0, 1, 2, 3, 4, 5, 6, 7 }; bool crushClean = false, combClean = false;
         bool crush = true; float crushMix = 0, bits = 8, hold = 12000;
         bool comb = true; float combMix = 0, tune = 0, ring = .8f, combTone = 9000;
         bool phaser = true; float phaserMix = 0, sweep = .3f, depth = .7f, resonance = .5f;
@@ -18,13 +33,20 @@ struct Fx {
         bool reverb = true; float reverbMix = 0, size = .5f, decay = 1.8f, damp = 6500, cut = 250, before = .01f, reverbDuck = 0;
     };
 
+    /** Which effect comes when. Two effects at the same place keep their usual order, so any set of places is a valid chain. */
+    static std::array<int, kUnits> chain (const Settings& s) {
+        std::array<int, kUnits> c; int n = 0; bool usual = true; for (int k = 0; k < kUnits; ++k) usual = usual && s.place[(size_t) k] == k;
+        if (usual && s.order == SpaceFirst) return { 6, 7, 0, 1, 2, 3, 4, 5 };
+        for (int at = 0; at < kUnits; ++at) for (int k = 0; k < kUnits; ++k) if (std::clamp (s.place[(size_t) k], 0, kUnits - 1) == at) c[(size_t) n++] = k; return c;
+    }
+
     void prepare (double sr) {
         rate = sr; fast = 1 - (float) std::exp (-1 / (.001 * sr)); slow = 1 - (float) std::exp (-1 / (.09 * sr)); for (int c = 0; c < 2; ++c) { room (combLine[c], sr / 20 + 8); room (echo[c], sr * 3 + 8); room (pre[c], sr * .26 + 8); }
         for (int k = 0; k < kLines; ++k) room (tank[k], sr * .001 * longest (k) + 80); for (int k = 0; k < kDiffusers; ++k) for (int c = 0; c < 2; ++c) room (diffuser[c][k], sr * .02 + 8); reset();
     }
     void reset() {
         for (int c = 0; c < 2; ++c) { combLine[c].forget(); echo[c].forget(); pre[c].forget(); held[c] = combLow[c] = phaseBack[c] = 0; echoLow[c] = echoHigh[c] = cutLow[c] = 0; for (float& x : ap[c]) x = 0; for (auto& b : bands[c]) b.clear(); for (auto& d : diffuser[c]) d.forget(); }
-        for (int k = 0; k < kLines; ++k) { tank[k].forget(); soft[k] = 0; } count = 1; lfo = wobble = 0; level = duck = monoState = monoState2 = 0; combLength = 0; echoLength = echoNext = 0; echoFade = 1; for (float& x : length) x = 0; for (float& x : gains) x = 0; lastEq[0] = 999; quiet = 1 << 30;
+        for (int k = 0; k < kLines; ++k) { tank[k].forget(); soft[k] = 0; } count = 1; lfo = wobble = 0; level = duck = monoState = monoState2 = 0; combLength = 0; echoLength = echoNext = 0; echoFade = 1; for (float& x : length) x = 0; for (float& x : gains) x = 0; lastEq[0] = 999; quiet = 1 << 30; for (int c = 0; c < 2; ++c) { for (float& x : came[c]) x = 0; for (float& x : stairs[c]) x = 0; for (float& x : mend[c]) x = 0; } cursor = 0;
     }
     bool sounding() const { return quiet < (int) (rate * 4); }
 
@@ -32,9 +54,7 @@ struct Fx {
         float top = 0; for (int i = 0; i < n; ++i) top = std::max (top, std::abs (L[i]) + std::abs (R[i]));
         if (top < 1e-6f && ! sounding()) { if (quiet < 1 << 30) reset(); return; }
         for (int i = 0; i < n; ++i) { const float x = .5f * (std::abs (L[i]) + std::abs (R[i])); duck += (x > duck ? fast : slow) * (x - duck); shade[i] = std::min (1.f, duck * 3.5f); }
-        if (s.order == SpaceFirst) space (L, R, n, s, bpm);
-        crush (L, R, n, s); comb (L, R, n, s, note); phase (L, R, n, s); punch (L, R, n, s); tone (L, R, n, s); wide (L, R, n, s);
-        if (s.order != SpaceFirst) space (L, R, n, s, bpm);
+        for (const int unit : chain (s)) switch (unit) { case 0: s.crushClean ? cleanCrush (L, R, n, s) : crush (L, R, n, s); break; case 1: comb (L, R, n, s, note); break; case 2: phase (L, R, n, s); break; case 3: punch (L, R, n, s); break; case 4: tone (L, R, n, s); break; case 5: wide (L, R, n, s); break; case 6: delay (L, R, n, s, bpm); break; default: reverb (L, R, n, s); }
         for (int i = 0; i < n; ++i) top = std::max (top, std::abs (L[i]) + std::abs (R[i])); if (top >= 1e-6f) quiet = 0; else quiet += n;
     }
 
@@ -46,6 +66,8 @@ private:
         void write (float x) { data[(size_t) at] = x; at = (at + 1) & mask; if (filled <= mask) ++filled; }
         float back (int d) const { return d > filled || d < 1 ? 0.f : data[(size_t) ((at - d) & mask)]; }
         float read (float d) const { const int i = (int) d; const float f = d - (float) i, a = back (i), b = back (i + 1); return a + f * (b - a); }
+        /** through six points: keeps the highs, for lengths of three samples and more */
+        float sharp (float d) const { const int i = (int) d; const float f = d - (float) i; float y = 0; for (int k = -2; k <= 3; ++k) { float w = 1; for (int j = -2; j <= 3; ++j) if (j != k) w *= (f - (float) j) / (float) (k - j); y += w * back (i + k); } return y; }
     };
     static void room (Line& l, double samples) { int n = 16; while (n < (int) samples + 4) n *= 2; l.data.assign ((size_t) n, 0.f); l.mask = n - 1; l.at = l.filled = 0; }
     struct Biquad {
@@ -58,6 +80,8 @@ private:
     float held[2] {}, count = 1; Line combLine[2]; float combLow[2] {}, combLength = 0; float ap[2][6] {}, phaseBack[2] {}, lfo = 0, level = 0; Biquad bands[2][3]; float lastEq[4] { 999 }, monoState = 0, monoState2 = 0;
     Line echo[2]; float echoLow[2] {}, echoHigh[2] {}, echoLength = 0, echoNext = 0, echoFade = 1; Line pre[2], diffuser[2][kDiffusers], tank[kLines]; float soft[kLines] {}, length[kLines] {}, cutLow[2] {}, wobble = 0;
 
+    static constexpr int kRing = 32, kAhead = 2; float came[2][kRing] {}, stairs[2][kRing] {}, mend[2][kRing] {}; int cursor = 0;
+
     static float longest (int k) { static constexpr float ms[kLines] { 61.3f, 71.9f, 83.7f, 97.1f, 108.7f, 121.3f, 137.9f, 153.1f }; return ms[k]; }
     float pole (float hz) const { return 1 - std::exp (-2 * kPi * std::min (hz / (float) rate, .45f)); }
     /** How much of an effect to use, moved without steps. False: asleep, nothing to do. */
@@ -67,10 +91,26 @@ private:
         float g, d; if (! wake (0, s.crush, s.crushMix, n, g, d)) { count = 1; return; } const float inc = std::min (1.f, s.hold / (float) rate), q = std::exp2 (s.bits - 1);
         for (int i = 0; i < n; ++i) { count += inc; if (count >= 1) { count -= std::floor (count); held[0] = std::round (L[i] * q) / q; held[1] = std::round (R[i] * q) / q; } g += d; L[i] += g * (held[0] - L[i]); R[i] += g * (held[1] - R[i]); }
     }
+    /** The same staircase, but its edges fall between the samples and have a limited band: only the folding of the chosen rate is left.
+        Everything comes out kAhead + Edge::kHalf samples late, mixed or not, so that nothing jumps when the mix opens. */
+    void cleanCrush (float* L, float* R, int n, const Settings& s) {
+        float g, d; if (! wake (0, s.crush, s.crushMix, n, g, d)) g = d = 0; const float inc = std::min (1.f, s.hold / (float) rate), q = std::exp2 (s.bits - 1); const bool every = inc >= 1; const auto at = [&] (int k) { return (size_t) ((cursor + k) & (kRing - 1)); };
+        for (int i = 0; i < n; ++i) {
+            cursor = (cursor + 1) & (kRing - 1); came[0][at (0)] = L[i]; came[1][at (0)] = R[i]; count += inc; g += d; const bool edge = count >= 1; float late = 0; if (edge) { count -= std::floor (count); late = every ? 0 : std::min (count / inc, 1.f); }
+            for (int c = 0; c < 2; ++c) {
+                if (edge) {
+                    const float x0 = came[c][at (-kAhead - 2)], x1 = came[c][at (-kAhead - 1)], x2 = came[c][at (-kAhead)], x3 = came[c][at (-kAhead + 1)], t = 1 - late;
+                    const float x = x1 + .5f * t * (x2 - x0 + t * (2 * x0 - 5 * x1 + 4 * x2 - x3 + t * (3 * (x1 - x2) + x3 - x0))), y = std::round (x * q) / q, jump = y - held[c]; held[c] = y;
+                    if (jump != 0 && ! every) Edge::get().add (late, [&] (int k, float w) { mend[c][at (k)] += jump * w; });
+                }
+                stairs[c][at (0)] = held[c]; const size_t out = at (-Edge::kHalf); const float wet = stairs[c][out] + mend[c][out], dry = came[c][at (-kAhead - Edge::kHalf)]; mend[c][out] = 0; (c ? R : L)[i] = dry + g * (wet - dry);
+            }
+        }
+    }
     void comb (float* L, float* R, int n, const Settings& s, float note) {
         float g, d; if (! wake (1, s.comb, s.combMix, n, g, d)) { combLine[0].forget(); combLine[1].forget(); combLow[0] = combLow[1] = 0; combLength = 0; return; }
         const float hz = 440 * std::exp2 ((note + s.tune - 69) / 12), c = pole (s.combTone), want = std::clamp ((float) rate / hz - (1 - c) / c, 3.f, (float) rate / 20), fb = .995f * std::pow (s.ring, .35f), trim = std::sqrt (1 - fb * fb) * 1.3f + .1f; if (combLength == 0) combLength = want;
-        for (int i = 0; i < n; ++i) { combLength += .004f * (want - combLength); g += d; for (int k = 0; k < 2; ++k) { float& x = (k ? R : L)[i]; combLow[k] += c * (combLine[k].read (combLength) - combLow[k]); const float y = x + fb * combLow[k]; combLine[k].write (y); x += g * (y * trim - x); } }
+        for (int i = 0; i < n; ++i) { combLength += .004f * (want - combLength); g += d; for (int k = 0; k < 2; ++k) { float& x = (k ? R : L)[i]; combLow[k] += c * ((s.combClean ? combLine[k].sharp (combLength) : combLine[k].read (combLength)) - combLow[k]); const float y = x + fb * combLow[k]; combLine[k].write (y); x += g * (y * trim - x); } }
     }
     void phase (float* L, float* R, int n, const Settings& s) {
         float g, d; if (! wake (2, s.phaser, s.phaserMix, n, g, d)) { for (int c = 0; c < 2; ++c) { phaseBack[c] = 0; for (float& x : ap[c]) x = 0; } return; }

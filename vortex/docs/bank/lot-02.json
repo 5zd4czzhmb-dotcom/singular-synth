@@ -1,10 +1,10 @@
 {
   "schema": "vortex-batch-1",
   "engine_limits": [
-    "Envelopes: every stage is exponential. Decay reaches -43 dB at its written time, release -52 dB. Linear, logarithmic and S curves do not exist in the engine.",
+    "Envelopes: every stage is exponential in these sounds. Decay reaches -43 dB at its written time, release -52 dB.",
     "Retrigger: every note restarts the envelopes from their current level. Phases restart with a new voice; in Mono, a voice that still sounds keeps its phase.",
-    "Oversampling covers operators, fold, tanh and filter. Crusher and comb run at the host rate.",
-    "Formants come from FM carriers at whole ratios, or from the spectral shift; there is no formant filter bank.",
+    "Oversampling covers operators, fold, tanh and filter. Crusher and comb run at the host rate; their Clean mode (0.10) is off here.",
+    "Formants come from FM carriers at whole ratios, or from the spectral shift. The vowel filter (0.10) is off here.",
     "Sounds made for one long note are measured with a held note, the others with separate notes."],
   "presets": [
     { "id": "VX-0056", "name": "Bone Scalpel", "version": "v1", "category": "Hi-Tech Kick", "status": "ACTIVE", "bpm": { "designed": 190, "range": [175, 230] }, "note": { "spacing": "1/4", "gate_ms_at_190": 71.0526, "root_midi": 29 },

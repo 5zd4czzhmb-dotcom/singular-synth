@@ -38,15 +38,24 @@ private:
     }
 };
 
+/** The way from 0 to 1 at the moment x. Log is the exponential turned round: it holds, then goes. */
+inline float bent (int curve, float x) { return curve == Lin ? x : curve == LogCurve ? (std::exp (4 * x) - 1) / 53.59815f : curve == SCurve ? x * x * (3 - 2 * x) : 1 - std::exp (-5 * x); }
 struct Envelope {
-    enum Stage { Idle, Attack, Decay, Release } stage = Idle; float v = 0;
-    void trigger() { stage = Attack; }
-    void release() { if (stage != Idle) stage = Release; }
-    void kill() { stage = Idle; v = 0; }
+    enum Stage { Idle, Attack, Decay, Release } stage = Idle; float v = 0, start = 0, way = 0; int kind = Exp;                 // start, way: where the stage began and how much of it is done, for the drawn curves
+    void trigger() { stage = Attack; begin(); }
+    void release() { if (stage != Idle) { stage = Release; begin(); } }
+    void kill() { stage = Idle; v = 0; begin(); }
+    void begin() { start = v; way = 0; }
     /** moves on by dt seconds */
-    float step (float dt, float a, float d, float s, float r) {
+    float step (float dt, float a, float d, float s, float r, int curve = Exp) {
+        if (curve != kind) { kind = curve; begin(); }
+        if (curve != Exp && stage != Idle) {                                // these end exactly after the time of the knob
+            way = std::min (1.f, way + dt / (stage == Attack ? a : stage == Decay ? d : r)); const float to = stage == Attack ? 1.f : stage == Decay ? s : 0.f; v = way >= 1 ? to : start + (to - start) * bent (curve, way);
+            if (way >= 1) { if (stage == Attack) { stage = Decay; begin(); } else if (stage == Release) kill(); }
+            return v;
+        }
         switch (stage) {
-            case Attack: { constexpr float over = 1.25f; const float tau = a / std::log (over / (over - 1)); v = over + (v - over) * std::exp (-dt / tau); if (v >= 1) { v = 1; stage = Decay; } break; }
+            case Attack: { constexpr float over = 1.25f; const float tau = a / std::log (over / (over - 1)); v = over + (v - over) * std::exp (-dt / tau); if (v >= 1) { v = 1; stage = Decay; begin(); } break; }
             case Decay: v = s + (v - s) * std::exp (-dt * 5.f / d); break;
             case Release: v *= std::exp (-dt * 6.f / r); if (v < 2e-5f) kill(); break;
             default: v = 0;

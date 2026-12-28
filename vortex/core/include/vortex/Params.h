@@ -33,6 +33,8 @@ enum Param {
     P_DLY, P_DLYMIX, P_DLYTIME, P_DLYFB, P_DLYTONE, P_DLYSPREAD, P_DLYDUCK, P_REV, P_REVMIX, P_REVSIZE, P_REVDECAY, P_REVDAMP, P_REVCUT, P_REVPRE, P_REVDUCK,
     // phase 6: LFOs, modulation envelope, depth of each line of the matrix
     P_LFO, P_LFO_LAST = P_LFO + 23, P_MENVA, P_MENVD, P_MENVS, P_MENVR, P_DEPTH, P_DEPTH_LAST = P_DEPTH + 15, P_PITCH,
+    // version 0.10: vowels, shape of the envelopes, cleaner crusher and resonator, place of each effect
+    P_VOWMIX, P_VOWEL, P_VOWSIZE, P_VOWSHARP, P_VOWENV, P_CURVE, P_CURVE_LAST = P_CURVE + kOps - 1, P_FCURVE, P_PCURVE, P_SCURVE, P_MCURVE, P_CRUSHCLEAN, P_COMBCLEAN, P_PLACE, P_PLACE_LAST = P_PLACE + 7,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
@@ -52,6 +54,7 @@ int findParam (const std::string& id);               // -1: unknown
 
 enum PlayMode { Poly, Mono, Legato };
 enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
+enum EnvCurve { Exp, Lin, LogCurve, SCurve };           // how a stage of an envelope travels
 enum SampleMode { Keys, Slices, OneShot };
 enum LoopMode { NoLoop, Forward, PingPong };
 enum MutationStart { WithSong, WithNote };

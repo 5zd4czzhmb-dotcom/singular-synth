@@ -139,6 +139,11 @@ static std::vector<ParamInfo> build() {
     set (P_MENVA, "menv_a", "MOD ENV", "Attack", .0002f, 8, .001f, Log, "s"); set (P_MENVD, "menv_d", "MOD ENV", "Decay", .002f, 12, .2f, Log, "s"); set (P_MENVS, "menv_s", "MOD ENV", "Sustain", 0, 1, 0, Linear, "%"); set (P_MENVR, "menv_r", "MOD ENV", "Release", .003f, 12, .1f, Log, "s");
     for (int k = 0; k < kLinks; ++k) set (P_DEPTH + k, "mat" + std::to_string (k + 1) + "_depth", "MATRIX", "Depth " + std::to_string (k + 1), -1, 1, 0, Linear, "%");
     set (P_PITCH, "pitch", "PITCH", "Transpose", -48, 48, 0, Linear, "st");
+    set (P_VOWMIX, "vow_mix", "VOWEL", "Mix", 0, 1, 0, Linear, "%"); set (P_VOWEL, "vow_pos", "VOWEL", "Vowel", 0, 1, .5f, Linear, "vowel"); set (P_VOWSIZE, "vow_size", "VOWEL", "Throat", -12, 12, 0, Linear, "st"); set (P_VOWSHARP, "vow_sharp", "VOWEL", "Sharp", 0, 1, .5f, Linear, "%"); set (P_VOWENV, "vow_env", "VOWEL", "Envelope", -1, 1, 0, Linear, "%");
+    const std::vector<std::string> bends { "Exp", "Lin", "Log", "S" }; for (int o = 0; o < kOps; ++o) list (P_CURVE + o, "op" + std::to_string (o + 1) + "_curve", t[(size_t) opParam (o, op::A)].group, "Curve", bends, 0);
+    list (P_FCURVE, "flt_curve", "FILTER", "Curve", bends, 0); list (P_PCURVE, "pitch_curve", "PITCH", "Sweep Curve", bends, 0); list (P_SCURVE, "smp_curve", "SAMPLE", "Curve", bends, 0); list (P_MCURVE, "menv_curve", "MOD ENV", "Curve", bends, 0);
+    list (P_CRUSHCLEAN, "crush_clean", "CRUSHER", "Clean", { "Off", "On" }, 0); list (P_COMBCLEAN, "comb_clean", "RESONATOR", "Clean", { "Off", "On" }, 0);
+    { const char* const ids[] { "crush", "comb", "phaser", "punch", "eq", "wide", "delay", "reverb" }; const int first[] { P_CRUSH, P_COMB, P_PHAS, P_PUNCH, P_EQ, P_WIDE, P_DLY, P_REV }; for (int k = 0; k < 8; ++k) list (P_PLACE + k, std::string (ids[k]) + "_place", t[(size_t) first[k]].group, "Place", { "1", "2", "3", "4", "5", "6", "7", "8" }, k); }
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }
@@ -172,6 +177,7 @@ std::string formatValue (int i, float v) {
     else if (u == "Hz") { if (std::abs (v) < 1000) std::snprintf (b, sizeof b, "%.0f Hz", (double) v); else std::snprintf (b, sizeof b, "%.2f kHz", v / 1000.); }
     else if (u == "pan") { const int k = (int) std::lround (v * 100); if (k == 0) return "C"; std::snprintf (b, sizeof b, "%c%d", k < 0 ? 'L' : 'R', std::abs (k)); }
     else if (u == "x") std::snprintf (b, sizeof b, "%.3f", (double) v);
+    else if (u == "vowel") { static constexpr const char* n[] { "OU", "O", "A", "E", "I" }; std::snprintf (b, sizeof b, "%s %.0f %%", n[std::clamp ((int) std::lround (v * 4), 0, 4)], v * 100.); }
     else if (u == "deg") std::snprintf (b, sizeof b, "%.0f\xc2\xb0", (double) v);
     else if (u == "dB" && v <= p.min) return "-inf dB";
     else if (u == "db") std::snprintf (b, sizeof b, "%+.1f dB", (double) v);
@@ -204,7 +210,7 @@ static std::string num (float v) { char b[32]; std::snprintf (b, sizeof b, "%.7g
 std::string describeJson() {
     std::string s = "{\"params\":["; const auto& t = paramTable(); const char* const curves[] { "lin", "sq", "log", "list" };
     for (size_t i = 0; i < t.size(); ++i) {
-        const auto& p = t[i]; s += (i ? ",{" : "{"); s += "\"id\":" + quote (p.id) + ",\"group\":" + quote (p.group) + ",\"name\":" + quote (p.name) + ",\"min\":" + num (p.min) + ",\"max\":" + num (p.max) + ",\"def\":" + num (p.def) + ",\"curve\":\"" + curves[(int) p.curve] + "\",\"unit\":" + quote (p.unit) + ",\"area\":" + std::to_string (areaOf ((int) i));
+        const auto& p = t[i]; s += (i ? ",{" : "{"); s += "\"id\":" + quote (p.id) + ",\"group\":" + quote (p.group) + ",\"name\":" + quote (p.name) + ",\"min\":" + num (p.min) + ",\"max\":" + num (p.max) + ",\"def\":" + num (p.def) + ",\"curve\":\"" + curves[(int) p.curve] + "\",\"unit\":" + quote (p.unit) + ",\"area\":" + std::to_string (areaOf ((int) i)) + (linkable ((int) i) ? ",\"link\":true" : "");
         if (! p.choices.empty()) { s += ",\"choices\":["; for (size_t k = 0; k < p.choices.size(); ++k) s += (k ? "," : "") + quote (p.choices[k]); s += "]"; } s += "}";
     }
     s += "],\"algos\":[";
