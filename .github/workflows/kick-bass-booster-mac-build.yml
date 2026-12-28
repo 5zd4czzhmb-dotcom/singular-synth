@@ -31,8 +31,8 @@ jobs:
         run: '"$T" "$V"'
       - name: Window, with a picture
         run: |
-          "$T" "$V" 20 & test=$!; sleep 17
-          screencapture -x window.png; sips -s format jpeg -s formatOptions 50 -Z 900 window.png --out small.jpg >/dev/null; echo "PICTURE $(base64 -i small.jpg | tr -d "\n")"
+          "$T" "$V" 40 & test=$!; at=0
+          for t in 6 17 34; do sleep $((t-at)); at=$t; screencapture -x window.png; sips -s format jpeg -s formatOptions 50 -Z 900 window.png --out small.jpg >/dev/null; echo "PICTURE $t $(base64 -i small.jpg | tr -d "\n")"; done
           wait $test
       - uses: actions/upload-artifact@v4
         if: always()

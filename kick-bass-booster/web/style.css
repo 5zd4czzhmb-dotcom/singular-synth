@@ -27,8 +27,9 @@ main{flex:1;min-height:0;padding:16px 16px 10px}
 .page{display:none;height:100%;flex-direction:column;gap:8px}
 .page.on{display:flex}
 /* every panel wears the bone frame of the reference picture */
-.panel{--b:48px;position:relative;isolation:isolate;padding:14px 20px 16px;display:flex;flex-direction:column;gap:7px;min-width:0}
-.panel::before{content:"";position:absolute;inset:0;z-index:-1;border:var(--b) solid transparent;border-image:url(ART_FRAME) 78 fill;filter:drop-shadow(0 4px 8px #000c)}
+.panel{--b:48px;position:relative;isolation:isolate;padding:13px 19px 15px;display:flex;flex-direction:column;gap:7px;min-width:0;
+/* the frame is the border of the panel itself: as a layer behind the text, macOS 26 could leave the text out */
+border:1px solid transparent;border-image:url(ART_FRAME) 78 fill/var(--b);box-shadow:0 5px 8px -1px #000b}
 article.panel{--b:78px}
 h2{margin:0;font-size:14px;font-weight:600;letter-spacing:.03em;color:var(--dim)}
 .head{display:flex;align-items:center;justify-content:space-between;height:26px}.head h2{font-size:16px}
@@ -70,7 +71,7 @@ body:not(.phone) #color:not(.over) .res,body:not(.phone) #color.over .tone{displ
 #note{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:90vw;padding:12px 18px;border-radius:6px;background:#2a1214;box-shadow:0 0 0 1px #a8323c,0 8px 24px #000;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}#note.on{opacity:1}
 .mini .knob{width:auto;display:grid;grid-template-columns:38px auto;column-gap:5px;align-items:center}.mini .knob svg{width:38px;height:38px;grid-row:1/3}.mini .knob span{align-self:end}.mini .knob b{align-self:start;font-size:13px}
 .cross .knob{width:78px}.cross .knob svg{width:42px;height:42px}.cross .knob b{font-size:13px}
-.sequence{flex:1;min-height:0;--b:64px!important;padding:15px 20px 16px;gap:8px}
+.sequence{flex:1;min-height:0;--b:64px!important;padding:14px 19px 15px;gap:8px}
 .hint{color:var(--dim)}
 /* the Kick & Bass editor: one plate of worn metal above it, one below */
 .sqbar,.sqfoot{display:flex;align-items:center;flex:none}.sqbar{height:44px;gap:10px;justify-content:space-between}.sqfoot{height:62px;gap:12px}

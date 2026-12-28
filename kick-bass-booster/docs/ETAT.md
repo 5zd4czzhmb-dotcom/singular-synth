@@ -21,6 +21,9 @@ Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, r
 ## T-Rex et mises à jour (0.9.1)
 Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
 
+## Cadres des panneaux (0.11.1)
+Sur macOS 26 (machine de test), le panneau Kick s'est affiché sans ses textes ni ses boutons. Le cadre en os était une couche placée derrière le texte ; il est maintenant la bordure du panneau. Même image, moins de couches.
+
 ## Refonte du séquenceur (0.11)
 Page Main : timeline Kick et Bass avec règle, zoom, tête de lecture, région, fills ; ajouter, déplacer, étirer, changer la hauteur à la main, copier, coller, dupliquer, supprimer ; inspecteur par note (vélocité, volume, hauteur, longueur, filtre, distorsion, autre son) ; modes Off, Offbeat, Rolling, Double, Triplet, Custom. La fenêtre passe de 16:9 à 3:2. Testé dans un navigateur, ordinateur et téléphone : pour onze écritures des modes, chaque basse affichée est retrouvée dans le son rendu, à sa place à 6 ms près. Pas encore essayé dans FL Studio.
 
