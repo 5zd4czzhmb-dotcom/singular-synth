@@ -32,7 +32,7 @@ void VortexEditor::paint (juce::Graphics& g) {
 void VortexEditor::sendInit() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
     juce::Array<var> steps, routes, links; for (int i = 0; i < kLinks; ++i) { const auto l = processor.link (i); links.add (juce::Array<var> { (int) l.source, (int) l.param, (int) l.via }); } for (int i = 0; i < kSteps; ++i) { int f[kStepFields]; stepFields (processor.step (i), f); juce::Array<var> a; for (int x : f) a.add (x); steps.add (a); } for (int i = 0; i < kRoutes; ++i) routes.add (juce::Array<var> { processor.route (i).param, (double) processor.route (i).depth });
-    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "links", links }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() }, { "tools", processor.tools() }, { "history", object ({ { "now", processor.historyAt }, { "list", processor.history } }) } }));
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "links", links }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() }, { "tools", processor.tools() }, { "phrase", processor.phraseVar() }, { "morph", processor.morphVar() }, { "songOn", processor.phrasePlaying() }, { "history", object ({ { "now", processor.historyAt }, { "list", processor.history } }) } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
 void VortexEditor::sendLibrary() { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "library" }, { "list", library.list() }, { "favs", library.favourites() } })); }
@@ -44,6 +44,17 @@ void VortexEditor::receive (const var& m) {
     else if (t == "route") processor.editRoute (m["i"], cleanRoute (m["param"], (float) (double) m["depth"]));
     else if (t == "link") processor.editLink (m["i"], cleanLink (m["source"], m["param"], m["via"]));
     else if (t == "create") maker.start (m, processor.sound(), processor.samples.current(), [this] (var made) { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "made" }, { "patch", made } })); });
+    else if (t == "phrase") processor.setPhrase (m["v"]);
+    else if (t == "song") processor.playPhrase (m["on"]);
+    else if (t == "morph") processor.setMorph (m["v"]);
+    else if (t == "compose") {
+        const auto& a = m["ask"]; const PhraseAsk ask { a["role"], a["mood"], a["root"], a["scale"], m["bars"], (float) (double) a["density"], (float) (double) a["wild"] }; const auto seed = (std::uint32_t) (juce::int64) m["seed"];
+        auto p = m["notes"].isArray() ? vary (processor.phrase(), ask, seed) : compose (ask, seed); if (const int n = m["slices"]; n > 0) p = foldKeys (std::move (p), m["root"], n); web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "phrase" }, { "bars", p.bars }, { "notes", SoundMaker::notes (p) } }));
+    }
+    else if (t == "midi") midi (m["name"].toString(), m["drag"]);
+    else if (t == "blend") { if (const auto s = processor.morphSound()) web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "blended" }, { "patch", SoundMaker::pack (blend (processor.sound(), *s, processor.value (P_MORPH))) } })); }
+    else if (t == "resample") maker.record ({ processor.sound(), processor.morphSound(), processor.samples.current(), processor.phrase(), processor.tempo(), juce::jlimit (44100., 96000., processor.getSampleRate()), m["name"].toString().substring (0, 40) }, processor.samples, [this] (var v) { web->emitEventIfBrowserIsVisible ("host", v.isObject() ? v : object ({ { "t", "resampled" }, { "text", String::fromUTF8 ("Un autre son est en cours de fabrication.") } })); });
+    else if (t == "sampleback") { if (! processor.samples.goBack (m["key"])) web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", String::fromUTF8 ("L'audio de ce son n'est plus en m\xc3\xa9moire.") } })); }
     else if (t == "tools") processor.setTools (m["v"]);
     else if (t == "history") {                                      // only what changed: `drop` old sounds leave, then some places are written
         auto& h = processor.history; h.removeRange (0, (int) m["drop"]); const int size = juce::jlimit (0, 64, (int) m["size"]); h.resize (size); processor.historyAt = juce::jlimit (-1, size - 1, (int) m["now"]);
@@ -68,6 +79,12 @@ void VortexEditor::receive (const var& m) {
     else if (t == "peaks") web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "peaks" }, { "a", m["a"] }, { "b", m["b"] }, { "d", processor.samples.peaks (m["a"], m["b"], m["n"]) } }));
     else processor.event (m);
 }
+void VortexEditor::midi (const String& name, bool drag) {                  // the phrase as a file: handed to the host by the mouse, or put away in the user's documents
+    const auto p = processor.phrase(); if (p.notes.empty()) return; const auto data = midiFile (p, processor.tempo(), "VORTEX"); const auto folder = drag ? juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("VORTEX") : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("VORTEX").getChildFile ("MIDI"); folder.createDirectory();
+    const auto clean = juce::File::createLegalFileName (name.substring (0, 60)), stem = clean.isEmpty() ? String ("VORTEX") : clean; const auto file = drag ? folder.getChildFile (stem + ".mid") : folder.getNonexistentChildFile (stem, ".mid");
+    if (! file.replaceWithData (data.data(), data.size())) { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", String::fromUTF8 ("Le fichier MIDI n'a pas pu \xc3\xaatre \xc3\xa9" "crit.") } })); return; }
+    if (drag) juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this); else file.revealToUser();
+}
 void VortexEditor::sound (const String& t, const var& m) {
     const auto file = m["file"].toString(), name = m["name"].toString().trim().substring (0, 60); const auto fail = [this] (const char* text) { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", String::fromUTF8 (text) } })); };
     if (t == "favs") { library.setFavourites (m["list"]); return; }
@@ -86,6 +103,6 @@ void VortexEditor::timerCallback() {
     if (! web || ! ready) return; if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
     if (processor.samples.takeChanged()) { if (const auto e = processor.samples.takeError(); e.isNotEmpty()) web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", e } })); else sendSample(); }
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
-    const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + Engine::kScope> f {}; e.meters (f.data()); const int at = e.scopePos(); for (int i = 0; i < Engine::kScope; ++i) f[(size_t) (Engine::kMeters + i)] = e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed);
+    const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + Engine::kScope + 1> f {}; f.back() = processor.phrasePlace(); e.meters (f.data()); const int at = e.scopePos(); for (int i = 0; i < Engine::kScope; ++i) f[(size_t) (Engine::kMeters + i)] = e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed);
     web->emitEventIfBrowserIsVisible ("snap", object ({ { "d", juce::Base64::toBase64 (f.data(), sizeof f) } }));
 }

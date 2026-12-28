@@ -130,6 +130,7 @@ std::vector<std::uint8_t> midiFile (const Phrase& phrase, double bpm, const char
 }
 
 // ---------------------------------------------------------------- player
+Phrase foldKeys (Phrase p, int root, int count) { root = std::clamp (root, 0, 127); count = std::clamp (count, 1, 128 - root); for (auto& n : p.notes) n.key = (std::uint8_t) (root + ((n.key - root) % count + count) % count); return cleanPhrase (std::move (p)); }
 void PhrasePlayer::set (const Note* n, int c, int bars) { count = std::clamp (c, 0, kMaxNotes); std::copy (n, n + count, list.begin()); length = std::max (1, bars) * 4 * kTicks; if (now >= length) now = std::fmod (now, (double) length); cursor = 0; while (cursor < count && list[(size_t) cursor].at < now) ++cursor; }
 void PhrasePlayer::quiet (Engine& e) { if (sounding > 0) for (int k = 0; k < 128; ++k) if (until[(size_t) k] > 0) e.noteOff (k); until.fill (0); sounding = 0; }
 void PhrasePlayer::render (Engine& e, float* L, float* R, int n, double rate, double bpm, double quarters, bool rolling) {

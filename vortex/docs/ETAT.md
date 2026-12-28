@@ -25,12 +25,16 @@
 
 **Macros** : FM, Mutation, Glitch, Filter, Drive, Length, Chaos, Space. Chacune déplace jusqu'à 8 réglages, liaisons modifiables, automatisables, enregistrées dans le projet. Un anneau de couleur montre sur chaque potard où la macro l'emmène.
 
-**Interface** : neuf pages. Le crâne du cadran suit le séquenceur : il est découpé par l'action en cours, ses orbites et sa gueule s'éclairent avec le niveau.
+**Lab (0.11)** : 10 réglages de plus, 300 en tout. Générateur de phrases (lead, glitch ou basse, 6 ambiances, 7 gammes, 1 à 8 mesures, grille modifiable au doigt, Vary, lecture en boucle calée sur le morceau, fichier MIDI). Kick intégré sur les temps ou sur les touches graves : note qui suit la basse, longueur, phase constante, basse coupée sous le kick (Make room). Resampling : la phrase jouée (4 mesures au plus) devient un sample en tranches de 1/16, autant de fois que voulu, avec retour en arrière sur l'audio. Morphing automatisable vers un second son, et « Keep the mix » pour en faire un son. Phrase et second son sont dans le projet ; le kick reste quand on change de son.
+
+**Interface** : dix pages. Le crâne du cadran suit le séquenceur : il est découpé par l'action en cours, ses orbites et sa gueule s'éclairent avec le niveau.
 
 ## À vérifier par une personne
-Tout ce qui se passe dans FL Studio : glisser un fichier depuis le navigateur de FL Studio ou l'explorateur (le trajet du fichier est testé, pas le geste), fenêtre du bouton Load, chargement, piano roll, clic droit, clips d'automation, réouverture d'un projet. L'oreille : aucun test ne dit si un son est bon.
+Tout ce qui se passe dans FL Studio : déposer la phrase avec Drag MIDI (le fichier est écrit et testé, pas le dépôt), glisser un fichier depuis le navigateur de FL Studio ou l'explorateur (le trajet du fichier est testé, pas le geste), fenêtre du bouton Load, chargement, piano roll, clic droit, clips d'automation, réouverture d'un projet. L'oreille : aucun test ne dit si un son est bon.
 
 ## Partiel
+- Morph : les choix (algorithme, forme d'onde, motif) basculent au milieu, avec un court creux ; les potards à l'écran montrent le son de départ. Un second son enregistré par l'utilisateur se prend avec « Use current ».
+- Version web : l'audio d'un resampling n'est pas gardé après rechargement ; Export le met dans le fichier du son.
 - Hauteur du sample : elle change aussi la durée, comme sur un sampler classique. Le time stretching n'est pas commencé ; les grains existent dans le séquenceur, pas comme mode de lecture du sample.
 - Navigateur : le sample importé n'est pas gardé après rechargement de la page. Le plugin, lui, le garde dans le projet.
 - Matrice : les choix (type de filtre, algorithme, durée du delay) et les LFO eux-mêmes ne se modulent pas. Pas encore de LFO dessiné à la main.

@@ -23,6 +23,8 @@ Phrase compose (const PhraseAsk&, std::uint32_t seed);
 Phrase vary (const Phrase&, const PhraseAsk&, std::uint32_t seed);
 /** Sorted, inside the phrase, no more than kMaxNotes. */
 Phrase cleanPhrase (Phrase);
+/** Brings every key into `count` keys from `root`: for a sound whose keys are slices. */
+Phrase foldKeys (Phrase, int root, int count);
 /** A standard MIDI file (type 0) with the tempo, ready for a piano roll. */
 std::vector<std::uint8_t> midiFile (const Phrase&, double bpm, const char* name);
 

@@ -398,6 +398,7 @@ int Engine::latencySamples() const { return latencyFor (d->rate, d->target[P_SPC
 void Engine::setParam (int i, float v) { if (i >= 0 && i < P_COUNT) d->put (i, v); }
 void Engine::loadState (const float* v) { for (int i = 0; i < P_COUNT; ++i) d->raw[(size_t) i] = sanitise (i, v[i]); d->aimAll(); }
 std::pair<bool, int> Engine::spectralFor (const float* a, const float* b) { const bool first = a[P_SPC] > 0, second = b != nullptr && b[P_SPC] > 0; return { first || second, (int) (first || ! second ? a[P_SPCSIZE] : b[P_SPCSIZE]) }; }
+MorphSound Engine::blended() const { MorphSound s = d->there ? d->other : d->own; for (int i = 0; i < P_COUNT; ++i) s.values[(size_t) i] = d->morphs ? d->between (i) : d->raw[(size_t) i]; if (s.values[P_SPCMIX] <= 0) s.values[P_SPC] = 0; return s; }
 void Engine::setMorph (const MorphSound* s) { d->morphs = s != nullptr; if (s) d->other = *s; if (d->there) { d->there = false; d->mutation.steps = d->own.steps; for (int k = 0; k < kLinks; ++k) d->link (k, d->own.links[(size_t) k]); } d->aimAll(); }
 float Engine::param (int i) const { return d->raw[(size_t) i]; }
 float Engine::effective (int i) const { return d->target[(size_t) i]; }

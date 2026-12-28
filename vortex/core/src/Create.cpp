@@ -292,4 +292,25 @@ Patch Creator::mutate (const Patch& now, const Change& c, std::uint32_t seed, co
     }
     return now;
 }
+
+// ---------------------------------------------------------------- resampling
+Recording record (const Patch& p, const MorphSound* morph, const SampleRef* sample, const Phrase& given, double bpm, double rate) {
+    auto phrase = cleanPhrase (given); if (phrase.bars > kRecordBars) { phrase.bars = kRecordBars; phrase = cleanPhrase (std::move (phrase)); } bpm = std::isfinite (bpm) ? std::clamp (bpm, 40., 400.) : 190;
+    auto v = p.values; v[P_KICK] = NoKick; const auto e = std::make_unique<Engine>(); e->loadState (v.data()); for (int i = 0; i < kSteps; ++i) e->setStep (i, p.steps[(size_t) i]); for (int i = 0; i < kRoutes; ++i) e->setRoute (i, p.routes[(size_t) i]); for (int i = 0; i < kLinks; ++i) e->setLink (i, p.links[(size_t) i]);
+    if (morph) e->setMorph (morph); e->prepare (rate); if (sample && sample->data) e->setSample (sample);
+    const auto player = std::make_unique<PhrasePlayer>(); player->set (phrase.notes.data(), (int) phrase.notes.size(), phrase.bars); player->play (true);
+    const int turn = (int) std::lround (phrase.bars * 240. / bpm * rate), late = e->latencySamples() + (v[P_CRUSHCLEAN] > 0 ? 10 : 0), total = 2 * turn + late; Recording out; out.rate = rate; std::vector<float> l ((size_t) total), r ((size_t) total);
+    for (int at = 0; at < total;) { const int n = std::min (512, total - at); player->render (*e, l.data() + at, r.data() + at, n, rate, bpm, at * bpm / 60 / rate, true); at += n; }
+    e->panic(); e->setSample (nullptr); e->takeRetired(); out.left.assign (l.begin() + turn + late, l.end()); out.right.assign (r.begin() + turn + late, r.end()); float top = 0; for (const auto* b : { &out.left, &out.right }) for (float x : *b) top = std::max (top, std::abs (x));
+    if (top > .79f) { out.gain = .79f / top; for (auto* b : { &out.left, &out.right }) for (float& x : *b) x *= out.gain; } return out;                                       // under the limiter, which has already worked once
+}
+Patch replay (const Patch& before, float gain, int root) {
+    auto p = Patch::init(); const auto set = [&] (int i, float x) { p.values[(size_t) i] = sanitise (i, x); }; p.routes = before.routes; for (int i = 0; i < P_COUNT; ++i) if (areaOf (i) == NoArea) p.values[(size_t) i] = before.values[(size_t) i];
+    for (int o = 0; o < kOps; ++o) set (opParam (o, op::On), 0); set (P_FTYPE, FOff); set (P_SON, 1); set (P_SMODE, Slices); set (P_SROOT, (float) root); set (P_SLEVEL, 1); set (P_SA, .0002f); set (P_SR, .006f); set (P_VELAMP, 0); set (P_PLAY, Poly); set (P_VOICES, 7); set (P_VOLUME, 20 * std::log10 (1 / std::max (gain, .5f))); set (P_MORPH, 0); return p;
+}
+Patch blend (const Patch& a, const MorphSound& b, float amount) {
+    const auto e = std::make_unique<Engine>(); auto v = a.values; v[P_MORPH] = sanitise (P_MORPH, amount); e->loadState (v.data()); for (int i = 0; i < kSteps; ++i) e->setStep (i, a.steps[(size_t) i]); for (int i = 0; i < kLinks; ++i) e->setLink (i, a.links[(size_t) i]);
+    e->setMorph (&b); const auto s = e->blended(); Patch p = a; p.values = s.values; p.steps = s.steps; p.links = s.links; p.values[P_MORPH] = 0; return p;
+}
+Phrase inOrder (int bars, int root) { Phrase p; p.bars = std::clamp (bars, 1, kRecordBars); for (int k = 0; k < p.bars * 16 && root + k < 128; ++k) p.notes.push_back ({ (std::int16_t) (k * kSixteenth), kSixteenth, (std::uint8_t) (root + k), 110 }); return cleanPhrase (std::move (p)); }
 }

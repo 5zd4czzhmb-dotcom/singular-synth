@@ -8,7 +8,8 @@ String SampleStore::takeError() { const juce::ScopedLock l (lock); return std::e
 
 void SampleStore::install (Entry e) {
     e.slices = cleanSlices (std::move (e.slices), e.data ? e.data->frames : 0); auto* ref = new SampleRef { e.data, e.slices };
-    const juce::ScopedLock l (lock); entry = std::move (e); { const juce::SpinLock::ScopedLockType s (sliceLock); slicesReady = false; } delete incoming.exchange (ref); hasIncoming = true; delete retired.exchange (nullptr); changed = true;
+    const juce::ScopedLock l (lock); entry = std::move (e); if (entry.data != nullptr) { if (entry.key == 0) entry.key = ++keys; std::erase_if (kept, [&] (const Entry& x) { return x.key == entry.key; }); kept.push_back (entry); std::int64_t size = 0; size_t first = kept.size(); while (first > 0 && kept.size() - first < 14 && (size += (std::int64_t) kept[first - 1].data->frames * kept[first - 1].data->channels) < 20'000'000) --first; kept.erase (kept.begin(), kept.begin() + (std::ptrdiff_t) std::min (first, kept.size() - 1)); }
+    { const juce::SpinLock::ScopedLockType s (sliceLock); slicesReady = false; } delete incoming.exchange (ref); hasIncoming = true; delete retired.exchange (nullptr); changed = true;
 }
 void SampleStore::service (Engine& e) {                                      // never waits, never frees: what is no longer needed goes back through `retired`
     if (retired.load() == nullptr) if (const auto* old = e.takeRetired()) retired = old;
@@ -28,10 +29,12 @@ void SampleStore::decode (std::unique_ptr<juce::InputStream> in, const String& n
 void SampleStore::loadFile (const juce::File& f) { pool.addJob ([this, f] { if (auto s = f.createInputStream()) decode (std::move (s), f.getFileName()); else fail ("Cannot open " + f.getFileName()); }); }
 void SampleStore::loadMemory (juce::MemoryBlock m, const String& name) { pool.addJob ([this, name, data = std::make_shared<juce::MemoryBlock> (std::move (m))] { decode (std::make_unique<juce::MemoryInputStream> (*data, true), name); }); }
 void SampleStore::loadDemo() { pool.addJob ([this] { Entry e; e.name = "Demo"; e.data = demoSample(); e.slices = gridSlices (e.data->frames, 8); e.packed = "demo"; install (std::move (e)); }); }
+int SampleStore::loadTake (std::shared_ptr<const SampleData> d, std::vector<int> slices, const String& name) { Entry e; e.name = name; e.data = std::move (d); e.packed = pack (*e.data); e.slices = std::move (slices); { const juce::ScopedLock l (lock); e.key = ++keys; } const int key = e.key; install (std::move (e)); return key; }
+bool SampleStore::goBack (int key) { Entry e; { const juce::ScopedLock l (lock); for (auto& x : kept) if (x.key == key) e = x; } if (e.data == nullptr) return false; install (std::move (e)); return true; }
 void SampleStore::clear() { pool.addJob ([this] { install ({}); }); }
 
 void SampleStore::setSlices (std::vector<int> v) {
-    const juce::ScopedLock l (lock); if (entry.data == nullptr) return; entry.slices = cleanSlices (std::move (v), entry.data->frames);
+    const juce::ScopedLock l (lock); if (entry.data == nullptr) return; entry.slices = cleanSlices (std::move (v), entry.data->frames); for (auto& x : kept) if (x.key == entry.key) x.slices = entry.slices;
     const juce::SpinLock::ScopedLockType s (sliceLock); stagedSlices.assign (entry.slices.begin(), entry.slices.end()); slicesReady = true;
 }
 void SampleStore::detect (float k) { std::shared_ptr<const SampleData> d; { const juce::ScopedLock l (lock); d = entry.data; } if (d == nullptr) return; setSlices (transientSlices (*d, k)); changed = true; }
@@ -39,7 +42,7 @@ void SampleStore::detect (float k) { std::shared_ptr<const SampleData> d; { cons
 // ---------------------------------------------------------------- for the interface
 var SampleStore::overview (const SampleData& d, double from, double to, int columns) const { std::vector<float> p ((size_t) columns * 2); samplePeaks (d, from, to, columns, p.data()); std::vector<juce::int8> q; for (float x : p) q.push_back ((juce::int8) juce::roundToInt (juce::jlimit (-1.f, 1.f, x) * 127)); return juce::Base64::toBase64 (q.data(), q.size()); }
 var SampleStore::describe() const {
-    const juce::ScopedLock l (lock); auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("name", entry.name); o->setProperty ("frames", entry.data ? entry.data->frames : 0); if (entry.data == nullptr) return v;
+    const juce::ScopedLock l (lock); auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("name", entry.name); o->setProperty ("key", entry.key); o->setProperty ("frames", entry.data ? entry.data->frames : 0); if (entry.data == nullptr) return v;
     o->setProperty ("rate", entry.data->rate); o->setProperty ("channels", entry.data->channels); o->setProperty ("cut", entry.cut); juce::Array<var> s; for (int x : entry.slices) s.add (x); o->setProperty ("slices", s); return v;
 }
 var SampleStore::peaks (double from, double to, int columns) const { std::shared_ptr<const SampleData> d; { const juce::ScopedLock l (lock); d = entry.data; } if (d == nullptr || ! (to > from) || ! std::isfinite (from) || ! std::isfinite (to)) return {}; return overview (*d, from, to, juce::jlimit (1, 4096, columns)); }

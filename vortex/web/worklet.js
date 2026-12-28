@@ -14,7 +14,7 @@ class VortexCore {
       case "on": x.vx_on(m.n, m.v); break;
       case "off": x.vx_off(m.n); break;
       case "alloff": x.vx_alloff(); break;
-      case "panic": this.riff = null; x.vx_panic(); break;
+      case "panic": this.riff = null; x.vx_phrase_play(0); x.vx_panic(); break;
       case "bend": x.vx_bend(m.v); break;
       case "wheel": x.vx_wheel(m.v); break;
       case "sample": {                                            // left and right samples, or none; ints: where the slices start
@@ -25,7 +25,10 @@ class VortexCore {
       case "route": x.vx_route(m.i, m.param, m.depth); break;
       case "link": x.vx_link(m.i, m.source, m.param, m.via); break;
       case "slices": new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_slices(m.slices.length); break;
-      case "riff": if (this.riff?.last >= 0) x.vx_off(this.riff.last); if (m.notes) { this.riff = { ...m, step: 0, at: 0, last: -1 }; } else { this.riff = null; x.vx_transport(this.bpm, 0, 0); } this.bpm = m.bpm || this.bpm; break;   // notes: [note, velocity, length in steps] or 0
+      case "phrase": new Int32Array(x.memory.buffer, x.vx_notes(), m.notes.length).set(m.notes); x.vx_phrase(m.notes.length / 4, m.bars); break;   // four numbers a note
+      case "song": if (m.on && this.riff) this.message({ t: "riff" }); this.bpm = m.bpm || this.bpm; this.song = m.on ? 2 : Math.min(this.song || 0, 1); x.vx_phrase_play(m.on ? 1 : 0); break;
+      case "morph": if (m.patch) new Float32Array(x.memory.buffer, x.vx_patch(), m.patch.length).set(m.patch); x.vx_morph(m.patch ? 1 : 0); break;
+      case "riff": if (m.notes && this.song) this.message({ t: "song", on: false }); if (this.riff?.last >= 0) x.vx_off(this.riff.last); if (m.notes) { this.riff = { ...m, step: 0, at: 0, last: -1 }; } else { this.riff = null; x.vx_transport(this.bpm, 0, 0); } this.bpm = m.bpm || this.bpm; break;   // notes: [note, velocity, length in steps] or 0
     }
   }
   /** plays the riff on exact samples, whatever the size of the block */
@@ -39,7 +42,8 @@ class VortexCore {
         if (f.last >= 0 && f.left <= 0) { x.vx_off(f.last); f.last = -1; }
         x.vx_transport(f.bpm, (f.step - f.at / step) / 4, 1); len = Math.max(1, Math.min(len, Math.ceil(f.at), f.last >= 0 ? Math.ceil(f.left) : len)); f.at -= len; f.left -= len;
       }
-      x.vx_render(pos, len); pos += len;
+      if (this.song) { x.vx_play(pos, len, this.rate, this.bpm); if (this.song === 1) { this.song = 0; if (!f) x.vx_transport(this.bpm, 0, 0); } } else x.vx_render(pos, len);      // 1: one last time, to let go of its notes
+      pos += len;
     }
     const mem = x.memory.buffer; L.set(new Float32Array(mem, x.vx_left(), n)); R.set(new Float32Array(mem, x.vx_right(), n));
     if ((this.since += n) >= this.rate / 45) { this.since = 0; this.post(new Float32Array(mem, x.vx_display(), this.size).slice()); }

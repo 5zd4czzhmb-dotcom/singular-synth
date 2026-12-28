@@ -1,6 +1,7 @@
 #include "vortex/Params.h"
 #include "vortex/Pattern.h"
 #include "vortex/Create.h"
+#include "vortex/Phrase.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -213,7 +214,7 @@ static std::string num (float v) { char b[32]; std::snprintf (b, sizeof b, "%.7g
 std::string describeJson() {
     std::string s = "{\"params\":["; const auto& t = paramTable(); const char* const curves[] { "lin", "sq", "log", "list" };
     for (size_t i = 0; i < t.size(); ++i) {
-        const auto& p = t[i]; s += (i ? ",{" : "{"); s += "\"id\":" + quote (p.id) + ",\"group\":" + quote (p.group) + ",\"name\":" + quote (p.name) + ",\"min\":" + num (p.min) + ",\"max\":" + num (p.max) + ",\"def\":" + num (p.def) + ",\"curve\":\"" + curves[(int) p.curve] + "\",\"unit\":" + quote (p.unit) + ",\"area\":" + std::to_string (areaOf ((int) i)) + (linkable ((int) i) ? ",\"link\":true" : "");
+        const auto& p = t[i]; s += (i ? ",{" : "{"); s += "\"id\":" + quote (p.id) + ",\"group\":" + quote (p.group) + ",\"name\":" + quote (p.name) + ",\"min\":" + num (p.min) + ",\"max\":" + num (p.max) + ",\"def\":" + num (p.def) + ",\"curve\":\"" + curves[(int) p.curve] + "\",\"unit\":" + quote (p.unit) + ",\"area\":" + std::to_string (areaOf ((int) i)) + (linkable ((int) i) ? ",\"link\":true" : "") + (ofPlayer ((int) i) ? ",\"player\":true" : "");
         if (! p.choices.empty()) { s += ",\"choices\":["; for (size_t k = 0; k < p.choices.size(); ++k) s += (k ? "," : "") + quote (p.choices[k]); s += "]"; } s += "}";
     }
     s += "],\"algos\":[";
@@ -223,6 +224,7 @@ std::string describeJson() {
     s += "],\"sources\":["; for (int k = 0; k < kSources; ++k) s += (k ? ",{" : "{") + std::string ("\"id\":") + quote (sourceInfo (k).id) + ",\"name\":" + quote (sourceInfo (k).name) + "}";
     s += "],\"areas\":["; for (int k = 0; k < kAreas; ++k) s += (k ? "," : "") + quote (areaName (k));
     s += "],\"recipes\":["; for (int k = 0; k < kRecipes; ++k) s += (k ? ",{" : "{") + std::string ("\"name\":") + quote (recipe (k).name) + ",\"family\":" + quote (recipe (k).family) + "}";
+    const auto names = [&] (const char* key, int n, const char* (*name) (int)) { s += std::string ("],\"") + key + "\":["; for (int k = 0; k < n; ++k) s += (k ? "," : "") + quote (name (k)); }; names ("roles", kRoles, roleName); names ("moods", kMoods, moodName); s += "],\"scales\":["; for (int k = 0; k < kScales; ++k) { s += (k ? ",{\"name\":" : "{\"name\":") + quote (scaleName (k)) + ",\"steps\":["; const auto& steps = scaleSteps (k); for (size_t j = 0; j < steps.size(); ++j) s += (j ? "," : "") + std::to_string (steps[j]); s += "]}"; }
     s += "],\"characters\":["; for (int k = 0; k < kCharacters; ++k) s += (k ? "," : "") + quote (character (k).name);
     s += "],\"macro\":" + std::to_string ((int) P_MACRO) + ",\"actions\":["; for (int a = 0; a < kActions; ++a) { const auto& i = actionInfo (a); s += (a ? ",{" : "{") + std::string ("\"id\":") + quote (i.id) + ",\"name\":" + quote (i.name) + ",\"amount\":" + quote (i.amount) + "}"; }
     s += "],\"routes\":["; for (int r = 0; r < kRoutes; ++r) { const auto& x = defaultRoutes()[(size_t) r]; s += (r ? ",[" : "[") + std::to_string (x.param) + "," + num (x.depth) + "]"; }

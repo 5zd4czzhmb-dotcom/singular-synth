@@ -12,3 +12,12 @@ void SoundMaker::start (const juce::var& request, const Patch& now, SampleRef sa
     if (pool.getNumJobs() > 0) return;
     pool.addJob ([this, request, now, sample = std::move (sample), done = std::move (done), still = std::weak_ptr<bool> (alive)] { const auto made = std::make_shared<Patch> (make (creator, request, now, sample)); juce::MessageManager::callAsync ([made, done, still] { if (still.lock()) done (pack (*made)); }); });
 }
+juce::var SoundMaker::notes (const Phrase& p) { juce::Array<juce::var> all; for (const auto& n : p.notes) all.add (juce::Array<juce::var> { (int) n.at, (int) n.length, (int) n.key, (int) n.velocity }); return all; }
+void SoundMaker::record (Take t, SampleStore& store, std::function<void (juce::var)> done) {
+    if (pool.getNumJobs() > 0) { done ({}); return; }
+    pool.addJob ([this, t = std::move (t), &store, done = std::move (done), still = std::weak_ptr<bool> (alive)] {
+        const auto r = vortex::record (t.patch, t.second ? &*t.second : nullptr, t.sample.data ? &t.sample : nullptr, t.phrase, t.bpm, t.rate); const int bars = std::min (kRecordBars, t.phrase.bars), frames = (int) r.left.size(); constexpr int root = 36;
+        const int key = store.loadTake (SampleData::make (r.left.data(), r.right.data(), frames, r.rate), gridSlices (frames, bars * 16), t.name); const auto made = std::make_shared<Patch> (replay (t.patch, r.gain, root)); const auto order = std::make_shared<Phrase> (inOrder (bars, root));
+        juce::MessageManager::callAsync ([made, order, key, bars, done, still] { if (! still.lock()) return; auto* o = new juce::DynamicObject(); const juce::var v (o); o->setProperty ("t", "resampled"); o->setProperty ("patch", pack (*made)); o->setProperty ("bars", bars); o->setProperty ("notes", notes (*order)); o->setProperty ("key", key); done (v); });
+    });
+}

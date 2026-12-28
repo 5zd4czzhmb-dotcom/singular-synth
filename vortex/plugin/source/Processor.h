@@ -6,6 +6,7 @@
 #include <bit>
 #include <bitset>
 #include <cstring>
+#include <optional>
 
 class HostParam;
 
@@ -49,6 +50,16 @@ public:
     juce::var tools() const { const juce::ScopedLock l (infoLock); return createTools; }            // settings and locks of Generate and Mutate: saved with the project
     void setTools (const juce::var& v) { const juce::ScopedLock l (infoLock); createTools = v; }
     juce::Array<juce::var> history; int historyAt = -1;        // the sounds that Revert goes back to: kept when the window closes, not saved in the project
+    void setPhrase (const juce::var&);                         // { bars, notes, ask }: saved with the project; ask is the interface's own
+    juce::var phraseVar() const { const juce::ScopedLock l (infoLock); return phraseNow; }
+    vortex::Phrase phrase() const;
+    void playPhrase (bool on) { phraseOn = on; }
+    bool phrasePlaying() const { return phraseOn; }
+    float phrasePlace() const { return songPlace.load (std::memory_order_relaxed); }      // in ticks, or -1
+    void setMorph (const juce::var&);                          // the second sound of the Morph knob: { name, params, steps, matrix }, or nothing
+    juce::var morphVar() const { const juce::ScopedLock l (infoLock); return morphNow; }
+    std::optional<vortex::MorphSound> morphSound() const { const juce::ScopedLock l (infoLock); return second; }
+    double tempo() const { return songTempo.load (std::memory_order_relaxed); }
     void event (const juce::var&);                             // the keyboard and wheels of the interface
     const juce::AudioProcessorParameter* hostParameter (int i) const;
     std::vector<int> takeChangesForUi();
@@ -63,12 +74,14 @@ public:
 private:
     friend class HostParam;
     void timerCallback() override;                            // tells the host when the spectral engine changes the latency
-    int latencyNow() const { return vortex::Engine::latencyFor (getSampleRate() > 0 ? getSampleRate() : 48000, value (vortex::P_SPC) > 0, (int) value (vortex::P_SPCSIZE)); }
+    int latencyNow() const;
     void applyPatch (const juce::var&);
     void hostSetParam (int index, float real);                 // any thread
     void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
 
-    vortex::Engine engine;
+    vortex::Engine engine; vortex::PhrasePlayer player; std::atomic<bool> phraseOn { false }; std::atomic<float> songPlace { -1 }; std::atomic<double> songTempo { 190 };
+    juce::SpinLock handLock; std::array<vortex::Note, vortex::kMaxNotes> handNotes {}; int handCount = 0, handBars = 2; vortex::MorphSound handMorph; bool phraseReady = false, morphReady = false, morphHere = false;      // from the interface to the audio thread, which never waits for them
+    juce::var phraseNow, morphNow; std::optional<vortex::MorphSound> second;
     std::array<std::atomic<float>, vortex::P_COUNT> real;
     static constexpr int kWords = (vortex::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
     static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }

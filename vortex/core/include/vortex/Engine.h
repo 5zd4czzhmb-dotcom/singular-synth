@@ -29,6 +29,8 @@ public:
     void setLink (int index, const Link&);                     // a line of the matrix
     /** The second sound, for the Morph knob. Null: none. Everything is copied. */
     void setMorph (const MorphSound*);
+    /** What the Morph knob makes of the two sounds where it stands, as one sound. */
+    MorphSound blended() const;
     /** Tempo and place in the song, in quarter notes, at the start of the next render(). */
     void transport (double bpm, double quarters, bool playing);
     void noteOn (int note, float velocity);

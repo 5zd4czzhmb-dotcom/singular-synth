@@ -28,12 +28,22 @@ function renameSound(n) {
   const s = own(); n = n.trim().slice(0, 60); if (!s || !n || n === s.name) return; if (sounds().some((x) => x.name === n)) return notice("Ce nom est déjà pris."); if (favs.has(s.name)) { setFav(s.name, false); setFav(n, true); } if (native) return post({ t: "rename", file: s.file, name: n }); s.name = s.data.name = name = n; keepMine(); keep(); drawLibrary(); title();
 }
 function setFav(n, yes) { yes ? favs.add(n) : favs.delete(n); if (native) post({ t: "favs", list: [...favs] }); else memory.put("vortex-favs", [...favs]); }
+/** the audio recorded by Resample travels inside the file, as in a project of the plugin: WAV, 24 bits */
+function soundBox() {
+  if (!pcm || !resampled() || !val[id.smp_on]) return {}; const ch = pcm.r ? 2 : 1, n = pcm.l.length, b = new Uint8Array(44 + n * ch * 3), v = new DataView(b.buffer), word = (at, s) => { for (let i = 0; i < 4; i++) b[at + i] = s.charCodeAt(i); };
+  word(0, "RIFF"); v.setUint32(4, b.length - 8, true); word(8, "WAVE"); word(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, pcm.rate, true); v.setUint32(28, pcm.rate * ch * 3, true); v.setUint16(32, ch * 3, true); v.setUint16(34, 24, true); word(36, "data"); v.setUint32(40, n * ch * 3, true);
+  let at = 44; for (let i = 0; i < n; i++) for (const x of ch > 1 ? [pcm.l, pcm.r] : [pcm.l]) { const s = Math.round(clamp(x[i], -1, 1) * 8388607); b[at++] = s; b[at++] = s >> 8; b[at++] = s >> 16; } let text = ""; for (let i = 0; i < b.length; i += 32768) text += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+  return { sample: { name: smp.name, rate: pcm.rate, cut: false, slices: smp.slices, audio: btoa(text) } };
+}
 async function exportSound() {
-  if (native) return post({ t: "folder" }); const n = name, blob = new Blob([JSON.stringify(own() && !dirty ? own().data : snapshot(n, $("#lib-family").value))], { type: "application/json" }), file = new File([blob], n.replace(/[^\w -]/g, "") + ".vortex.json", { type: "application/json" });
+  if (native) return post({ t: "folder" }); const n = name, blob = new Blob([JSON.stringify({ ...(own() && !dirty ? own().data : snapshot(n, $("#lib-family").value)), ...soundBox() })], { type: "application/json" }), file = new File([blob], n.replace(/[^\w -]/g, "") + ".vortex.json", { type: "application/json" });
+  await saveFile(file);
+}
+async function saveFile(file) {
   if (window.claude?.use) {                                       // inside claude.ai a page may only save through the viewer
     const d = await window.claude.use("downloads").catch(() => null); if (!d) return notice("L'export n'est pas possible dans cette vue."); try { await d.save({ filename: file.name, data: file }); } catch (e) { if (e.code !== "declined") notice("Le fichier n'a pas pu être enregistré."); } return;
   }
-  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function importSounds(files) {
   let last = null, audio = null; for (const f of files) { try { const raw = JSON.parse(await f.text()), v = readSound(raw); if (!v) throw 0; while (sounds().some((s) => s.name === v.name)) v.name = v.name.replace(/( \d+)?$/, (m) => ` ${(+m || 1) + 1}`); const data = { format: "vortex", version: 1, ...v, macros: v.macros.flatMap(([p, d], i) => (p >= 0 ? [[i, P[p].id, d]] : [])) }; last = { name: v.name, category: v.category, data }; mine.push(last); audio = typeof raw.sample?.audio === "string" && raw.sample.audio.length > 100 ? raw.sample : null; } catch { notice(`« ${f.name} » n'est pas un son de VORTEX.`); } } if (last) { keepMine(); drawLibrary(); if (audio) { const s = atob(audio.audio), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); await loadFile(new File([b], audio.name || "Sample")); cuts(audio.slices || [0]); } play(last); dirty = false; title(); }

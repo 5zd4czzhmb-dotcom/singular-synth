@@ -11,7 +11,7 @@
 #include <vector>
 using namespace vortex;
 
-static constexpr double kRate = 48000, kBpm = 190, kSixteenth = 60 / kBpm / 4;
+static constexpr double kRate = 48000, kBpm = 190, kSixteenthSeconds = 60 / kBpm / 4;
 static std::string num (double v) { char b[40]; std::snprintf (b, sizeof b, "%.6g", std::isfinite (v) ? v : 0.); return b; }
 static std::string str (const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o + "\""; }
 static std::string idOf (int i) { char b[24]; std::snprintf (b, sizeof b, "VX-%04d", i + 1); return b; }
@@ -32,7 +32,7 @@ static Take play (const Patch& p, const Play& how, float velocity = 1) {
     Engine e; e.loadState (p.values.data()); e.prepare (kRate); for (int k = 0; k < kSteps; ++k) e.setStep (k, p.steps[(size_t) k]); for (int k = 0; k < kLinks; ++k) e.setLink (k, p.links[(size_t) k]);
     const int late = e.latencySamples(), size = (int) (how.seconds * kRate) + late; Take t; t.l.resize ((size_t) size); t.r.resize ((size_t) size); bool down = false; int hits = 0;
     for (int i = 0; i < size; i += 16) {
-        const double step = i / kRate / kSixteenth; if (down && step >= (hits - 1) * how.every + how.gate) { e.noteOff (how.note); down = false; } if (step >= hits * how.every) { e.noteOn (how.note, velocity); ++hits; down = true; }
+        const double step = i / kRate / kSixteenthSeconds; if (down && step >= (hits - 1) * how.every + how.gate) { e.noteOff (how.note); down = false; } if (step >= hits * how.every) { e.noteOn (how.note, velocity); ++hits; down = true; }
         e.transport (kBpm, step / 4, true); e.render (t.l.data() + i, t.r.data() + i, std::min (16, size - i));
     }
     t.l.erase (t.l.begin(), t.l.begin() + late); t.r.erase (t.r.begin(), t.r.begin() + late); return t;
@@ -53,7 +53,7 @@ static const char* const waves[] { "sine", "triangle", "saw (band-limited)", "sq
 static std::string sheet (int index) {
     const auto& d = demoPresets()[(size_t) index]; const Patch p = Patch::preset (index); const auto v = [&] (int i) { return (double) p.values[(size_t) i]; }; const auto name = [&] (int i) { return formatValue (i, p.values[(size_t) i]); };
     const std::string family = d.category; const bool kick = family == "Hi-Tech Kick", bass = family == "Psy Bass", slow = family == "Texture" || family == "Experimental FX", hit = family == "Digital Percussion", held = slow || v (P_MRETRIG) > 0;      // held: one long note, cut by the pattern
-    const Play how { kick || bass ? 29 : slow ? 41 : 53, held ? 15. : kick ? .9 : bass ? .7 : .6, held ? 16. : kick ? 4. : hit ? 2. : 1., 4 * 4 * kSixteenth * 2 };
+    const Play how { kick || bass ? 29 : slow ? 41 : 53, held ? 15. : kick ? .9 : bass ? .7 : .6, held ? 16. : kick ? 4. : hit ? 2. : 1., 4 * 4 * kSixteenthSeconds * 2 };
     const auto& route = algorithm ((int) v (P_ALGO)); std::vector<std::string> ops, moves;
     for (int o = 0; o < kOps; ++o) { const auto q = [&] (int f) { return v (opParam (o, f)); }; if (q (op::On) < .5) continue;
         std::vector<std::string> to; for (int k = 0; k < kOps; ++k) if ((route.mod[k] >> o & 1) && v (opParam (k, op::On)) > .5) to.push_back ("\"op" + std::to_string (k + 1) + "\""); if (o == 0 && q (op::Mod) > 0 && v (opParam (1, op::On)) > .5) to.push_back ("\"op2 (cross modulation)\"");
@@ -78,10 +78,10 @@ static std::string sheet (int index) {
     double dc = 0, mono = 0, side = 0, sum = 0; for (size_t i = 0; i < t.l.size(); ++i) { const double m = .5 * (t.l[i] + t.r[i]), s = .5 * (t.l[i] - t.r[i]); dc += m; mono += m * m; side += s * s; sum += t.l[i] * t.l[i] + t.r[i] * t.r[i]; }
     const double all = band (t, 0, 24000); Object bands; const double edges[] { 0, 120, 500, 2000, 6000, 24000 }; const char* const names[] { "below_120", "120_500", "500_2000", "2000_6000", "above_6000" }; for (int k = 0; k < 5; ++k) bands.put (names[k], std::round (10 * 10 * std::log10 (std::max (band (t, edges[k], edges[k + 1]) / all, 1e-9))) / 10);
     size_t last = 0; const double floor = peak (one) * .01; for (size_t i = 0; i < one.l.size(); ++i) if (std::max (std::abs (one.l[i]), std::abs (one.r[i])) > floor) last = i;
-    const double first = band (one, 0, 120, 0, .03), next = band (one, 0, 120, kSixteenth, kSixteenth + .03);
-    Object audit; audit.put ("bpm", kBpm).put ("note", how.note).put ("velocity", 1).put ("peak_dbfs", top).put ("worst_peak_4_notes_dbfs", worst).put ("headroom_db", -worst).put ("limiter_threshold_dbfs", db (.8)).put ("limiter_reached", worst > db (.8) ? "yes" : "no").put ("rms_dbfs", 10 * std::log10 (sum / 2 / (double) t.l.size() + 1e-12)).put ("dc_offset", dc / (double) t.l.size()).put ("side_energy_pct", 100 * side / (side + mono)).raw ("bands_db_of_total", bands.done()).put ("length_to_minus_40_db_ms", (double) last / kRate * 1000).put ("sixteenth_ms", kSixteenth * 1000).put ("low_band_one_sixteenth_later_db", 10 * std::log10 (std::max (next, 1e-12) / std::max (first, 1e-12)));
+    const double first = band (one, 0, 120, 0, .03), next = band (one, 0, 120, kSixteenthSeconds, kSixteenthSeconds + .03);
+    Object audit; audit.put ("bpm", kBpm).put ("note", how.note).put ("velocity", 1).put ("peak_dbfs", top).put ("worst_peak_4_notes_dbfs", worst).put ("headroom_db", -worst).put ("limiter_threshold_dbfs", db (.8)).put ("limiter_reached", worst > db (.8) ? "yes" : "no").put ("rms_dbfs", 10 * std::log10 (sum / 2 / (double) t.l.size() + 1e-12)).put ("dc_offset", dc / (double) t.l.size()).put ("side_energy_pct", 100 * side / (side + mono)).raw ("bands_db_of_total", bands.done()).put ("length_to_minus_40_db_ms", (double) last / kRate * 1000).put ("sixteenth_ms", kSixteenthSeconds * 1000).put ("low_band_one_sixteenth_later_db", 10 * std::log10 (std::max (next, 1e-12) / std::max (first, 1e-12)));
 
-    Object out; out.put ("id", idOf (index)).put ("name", d.name).put ("version", "v1").put ("category", family).put ("status", "ACTIVE").raw ("bpm", "{ \"designed\": 190, \"range\": [175, 230] }").raw ("note", Object().put ("spacing", held ? "1/1, held" : kick ? "1/4" : hit ? "1/8" : "1/16").put ("gate_ms_at_190", how.gate * kSixteenth * 1000).put ("root_midi", how.note).done()).put ("voice_mode", name (P_PLAY)).put ("glide_ms", v (P_GLIDE) * 1000).put ("algorithm", route.name);
+    Object out; out.put ("id", idOf (index)).put ("name", d.name).put ("version", "v1").put ("category", family).put ("status", "ACTIVE").raw ("bpm", "{ \"designed\": 190, \"range\": [175, 230] }").raw ("note", Object().put ("spacing", held ? "1/1, held" : kick ? "1/4" : hit ? "1/8" : "1/16").put ("gate_ms_at_190", how.gate * kSixteenthSeconds * 1000).put ("root_midi", how.note).done()).put ("voice_mode", name (P_PLAY)).put ("glide_ms", v (P_GLIDE) * 1000).put ("algorithm", route.name);
     out.raw ("oscillators", list (ops)).raw ("extra_sources", Object().put ("sub_gain", v (P_SUB) * v (P_SUB)).put ("noise_gain", v (P_NOISE) * v (P_NOISE)).put ("noise_colour_pct", v (P_NOISECOL) * 100).done()).raw ("filter", filter.done()).raw ("modulations", list (moves)).raw ("saturation", list (dirt)).put ("glitch_pattern", patterns()[(size_t) d.pattern].name);
     out.raw ("gain", Object().put ("pre_fx_peak_dbfs", pre).put ("volume_db", v (P_VOLUME)).put ("dc_blocker", "6 Hz after the voices, 0.6 Hz at the output, emptied in a silence").put ("limiter", "soft, above -1.9 dBFS").done()).raw ("audit", audit.done()); std::string s = out.s;
     for (const char* key : { "\"oscillators\"", "\"extra_sources\"", "\"filter\"", "\"modulations\"", "\"saturation\"", "\"gain\"", "\"audit\"", "\"voice_mode\"" }) if (const auto at = s.find (std::string (", ") + key); at != std::string::npos) s.replace (at, 2, ",\n      ");
