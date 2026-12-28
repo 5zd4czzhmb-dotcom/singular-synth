@@ -6,9 +6,9 @@ permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash, working-directory: kick-bass-booster } }
 jobs:
   window:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26-intel, macos-26, macos-15-intel, macos-15] } }
     runs-on: ${{ matrix.os }}
-    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52032556014 }
+    env: { GH_TOKEN: "${{ github.token }}", PAGE: 52112920939 }
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -16,8 +16,8 @@ jobs:
           cmake -B ../kbb-build -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_TRACE=ON -DKBB_UI="$PWD/../kbb-page/plugin.html" && cmake --build ../kbb-build --parallel 4 --target KickBassBooster_VST3 kbb_host_test
       - run: |
           V=$(find "$PWD/../kbb-build" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/../kbb-build" -name kbb_host_test -type f -perm -u+x | head -1); mkdir ../see; uname -m
-          for trial in all nogl plain nogl-plain; do
-            echo "TRIAL $trial"; KBB_TRIAL=$trial "$T" "$V" 45 > ../see/out.txt 2>&1 & test=$!
-            for t in 6 12; do sleep $t; screencapture -x ../see/at.png || true; sips -s format jpeg -s formatOptions 45 -Z 700 ../see/at.png --out ../see/s.jpg >/dev/null || true; echo "PICTURE $trial-$t $(base64 -i ../see/s.jpg | tr -d "\n")"; done
-            wait $test || true; grep "TRACE\|FAIL\|good" ../see/out.txt || true
+          for trial in all flat nogl all flat; do
+            KBB_TRIAL=$trial "$T" "$V" 62 > ../see/out.txt 2>&1 & test=$!; n=$((${n:-0}+1)); echo "TRIAL $n $trial"; at=0
+            for t in 6 14 25 50; do sleep $((t-at)); at=$t; screencapture -x ../see/at.png || true; sips -s format jpeg -s formatOptions 40 -Z 640 ../see/at.png --out ../see/s.jpg >/dev/null || true; echo "PICTURE $n-$trial-$t $(base64 -i ../see/s.jpg | tr -d "\n")"; done
+            wait $test || true; grep "TRACE\|FAIL\|good" ../see/out.txt | head -60 || true
           done
