@@ -1,0 +1,41 @@
+# The Mac plugin alone, when GitHub has few Macs free: asks for every kind of Mac, and asks again until one has built and tried the plugin.
+# Runs when this file changes. RUN: the kick-bass-booster run whose pages go into the plugin.
+name: kick-bass-booster-mac
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac.yml"] }
+permissions: { contents: read, actions: read }
+jobs:
+  try1:
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
+  try2:
+    needs: [try1]
+    if: ${{ !cancelled() && !needs.try1.outputs.done }}
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
+  try3:
+    needs: [try1, try2]
+    if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done }}
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
+  try4:
+    needs: [try1, try2, try3]
+    if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done }}
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
+  try5:
+    needs: [try1, try2, try3, try4]
+    if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done }}
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
+  try6:
+    needs: [try1, try2, try3, try4, try5]
+    if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done }}
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
+    uses: ./.github/workflows/kick-bass-booster-mac-build.yml
+    with: { os: "${{ matrix.os }}", run: "52112920939" }
