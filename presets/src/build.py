@@ -16,12 +16,12 @@ INDEX = {p["id"]: i for i, p in enumerate(TABLE["params"])}
 FX = TABLE["fxIds"]
 import dsl, basses, leads, spaces, strange, mutants  # noqa: E402,F401  (register the presets)
 VERSION2 = len(dsl.PRESETS)
-import bass3, lead3, texture3, synth3, fx3, atmos3  # noqa: E402,F401
+import kick3, bass3, lead3, texture3, synth3, fx3, atmos3  # noqa: E402,F401
 import catalog  # noqa: E402
 import voicing  # noqa: E402
 
 # loudness of the loudest 400 ms, K-weighted. Basses count half by weighted loudness, half by level: their sub hardly shows on the first scale.
-TARGET = {"Bass": -15.2, "Leads": -14.5, "Synths": -14.5, "Textures": -19, "FX": -15, "Atmospheres": -19}
+TARGET = {"Kicks": -6, "Bass": -15.2, "Leads": -14.5, "Synths": -14.5, "Textures": -19, "FX": -15, "Atmospheres": -19}
 BY_CATEGORY = {"Insect Sounds": -20, "Risers": -14.5, "Reverse Effects": -16, "Percussive Synths": -15.5, "Glitches": -15, "Impacts": -14}
 PEAK = .84
 
@@ -85,7 +85,7 @@ names = [p["name"] for p in presets]
 assert len(set(names)) == len(names), "duplicate names"
 for i, p in enumerate(presets):
     p["home"] = catalog.MOVED[p["name"]] if i < VERSION2 else p["category"]
-    bass = p["category"] in ("Forest Bass", "Darkpsy Bass", "Acid Sounds") or catalog.GROUP[p["home"]] == "Bass" or (p["home"] == "Acid Leads")
+    bass = p["category"] in ("Forest Bass", "Darkpsy Bass", "Acid Sounds") or catalog.GROUP[p["home"]] in ("Bass", "Kicks") or (p["home"] == "Acid Leads")
     p["preview"] = {"note": p.pop("note") or (29 if bass else 57), "seconds": p.pop("length") or (3.25 if bass else 1.6), "sequence": bass}
     order = p.pop("order")
     if order:
@@ -93,7 +93,21 @@ for i, p in enumerate(presets):
     if len(p["mods"]) > 24:
         raise SystemExit(p["name"] + ": too many modulations")
 
+import presence, expression, trims  # noqa: E402
+INFO = {p["id"]: p for p in TABLE["params"]}
+for p in presets:
+    if "--plain" not in sys.argv and p["name"] in presence.NEED:
+        presence.apply(p["name"], p["params"], *presence.NEED[p["name"]])
 voicing.apply(presets, TABLE)
+for p in presets:
+    expression.apply(p, INFO, catalog.GROUP[p["home"]], expression.TUNE)
+    p["params"]["macro.steady"] = 1
+    if len(p["mods"]) > 24:
+        raise SystemExit(p["name"] + ": too many modulations")
+    trims.apply(p)
+
+for p in presets:
+    job(p)                                                                    # stops at a wrong name or value before the long part
 
 # loudness matching: iterate because drive stages react to level. Results are cached per engine build and preset.
 import hashlib, tempfile  # noqa: E402
@@ -138,9 +152,9 @@ for p in presets:
         wrong.append(f"level {-e:+.1f} dB, volume {p['params']['master.volume']}")
     if s[0] > .9:
         wrong.append(f"peak {s[0]:.2f}")
-    if s[MONO] < (-1 if group == "Bass" else -4.5):
+    if s[MONO] < (-1 if group in ("Bass", "Kicks") else -4.5):
         wrong.append(f"loses {-s[MONO]:.1f} dB in mono")
-    if s[SIDELOW] > (-12 if group == "Bass" else -2.5) and max(s[4:8]) > -20:
+    if s[SIDELOW] > (-12 if group in ("Bass", "Kicks") else -2.5) and max(s[4:8]) > -20:
         wrong.append(f"lows in stereo {s[SIDELOW]:.1f} dB")
     if s[DC] > .004:
         wrong.append(f"offset {s[DC]:.4f}")

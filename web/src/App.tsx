@@ -48,7 +48,7 @@ function Settings({ onClose, onSave }: { onClose: () => void; onSave: () => void
   useTopic("install");
   return <Sheet title="Settings" onClose={onClose}>
     <Row><Tempo /><Knob id="master.volume" /><Knob id="voice.voices" /></Row>
-    <Row><Segments id="master.quality" /><Toggle id="master.limiter" /></Row>
+    <Row><Segments id="master.quality" /><Toggle id="master.limiter" /><Toggle id="macro.steady" label="Steady macros" /></Row>
     <Row><Choice id="voice.mode" label="Voice mode" /></Row>
     <div className="buttons"><button onClick={onSave}><Icon name="save" />Save preset</button><button onClick={() => store.init_()}><Icon name="init" />Init preset</button>{store.lastSession && <button onClick={() => { store.reopen(); onClose(); }}>Reopen the last sound</button>}<button onClick={() => { store.setPlaying(false); audio.panic(); }}>All notes off</button>{store.install && <button onClick={() => { store.install!(); store.setInstall(null); }}><Icon name="save" />Install as an app</button>}</div>
     <Animation />

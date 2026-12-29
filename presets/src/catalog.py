@@ -14,6 +14,7 @@ for cat, names in {
     MOVED.update({n.strip(): cat for n in names.split(",")})
 
 GROUPS = {"Bass": ["Forest Bass", "Deep Forest Bass", "Darkpsy Bass", "FM Bass", "Organic Bass", "Distorted Bass", "Experimental Bass"],
+          "Kicks": ["Forest Kicks", "Darkpsy Kicks"],
           "Leads": ["Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Leads", "Metallic Leads", "Alien Leads", "Dark Leads"],
           "Textures": ["Insect Sounds", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
           "Synths": ["Plucks", "Stabs", "Sequences", "Percussive Synths", "Harmonic Synths", "Distorted Synths"],

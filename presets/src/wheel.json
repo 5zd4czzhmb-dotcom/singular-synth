@@ -1,0 +1,770 @@
+{
+"Acorn": [
+[
+"osc1.position",
+0.25
+]
+],
+"Alien Tide": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Bar Line Vacuum": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Bass Drop Moss": [
+[
+"osc1.fold",
+0.35
+]
+],
+"Beetle Click": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Bit Graveyard": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Bit Rot": [
+[
+"osc1.position",
+-0.6
+]
+],
+"Black Lung Voice": [
+[
+"filter1.morph",
+0.225
+]
+],
+"Black Sap Lake": [
+[
+"osc1.position",
+0.25
+]
+],
+"Boiling Point": [
+[
+"fx.flanger.mix",
+0.4
+]
+],
+"Bone Dust": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Bone Ocarina": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Bone Rattle": [
+[
+"filter2.cutoff",
+-0.34
+]
+],
+"Breathing Bark": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Broken Clock Room": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Broken Gear": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Broken Modem": [
+[
+"osc2.fold",
+0.175
+]
+],
+"Buried Bell": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Catacomb Air": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Cave Breath": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Centipede Steps": [
+[
+"osc1.position",
+-0.25
+]
+],
+"Chaos Orbit": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Cicada Swarm": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Clang Seed": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Clay Marimba": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Climbing Vine": [
+[
+"osc1.position",
+0.25
+]
+],
+"Clock Rewind": [
+[
+"osc1.position",
+0.5
+]
+],
+"Clockwork Spores": [
+[
+"osc1.position",
+0.6
+]
+],
+"Clockwork Wasp": [
+[
+"osc1.fm",
+0.425
+]
+],
+"Cloud Chamber": [
+[
+"filter1.cutoff",
+-0.25
+]
+],
+"Copper Snake": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Cross Mod Imp": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Crossing Voices": [
+[
+"osc1.position",
+0.25
+]
+],
+"Crystal Cave IX": [
+[
+"osc1.fold",
+0.35
+]
+],
+"Crystal Fang": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Deep Current": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Ego Collapse": [
+[
+"osc1.fold",
+0.595
+]
+],
+"FM Dagger": [
+[
+"osc1.fm",
+0.425
+]
+],
+"Fern Whistle": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Fold Journey": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Folded Steel": [
+[
+"osc1.position",
+0.6
+]
+],
+"Forgotten Temple": [
+[
+"filter1.morph",
+0.225
+]
+],
+"Fractal Rain": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Frozen Choir": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Fungus Network": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Fuzz Bite": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Ghost Fifth": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Glass Hornet": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Gravel Throat": [
+[
+"osc1.fm",
+0.425
+]
+],
+"Gravity Lens": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Harmonic Dust": [
+[
+"osc1.position",
+-0.6
+]
+],
+"Hide Drum Bass": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Hollow Knock": [
+[
+"osc1.position",
+0.6
+]
+],
+"Hollow Oak": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Hollow Operator": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Hornet Math": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Hot Wire": [
+[
+"osc1.position",
+0.25
+]
+],
+"Hypno Drill": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Iron Clave": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Iron Root": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Kick of Clay": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Liquid Index": [
+[
+"osc1.pm",
+0.28
+]
+],
+"Locust Horizon": [
+[
+"filter1.cutoff",
+0.34
+]
+],
+"Log Drum": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Low Priestess": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Lucid Wire": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Mercury Vein": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Mescaline Radio": [
+[
+"osc1.position",
+0.6
+]
+],
+"Meteor Root": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Mist Walker": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Mosquito Flyby": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Mud Kick": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Mycelial Cathedral": [
+[
+"filter1.cutoff",
+-0.25
+]
+],
+"Neuro Sprout": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Night Bird": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Night Cricket": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Night Shift": [
+[
+"osc1.position",
+0.25
+]
+],
+"Obsidian Edge": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Old Growth": [
+[
+"osc1.position",
+0.6
+]
+],
+"Organ Of Roots": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Phantom Ratio": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Pollen Cloud": [
+[
+"osc1.position",
+0.6
+]
+],
+"Polyrhythm Worm": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Pressure Valve": [
+[
+"fx.phaser.mix",
+0.5
+]
+],
+"Radio Demon": [
+[
+"osc1.fold",
+0.35
+]
+],
+"Rain Harp": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Reversed Moss": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Ring Of Mud": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Ritual Circle": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Root Snap Fill": [
+[
+"osc1.position",
+-0.25
+]
+],
+"Root Water": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Rubber Root": [
+[
+"osc1.position",
+0.6
+]
+],
+"Rust Bell Lead": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Sand Mandala": [
+[
+"filter1.cutoff",
+-0.25
+]
+],
+"Sap Bubbles": [
+[
+"fx.chorus.mix",
+0.4
+]
+],
+"Scrap Yard": [
+[
+"osc2.fold",
+0.595
+]
+],
+"Seed Pod Roll": [
+[
+"osc1.position",
+0.6
+]
+],
+"Seed Rain": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Self Portrait With Noise": [
+[
+"osc1.fm",
+0.425
+]
+],
+"Seventh Root": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Silt": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Skin Tabla": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Slow Bloom Field": [
+[
+"osc1.position",
+0.6
+]
+],
+"Slow Neutron": [
+[
+"osc1.pm",
+0.14
+]
+],
+"Spider Silk": [
+[
+"osc1.position",
+0.25
+]
+],
+"Spore Atmosphere": [
+[
+"osc1.position",
+-0.25
+]
+],
+"Star Eater Lead": [
+[
+"osc1.position",
+-0.25
+]
+],
+"Storm Front": [
+[
+"filter1.cutoff",
+0.1
+]
+],
+"Sub Tooth": [
+[
+"osc1.position",
+0.6
+]
+],
+"Swarm Rising": [
+[
+"osc1.position",
+0.5
+]
+],
+"Tar Pit": [
+[
+"osc1.position",
+0.25
+]
+],
+"Third Harmonic": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Throat Operator": [
+[
+"osc1.fm",
+0.125
+]
+],
+"Time Lapse Moss": [
+[
+"osc1.position",
+0.6
+]
+],
+"Time Tear": [
+[
+"osc1.position",
+-0.25
+]
+],
+"Titan Step": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Transmission 9": [
+[
+"fx.phaser.mix",
+0.5
+]
+],
+"Tree Frog Bass": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Tuning Fork": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Underground River": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Undergrowth": [
+[
+"osc1.position",
+0.25
+]
+],
+"Velvet Chord": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Wavefold Beast": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Wet Moon": [
+[
+"osc1.fold",
+0.595
+]
+],
+"Wet Soil": [
+[
+"osc1.fold",
+0.175
+]
+],
+"Wire Dancer": [
+[
+"osc1.position",
+0.6
+]
+],
+"Zero Atmosphere": [
+[
+"osc1.position",
+-0.6
+]
+],
+"Zipper": [
+[
+"filter1.cutoff",
+0.1
+]
+]
+}

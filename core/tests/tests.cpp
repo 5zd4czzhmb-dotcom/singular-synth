@@ -236,10 +236,22 @@ static void testStages() {
       for (int b = 1; b < 2000; b += 50) { float ev[400]; const int n = triggerPreview (v.data(), 0, b, b + 49.5, ev, 100); for (int i = 0; i < n; ++i) { ++all; fired += ev[i * 4 + 3] > .5f; } } const double share = (double) fired / all; CHECK (std::fabs (share - .3) < .05, "probability .3 gives %.2f", share); }
 }
 
+static void testSteady() {                                        // version 3.2: macros without the jump in level, and older projects as they were
+    const auto take = [] (const char* macro, float v, float steady, float quality = 1, float trim = 0) { return stage ([&] (Engine& e) { set (e, "filter1.cutoff", 1500); set (e, "env1.sustain", .7f); set (e, "master.volume", -18); set (e, "macro.steady", steady); set (e, "master.quality", quality); set (e, std::string ("macro.") + macro, v); set (e, std::string ("trim.") + macro, trim); }, 2); };
+    const auto db = [] (const Audio& a, const Audio& b) { return 20 * std::log10 (level (a, 24000, 90000) / level (b, 24000, 90000)); };
+    for (const char* m : { "aggression", "acid", "darkness" }) {
+        const auto rest = take (m, 0, 1), off = take (m, 0, 0), full = take (m, 1, 1), loud = take (m, 1, 0); const double now = db (full, rest), was = db (loud, off);
+        CHECK (apart (rest, off, 0, 90000) == 0, "%s at rest: the correction changes nothing", m); CHECK (std::fabs (now) < 4.5 && std::fabs (now) < std::fabs (was) + 1, "%s at its maximum: %+.1f dB, without the correction %+.1f", m, now, was);
+        CHECK (worstClick (full, 24000, 90000) < 1.5f * worstClick (loud, 24000, 90000) + .02f, "%s: no new clicks", m); CHECK (full.finite(), "finite");
+    }
+    CHECK (std::fabs (db (take ("chaos", 1, 1, 1, -6), take ("chaos", 1, 1)) + 6) < .7, "a trim of -6 dB is 6 dB at the maximum"); CHECK (apart (take ("chaos", 1, 0, 1, -6), take ("chaos", 1, 0), 0, 90000) == 0, "and nothing in an older project");
+    const auto two = take ("acid", 0, 0, 1), four = take ("acid", 0, 0, 2); CHECK (std::fabs (db (four, two)) < .3 && apart (four, two, 24000, 90000) > 0, "Ultra 4x keeps the level: %.2f dB", db (four, two));
+}
+
 int main (int argc, char** argv) {
     const std::string only = argc > 1 ? argv[1] : "";
     const std::pair<const char*, std::function<void()>> all[] { { "table", testTable }, { "notes", testNotes }, { "tuning", testTuning }, { "aliasing", testAliasing }, { "filters", testFilters }, { "sweep", testCutoffSweep }, { "clicks", testClicks },
-        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "stages", testStages }, { "atmosphere", testAtmosphere }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
+        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "steady", testSteady }, { "stages", testStages }, { "atmosphere", testAtmosphere }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
     for (auto& [n, f] : all) if (only.empty() || only == n) { std::printf ("[%s]\n", n); f(); }
     std::printf ("%d checks, %d failures\n", checks, failures); return failures ? 1 : 0;
 }
