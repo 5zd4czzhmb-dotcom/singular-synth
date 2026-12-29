@@ -1,0 +1,33 @@
+# Puts the plugin of a finished, tested "vortex" run behind one link that never changes:
+#   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-vortex/VORTEX-Windows.zip
+# Runs when this file changes: edit VERSION and RUN, the new file takes the place of the old one.
+# The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
+name: vortex-release
+on:
+  push: { branches: [vortex], paths: [".github/workflows/vortex-release.yml"] }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 0.11.0
+      RUN: 52351287546
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n VORTEX-Windows -D in; unzip -l in/VORTEX-Windows.zip
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          cat > notes.md <<EOF
+          Synthé VST3 pour Hi-Tech et Psytrance. Version d'essai, Windows 10 ou 11, 64 bits.
+
+          **Installer** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
+
+          Le plugin n'est pas signé : si Windows bloque le zip, clic droit, Propriétés, Débloquer, avant de le décompresser. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/vortex
+          EOF
+          R="-R $GITHUB_REPOSITORY"; T="VORTEX $VERSION (test)"
+          if gh release view latest-vortex $R >/dev/null 2>&1; then
+            gh release upload latest-vortex in/VORTEX-Windows.zip $R --clobber
+            gh release edit latest-vortex $R --title "$T" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create latest-vortex in/VORTEX-Windows.zip $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
+          fi

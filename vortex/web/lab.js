@@ -1,0 +1,101 @@
+// The Lab: phrases (composed by core/src/Phrase.cpp, played by the engine, given to the host as MIDI), the kick under the bass, resampling, and the morph between two sounds.
+// Joined in front of app.js by build.py: functions and plain data only.
+let ROLES = [], MOODS = [], SCALES = [], songOn = false, second = null, taking = null, audioKeys = 0, rollAt = -2, rollOld = true, range2 = [40, 70];       // second: { name, params, steps, matrix }, the sound to morph to
+const TICKS_BAR = 384, SIXTEENTH = 24, KEYNAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], sings = [];
+let song = { bars: 2, notes: [[0,21,53,122,24,13,53,97,48,13,53,96,96,21,56,122,120,13,53,91,144,13,53,88,216,28,53,98,240,13,56,88,264,21,58,122,312,13,54,100,336,13,56,88,360,21,53,122,384,21,53,122,408,13,53,87,432,13,53,97,480,21,56,122,504,13,53,91,528,13,53,94,576,21,53,122,600,28,53,100,624,13,56,100,648,21,58,122,672,8,65,122,684,8,65,122,696,21,54,122,720,21,56,122,744,21,58,122]], ask: { role: 0, mood: 0, root: 5, scale: 0, density: 0.6, wild: 0.4 } };       // notes: start, length (ticks, 96 a quarter), key, velocity
+const audio = new Map(), takes = new Set();                      // the last samples, for Revert (web version; the plugin keeps its own); which of them were recorded here
+const fours = (a) => Array.from({ length: a.length >> 2 }, (_, k) => a.slice(4 * k, 4 * k + 4)), resampled = () => takes.has(smp.key) || /^Resample \d/.test(smp.name);
+const songOut = () => ({ bars: song.bars, notes: song.notes.map((n) => [...n]) }), sliced = () => val[id.smp_on] > 0 && val[id.smp_mode] === 1 && smp.frames > 0;
+if (Array.isArray(song.notes[0]) && song.notes[0].length > 4) song.notes = fours(song.notes[0]);
+
+// ---------------------------------------------------------------- phrase
+function sendSong() { if (native) return; post({ t: "phrase", bars: song.bars, notes: song.notes.flat() }); }
+let songTimer; function songChanged() { rollOld = true; sings.forEach((f) => f()); if (native) post({ t: "phrase", v: song }); else { sendSong(); clearTimeout(songTimer); songTimer = setTimeout(() => memory.put("vortex-phrase", song), 300); } }
+function setSong(p) { song.bars = p.bars; song.notes = p.notes.map((n) => [...n]); fitRoll(); songChanged(); }
+function useLab(p, m) {
+  if (p && Array.isArray(p.notes) && [1, 2, 4, 8].includes(p.bars)) { const a = p.ask || {}, k = song.ask; for (const n in k) if (isFinite(a[n])) k[n] = a[n]; if (!ROLES[k.role]) k.role = 0; if (!MOODS[k.mood]) k.mood = 0; if (!SCALES[k.scale]) k.scale = 0; song.bars = p.bars; song.notes = p.notes.filter((n) => Array.isArray(n) && n.length === 4 && n.every(isFinite)).map((n) => [...n]); }
+  second = m && m.params ? m : null; fitRoll(); rollOld = true; sings.forEach((f) => f()); if (!native) { sendSong(); sendSecond(); }
+}
+async function compose(again) {
+  const a = song.ask, seed = Math.floor(Math.random() * 2 ** 31), n = again ? song.notes.length : -1, slices = sliced() ? smp.slices.length : 0, root = val[id.smp_root]; if (again && !song.notes.length) return notice("Compose d'abord une phrase.");
+  if (native) return post({ t: "compose", ask: a, bars: song.bars, seed, notes: again ? song.notes : null, slices, root });
+  const x = await wasmHere(); if (again) new Int32Array(x.memory.buffer, x.vx_notes(), song.notes.length * 4).set(song.notes.flat()); const got = x.vx_compose(a.role, a.mood, a.root, a.scale, song.bars, a.density, a.wild, seed, n, slices, root); gotSong({ bars: song.bars, notes: fours(Array.from(new Int32Array(x.memory.buffer, x.vx_notes(), got * 4))) });
+}
+function gotSong(m) { setSong(m); if (!songOn) playSong(true); }
+function playSong(on) { if (on && !song.notes.length) return notice("La phrase est vide : presse Compose, ou touche la grille."); if (on) { start(); if (riffOn) riff(false); } songOn = on; post({ t: "song", on, bpm: 190 }); sings.forEach((f) => f()); rollOld = true; }
+const fileName = () => `VORTEX ${ROLES[song.ask.role]} ${MOODS[song.ask.mood]}`;
+async function saveMidi() {
+  if (!song.notes.length) return notice("La phrase est vide."); if (native) return post({ t: "midi", name: fileName() });
+  const x = await wasmHere(); new Int32Array(x.memory.buffer, x.vx_notes(), song.notes.length * 4).set(song.notes.flat()); const n = x.vx_midi(song.notes.length, song.bars, 190); await saveFile(new File([new Uint8Array(x.memory.buffer, x.vx_midi_data(), n).slice()], fileName() + ".mid", { type: "audio/midi" }));
+}
+
+// the grid: touch an empty place to write a note, drag a note to move it, its right end to stretch it, touch it to erase it
+function fitRoll() { const k = song.notes.map((n) => n[2]); let a = k.length ? Math.min(...k) - 2 : 48, b = k.length ? Math.max(...k) + 3 : 66; while (b - a < 18) { a--; b++; } range2 = [clamp(a, 0, 110), clamp(b, 18, 128)]; }
+function drawRoll(d) {
+  const at = songOn && d ? d[LIVE + 2048] : -1; if (!rollOld && at === rollAt) return; rollAt = at; rollOld = false; const c = $("#roll"), [g, w, h] = sheet(c); if (!w) return; const [lo, hi] = range2, L = 42, W = w - L, ky = h / (hi - lo), T = song.bars * TICKS_BAR, steps16 = song.bars * 16, scaleSet = new Set((SCALES[song.ask.scale]?.steps || []).map((s) => (s + song.ask.root) % 12)), cut = sliced();
+  for (let k = lo; k < hi; k++) { const y = h - (k - lo + 1) * ky; g.fillStyle = k % 12 === song.ask.root && !cut ? "#8d6bb02e" : cut ? (k >= val[id.smp_root] && k < val[id.smp_root] + smp.slices.length ? "#ffffff0c" : "#00000040") : scaleSet.has(k % 12) ? "#ffffff0c" : "#00000040"; g.fillRect(L, y, W, ky - 0.5); if (k % 12 === 0 || k === lo) { g.fillStyle = "#a39b8a"; if (y + ky > 11) g.fillText(KEYNAMES[k % 12] + Math.floor(k / 12), 6, Math.min(h - 2, y + ky / 2 + 5)); } }
+  for (let s = 0; s <= steps16; s++) { g.fillStyle = s % 16 === 0 ? "#cfc6b266" : s % 4 === 0 ? "#cfc6b233" : "#cfc6b212"; g.fillRect(L + (s / steps16) * W, 0, 1, h); }
+  for (const [t, len, key, vel] of song.notes) { const x = L + (t / T) * W, ww = Math.max(3, (len / T) * W - 1), y = h - (key - lo + 1) * ky, on = at >= t && at < t + len; g.fillStyle = on ? "#f5c78f" : "#9f7ccb"; g.globalAlpha = on ? 1 : 0.35 + (0.65 * vel) / 127; g.fillRect(x + 1, y + 0.5, ww, Math.max(3, ky - 1.5)); g.globalAlpha = 1; }
+  if (at >= 0) { g.fillStyle = "#f0bd84"; g.fillRect(L + (at / T) * W, 0, 1.5, h); }
+}
+function bindRoll(c) {
+  let grab = null; const place = (e) => { const b = c.getBoundingClientRect(), z = c.clientWidth / b.width, x = (e.clientX - b.left) * z - 42, y = (e.clientY - b.top) * z, [lo, hi] = range2; return { t: (x / (c.clientWidth - 42)) * song.bars * TICKS_BAR, key: clamp(Math.floor(lo + (1 - y / c.clientHeight) * (hi - lo)), 0, 127) }; };
+  const px = () => (song.bars * TICKS_BAR) / (c.clientWidth - 42), hit = ({ t, key }) => song.notes.findIndex((n) => n[2] === key && t >= n[0] - 3 * px() && t < Math.max(n[0] + n[1], n[0] + 8 * px()));
+  c.addEventListener("pointerdown", (e) => { if (e.button) return; const p = place(e); if (p.t < 0) return; c.setPointerCapture(e.pointerId); const k = hit(p); if (k >= 0) { const n = song.notes[k], near = n[0] + n[1] - p.t < Math.min(7 * px(), n[1] * 0.35); grab = { n, from: p, was: [...n], stretch: near }; } else { if (song.notes.length >= 1024) return; const n = [Math.floor(p.t / SIXTEENTH) * SIXTEENTH, SIXTEENTH, p.key, 100]; song.notes.push(n); grab = { n, from: p, was: [...n], stretch: true, made: true }; rollOld = true; } });
+  c.addEventListener("pointermove", (e) => { const p = place(e); if (!grab) { c.style.cursor = p.t >= 0 && hit(p) >= 0 ? "grab" : "crosshair"; return; } const { n, was } = grab, dt = Math.round((p.t - grab.from.t) / (SIXTEENTH / 2)) * (SIXTEENTH / 2), T = song.bars * TICKS_BAR; if (grab.stretch) n[1] = clamp(was[1] + dt, SIXTEENTH / 2, T - n[0]); else { n[0] = clamp(was[0] + dt, 0, T - SIXTEENTH / 2); n[1] = Math.min(was[1], T - n[0]); n[2] = clamp(was[2] + p.key - grab.from.key, 0, 127); } if (n.some((x, i) => x !== was[i])) grab.moved = true; rollOld = true; });
+  const up = () => { if (!grab) return; if (!grab.moved && !grab.made) song.notes = song.notes.filter((n) => n !== grab.n); song.notes.sort((a, b) => a[0] - b[0] || a[2] - b[2]); grab = null; songChanged(); }; c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); new ResizeObserver(() => (rollOld = true)).observe(c);
+}
+
+// ---------------------------------------------------------------- kick and bass
+/** one touch: a bass, the kick on the beats, and a line that leaves room for it */
+function lowEnd() { if (!["Psy Bass"].includes(familyOf())) { const all = PRESETS.flatMap((p, k) => (p.category === "Psy Bass" ? [k] : [])); choose(any(all)); } set(id.kick_on, 1); set(id.play, 1); gestureEnd(); song.ask.role = 2; songChanged(); compose(false); }
+
+// ---------------------------------------------------------------- resampling
+function keepAudio(n, slices) { audio.set(pcm.key, { pcm, name: n, slices }); while (audio.size > 14) audio.delete(audio.keys().next().value); }
+/** before a sound of the history comes back: the audio it was heard with, and around a recording its phrase */
+function sameSample(v) {
+  if (v.sample === undefined || v.sample === (smp.key || 0)) return; if (v.phrase && (resampled() || takes.has(v.sample))) setSong(v.phrase); if (!v.sample) return;
+  if (native) { smp.key = v.sample; return post({ t: "sampleback", key: v.sample }); } const a = audio.get(v.sample); if (!a) return notice("L'audio de ce son n'est plus en mémoire."); pcm = a.pcm; gotSample({ key: pcm.key, name: a.name, frames: pcm.l.length, rate: pcm.rate, channels: pcm.r ? 2 : 1, slices: a.slices }); giveSample();
+}
+const turnOf = () => +(name.match(/ R(\d+)(?: M\d+)?$/)?.[1] || 0), takeName = () => { const base = name.replace(/ R\d+(?: M\d+)?$/, ""); for (let k = turnOf() + 1; ; k++) if (!taken(`${base} R${k}`)) return `${base} R${k}`; };
+async function resample(then) {
+  if (making || taking) return; if (!song.notes.length) return notice("Il faut une phrase à enregistrer : presse Compose."); if (!native) start(); if (song.bars > 4) notice("Seules les 4 premières mesures sont enregistrées."); taking = { name: takeName(), family: familyOf() || "Glitch", then, was: shot() }; sings.forEach((f) => f());
+  if (native) { taking.timer = setTimeout(() => gotTake(null), 30000); return post({ t: "resample", name: "Resample " + (turnOf() + 1) }); }
+  try {
+    await new Promise((r) => setTimeout(r, 40)); const x = await wasmHere(), ints = (at, l) => new Int32Array(x.memory.buffer, at, l.length).set(l), size = x.vx_patch_size(), rate = ctx?.sampleRate || 48000, bars = Math.min(4, song.bars); bringSample(x); new Float32Array(x.memory.buffer, x.vx_patch(), size).set(second ? flatOf(second) : flat()); x.vx_morph(second ? 1 : 0);
+    new Float32Array(x.memory.buffer, x.vx_patch(), size).set(flat()); ints(x.vx_notes(), song.notes.flat()); const cutsAt = pcm ? smp.slices.slice(0, 128) : []; ints(x.vx_ints(), cutsAt); const n = x.vx_record(song.notes.length, song.bars, 190, rate, cutsAt.length, 36), at = x.vx_room_data(), l = new Float32Array(x.memory.buffer, at, n).slice(), r = new Float32Array(x.memory.buffer, at + 4 * n, n).slice(), patch = Array.from(new Float32Array(x.memory.buffer, x.vx_patch(), size)), notes = fours(Array.from(new Int32Array(x.memory.buffer, x.vx_notes(), x.vx_in_order(bars, 36) * 4)));
+    gotTake({ patch, bars, notes, audio: [l, r, rate], title: "Resample " + (turnOf() + 1) });
+  } catch (e) { console.warn(e); gotTake(null); }
+}
+async function gotTake(m) {
+  const t = taking; if (!t) return; clearTimeout(t.timer); if (!m || !m.patch) { taking = null; sings.forEach((f) => f()); return notice(m?.text || "L'enregistrement n'a pas abouti. Réessaie."); }
+  beforeChange(); versions[now] = { ...shot(), sample: t.was.sample }; travelling = true; try { if (m.audio) { const [l, r, rate] = m.audio, k = m.bars * 16; await install(m.title, l, r, rate, Array.from({ length: k }, (_, i) => Math.floor((l.length * i) / k))); } else { smp.key = m.key; smp.frames ||= 1; } takes.add(smp.key); tools.kin = { ...tools.kin, [t.name]: t.family }; setSong(m); openFlat(m.patch, t.name, false); } finally { travelling = false; } afterChange(); toolsChanged(); taking = null; sings.forEach((f) => f());
+  if (t.then) await create(t.then); else notice("Enregistré : le même son, maintenant en tranches. Mutate, Vary ou un motif de Mutation le transforment."); if (!songOn) playSong(true);
+}
+
+// ---------------------------------------------------------------- morph
+const soundOf = (k) => { const s = P.map((p) => p.def), q = PRESETS[k], m = PATTERNS[q.pattern]; for (const [i, v] of q.values) s[i] = v; if (q.pattern) { s[id.mut_len] = m.length; s[id.mut_rate] = m.rate; if (m.held) s[id.mut_retrig] = s[id.mut_notes] = s[id.mut_start] = 1; } return { name: q.name, params: Object.fromEntries(P.map((p, i) => [p.id, s[i]])), steps: Array.from({ length: STEPS }, (_, i) => fullStep(m.steps[i % m.steps.length])), matrix: q.links.flatMap((l, i) => (l[0] && P[l[1]] ? [[i, SOURCES[l[0]].id, P[l[1]].id, l[2] ? SOURCES[l[2]].id : ""]] : [])) }; };
+const flatOf = (s) => [...P.map((p) => { const x = +s.params[p.id]; return p.id in s.params && isFinite(x) ? clamp(x, p.min, p.max) : p.def; }), ...Array.from({ length: STEPS }, (_, i) => fullStep(s.steps[i])).flat(), ...ROUTES.flat(), ...cleanLinks(linksIn(s.matrix)).flat()];
+function sendSecond() { if (!native) post({ t: "morph", patch: second ? flatOf(second) : null }); }
+function setSecond(s) { second = s; if (native) post({ t: "morph", v: s }); else { sendSecond(); memory.put("vortex-morph", s); } sings.forEach((f) => f()); }
+function target(k) { if (PRESETS[k].sample && !smp.frames) loadDemo(); setSecond(soundOf(k)); }
+async function keepBlend() {
+  if (!second) return notice("Choisis d'abord le second son."); if (native) return post({ t: "blend" }); const x = await wasmHere(), size = x.vx_patch_size(), box = () => new Float32Array(x.memory.buffer, x.vx_patch(), size); box().set(flatOf(second)); x.vx_morph(1); box().set(flat()); x.vx_blend(val[id.morph]); gotBlend(Array.from(box()));
+}
+function gotBlend(a) { let n = `${name.split(" ")[0]} ${second?.name.split(" ").at(-1) ?? "Morph"}`; if (taken(n)) { let k = 2; while (taken(`${n} ${k}`)) k++; n += ` ${k}`; } tools.kin = { ...tools.kin, [n]: familyOf() || "Glitch" }; openFlat(a, n, false); toolsChanged(); }
+
+function buildLab() {
+  const group = (cls, ...k) => { const e = el("div", cls); e.append(...k); return e; }, show2 = (f) => (sings.push(f), f()), K = (n, l) => knob(id[n], l);
+  const list = (names, label, get, put, n) => { const box = el("label", "choice"), s = el("select"); s.id = n; names.forEach(([v, t]) => { const o = el("option", "", t); o.value = v; s.append(o); }); s.onchange = () => { put(+s.value); s.blur(); }; show2(() => (s.value = get())); box.append(el("span", "name", label), s); return box; }, ask = (key, names, label) => list(names.map((n, k) => [k, n]), label, () => song.ask[key], (v) => { song.ask[key] = v; songChanged(); }, "p-" + key);
+  const dose = (key, label, title) => { const box = el("label", "dose"), r = el("input", "slide"), v = el("output"); r.type = "range"; r.id = "p-" + key; r.min = 0; r.max = 100; box.title = title; r.oninput = () => { song.ask[key] = +r.value / 100; songChanged(); }; show2(() => { r.value = Math.round(song.ask[key] * 100); v.textContent = r.value + " %"; }); box.append(el("span", "name", label), r, v); return box; };
+  const go2 = press("Compose", "Écrit une nouvelle phrase avec ces réglages, et la joue", () => compose(false), "p-compose"), vary = press("Vary", "Change quelques notes de la phrase, garde le reste", () => compose(true), "p-vary"), playB = press("Play", "Joue la phrase en boucle, à 190 BPM ou au tempo du morceau", () => playSong(!songOn), "p-play"), save = press("Save MIDI", native ? "Range la phrase dans Documents/VORTEX/MIDI et ouvre le dossier" : "Fait un fichier MIDI de la phrase, à ouvrir dans FL Studio", saveMidi, "p-midi"), clear = press("Clear", "Vide la grille", () => { if (songOn) playSong(false); song.notes = []; songChanged(); }, "p-clear"); go2.classList.add("make"); vary.classList.add("make", "violet"); show2(() => { playB.setAttribute("aria-pressed", songOn); playB.textContent = songOn ? "Stop" : "Play"; });
+  const drag = el("button", "handle", "Drag MIDI"); drag.type = "button"; drag.id = "p-drag"; drag.title = "Attrape ce bouton et dépose la phrase dans le piano roll ou la playlist"; drag.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); if (!song.notes.length) return notice("La phrase est vide."); post({ t: "midi", name: fileName(), drag: true }); });
+  const roll = el("canvas"); roll.id = "roll"; roll.setAttribute("role", "img"); roll.setAttribute("aria-label", "Notes de la phrase"); bindRoll(roll);
+  const phrase = box("p-phrase", "Phrase", group("line", ask("role", ROLES, "Part"), ask("mood", MOODS, "Mood"), ask("root", KEYNAMES, "Root"), ask("scale", SCALES.map((s) => s.name), "Scale"), list([[1, "1"], [2, "2"], [4, "4"], [8, "8"]], "Bars", () => song.bars, (v) => { if (v < song.bars) song.notes = song.notes.filter((n) => n[0] < v * TICKS_BAR).map((n) => [n[0], Math.min(n[1], v * TICKS_BAR - n[0]), n[2], n[3]]); song.bars = v; songChanged(); }, "p-bars"), dose("density", "Density", "Combien de notes"), dose("wild", "Wild", "Sauts, accidents et répétitions rapides"), go2, vary), roll); phrase.firstChild.append(playB, ...(native ? [drag] : []), save, clear);
+  const kick = box("p-kick", "Low end", group("line", choice(id.kick_on, "Kick"), choice(id.kick_note, "Note"), K("kick_length", "Length"), K("kick_drop", "Drop"), K("kick_time", "Time"), K("kick_click", "Click"), K("kick_drive", "Drive"), K("kick_level", "Level"), K("kick_duck", "Make room"))); const one = press("Kick + bass", "En une touche : une basse, le kick sur les temps, et une ligne qui lui laisse la place", lowEnd, "k-one"); one.classList.add("make"); kick.firstChild.append(one);
+  const res = press("Resample", "Enregistre la phrase jouée par ce son et la rend en tranches, une par touche. Autant de fois que tu veux", () => resample(null), "r-take"), more = press("Resample + mutate", "La même chose, puis Mutate transforme le résultat selon Amount et Character", () => resample("mutate"), "r-mutate"), back = press("Revert", "Revient au son précédent, avec son audio", () => travel(-1), "r-back"), told = el("p", "told"); res.classList.add("make"); more.classList.add("make", "violet"); show2(() => { const n = turnOf(); told.textContent = taking ? "Recording…" : n ? `${n} pass${n > 1 ? "es" : ""} deep` : "Audio cut in 1/16"; res.disabled = more.disabled = !!taking; }); painters.push(() => (back.disabled = now < 1));
+  const again = box("p-take", "Resample", group("line", res, more, group("pair", back, told)));
+  const pick = el("select"); pick.id = "m-target"; pick.setAttribute("aria-label", "Second son"); const none = el("option", "", "Choose a sound"); none.value = -1; pick.append(none); for (const f of FAMILIES) { const g = el("optgroup"); g.label = f; PRESETS.forEach((p, k) => { if (p.category === f) { const o = el("option", "", p.name); o.value = k; g.append(o); } }); if (g.children.length) pick.append(g); } const other = el("option"); other.value = -2; other.hidden = true; pick.append(other); pick.onchange = () => { const k = +pick.value; k >= 0 ? target(k) : setSecond(null); pick.blur(); };
+  show2(() => { const k = second ? PRESETS.findIndex((p) => p.name === second.name) : -1; other.textContent = second?.name || ""; pick.value = second && k < 0 ? -2 : k; }); const big = knob(id.morph, "Morph", { cls: "macro" });
+  const morph = box("p-morph", "Morph", group("line", big, group("pair", pick, group("three", press("Random", "Un second son au hasard", () => target(Math.floor(Math.random() * PRESETS.length)), "m-any"), press("Use current", "Garde le son actuel comme second son, puis choisis-en un autre", () => setSecond({ ...snapshot(name, "Glitch"), macros: undefined }), "m-hold")), press("Keep the mix", "Fait un son de ce que tu entends, à la position actuelle du potard", keepBlend, "m-keep")))); $("#lab").append(phrase, kick, again, morph);
+}
