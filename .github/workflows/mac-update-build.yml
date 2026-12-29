@@ -1,0 +1,81 @@
+# The three plugins on one kind of Mac, called by mac-update.yml.
+name: mac-update-build
+on:
+  workflow_call:
+    inputs: { os: { type: string, required: true } }
+    outputs: { got: { value: "${{ jobs.mac.outputs.got }}" } }
+defaults: { run: { shell: bash } }
+jobs:
+  mac:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 120
+    outputs: { got: "${{ steps.got.outputs.got }}" }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - id: got
+        run: echo "got=${{ inputs.os }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: pages }
+      - name: Tools and a second administrator
+        run: |
+          mkdir -p web/dist-single; cp -R pages/singular/. web/dist-single/; ls -R pages
+          git clone -q --depth 1 -b 9.0.7 https://github.com/juce-framework/JUCE.git juce; curl -fsSLo pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -q pv.zip
+          P="Up-$RANDOM$RANDOM$RANDOM"; echo "::add-mask::$P"; echo "PASSWORD=$P" >> "$GITHUB_ENV"; sudo sysadminctl -addUser updater -password "$P" -admin
+      - name: "kbb: build"
+        id: kbb
+        if: ${{ !cancelled() }}
+        run: bash .github/mac-update/plugin.sh build kbb && bash .github/mac-update/plugin.sh try kbb
+      - name: "kbb: window"
+        if: ${{ !cancelled() && steps.kbb.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh window kbb
+      - name: "kbb: replace"
+        if: ${{ !cancelled() && steps.kbb.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh replace kbb
+      - name: "kbb: pluginval"
+        if: ${{ !cancelled() && steps.kbb.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh pluginval kbb
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.kbb.outcome == 'success' }}
+        with: { name: "KICK-BASS-BOOSTER-${{ inputs.os }}", path: "out/kbb/KICK-BASS-BOOSTER-macOS.zip" }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.kbb.outcome == 'success' }}
+        with: { name: "window-kbb-${{ inputs.os }}", path: "out/kbb/window.png", if-no-files-found: ignore }
+      - name: "singular: build"
+        id: singular
+        if: ${{ !cancelled() }}
+        run: bash .github/mac-update/plugin.sh build singular && bash .github/mac-update/plugin.sh try singular
+      - name: "singular: window"
+        if: ${{ !cancelled() && steps.singular.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh window singular
+      - name: "singular: replace"
+        if: ${{ !cancelled() && steps.singular.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh replace singular
+      - name: "singular: pluginval"
+        if: ${{ !cancelled() && steps.singular.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh pluginval singular
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.singular.outcome == 'success' }}
+        with: { name: "SINGULAR-${{ inputs.os }}", path: "out/singular/SINGULAR-macOS.zip" }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.singular.outcome == 'success' }}
+        with: { name: "window-singular-${{ inputs.os }}", path: "out/singular/window.png", if-no-files-found: ignore }
+      - name: "vortex: build"
+        id: vortex
+        if: ${{ !cancelled() }}
+        run: bash .github/mac-update/plugin.sh build vortex && bash .github/mac-update/plugin.sh try vortex
+      - name: "vortex: window"
+        if: ${{ !cancelled() && steps.vortex.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh window vortex
+      - name: "vortex: replace"
+        if: ${{ !cancelled() && steps.vortex.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh replace vortex
+      - name: "vortex: pluginval"
+        if: ${{ !cancelled() && steps.vortex.outcome == 'success' }}
+        run: bash .github/mac-update/plugin.sh pluginval vortex
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.vortex.outcome == 'success' }}
+        with: { name: "VORTEX-${{ inputs.os }}", path: "out/vortex/VORTEX-macOS.zip" }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.vortex.outcome == 'success' }}
+        with: { name: "window-vortex-${{ inputs.os }}", path: "out/vortex/window.png", if-no-files-found: ignore }
