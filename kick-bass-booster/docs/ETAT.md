@@ -21,6 +21,9 @@ Fait et testé automatiquement : page Presets (paires, kicks, basses ; styles, r
 ## T-Rex et mises à jour (0.9.1)
 Le crâne de la page Main (`web/rex.js`, WebGL) ouvre la gueule à chaque note : clavier à l'écran, lettres de l'ordinateur (version navigateur), MIDI ou boucle, vus par les niveaux du moteur. `Updater` lit la seule release `latest-kick-bass-booster`, vérifie la somme SHA-256 et lance l'installeur (`plugin/installer/windows.iss`), qui met de côté la copie ouverte dans FL Studio. Essayé sur une machine Windows par le workflow, pas dans FL Studio.
 
+## Mise à jour en un clic sur Mac (0.12.0)
+`MacUpdate.h` met la version téléchargée à la place de celle qui tourne : somme SHA-256, identifiant, version et signature vérifiés dans un dossier privé, puis l'ancienne est mise de côté, jamais réécrite. macOS demande le mot de passe si le dossier l'exige. Essayé sur une machine Mac de GitHub (Intel, macOS 26) : pendant qu'un hôte joue avec le plugin, dans un dossier administrateur, avec un mauvais mot de passe, un fichier abîmé, et la version publiée. Pas essayé : la fenêtre de mot de passe de macOS elle-même (les tests donnent le compte par commande), FL Studio, Apple Silicon. Le même fichier sert à SINGULAR et VORTEX : corriger les trois.
+
 ## Cadres des panneaux (0.11.1)
 Sur macOS 26 (machine de test), le panneau Kick s'est affiché sans ses textes ni ses boutons. Le cadre en os était une couche placée derrière le texte ; il est maintenant la bordure du panneau. Même image, moins de couches.
 
@@ -45,7 +48,7 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
 - La version navigateur exporte les quatre WAV dans un zip ; le plugin enregistre un WAV à la fois.
-- macOS : compilé et essayé sur une machine Intel de GitHub (son, fenêtre, pluginval). Jamais essayé sur Apple Silicon ni dans un logiciel de musique, et la mise à jour intégrée n'y a pas été essayée.
+- macOS : compilé et essayé sur une machine Intel de GitHub (son, fenêtre, pluginval). Jamais essayé sur Apple Silicon ni dans un logiciel de musique, et la mise à jour intégrée n'a pas été essayée dans FL Studio.
 - La fenêtre n'a pas d'interface sous Linux, qui ne sert qu'aux tests.
 - Plugin ni signé ni notarié.
 - Essai dans FL Studio lui-même : à faire à la main (liste dans INSTALLATION.md).
