@@ -15,6 +15,8 @@ Version d'essai : garde une copie de tes projets importants avant de l'utiliser.
 2. Le plugin n'est pas notarié par Apple. Dans Terminal : `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/KICK BASS BOOSTER.vst3"`
 3. Dans FL Studio : **Options > Manage plugins > Find installed plugins**.
 
+**Mises à jour** (à partir de la 0.12.0) : une bande annonce la nouvelle version dans le plugin. **Update** la télécharge, la vérifie et la met à la place de l'ancienne ; macOS peut demander ton mot de passe. Enregistre ton projet, ferme FL Studio et rouvre-le : la nouvelle version est là. Rien à décompresser, rien à taper dans Terminal.
+
 ## Jouer
 - Lance la lecture dans FL Studio : le kick et la basse suivent le tempo. Groove **Off** pour tout jouer depuis le piano roll.
 - Piano roll : à partir de **C5**, le kick ; en dessous, la basse.

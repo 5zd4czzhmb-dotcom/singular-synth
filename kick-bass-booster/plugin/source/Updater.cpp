@@ -13,6 +13,9 @@ static const char* const kAsset = "KICK-BASS-BOOSTER-macOS.zip";
 #else
 static const char* const kAsset = "KICK-BASS-BOOSTER-Setup.exe";
 #endif
+#if JUCE_MAC
+static const char* const kAgain = "Version installed. Save your project, close FL Studio and open it again: the new version will be there.";
+#endif
 static juce::File memo() {
     auto f = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
    #if JUCE_MAC
@@ -44,12 +47,20 @@ Updater::Release Updater::parse (const String& text, const String& asset) {
 }
 
 void Updater::set (Status s) { { const juce::ScopedLock l (lock); now = std::move (s); } sendChangeMessage(); }
+/** On a Mac, a version already in place only waits for the music software to be opened again. */
+void Updater::announce (const Release& r) {
+    if (r.version.isEmpty() || ! isNewer (r.version, JucePlugin_VersionString)) return; found = r;
+   #if JUCE_MAC
+    if (const auto there = mac_update::versionOf (place); there.isNotEmpty() && ! isNewer (r.version, there)) return set ({ State::ready, r.version, kAgain, 1 });
+   #endif
+    set ({ State::available, r.version, {}, 0 });
+}
 void Updater::check() {
    #if JUCE_WINDOWS || JUCE_MAC
     if (isThreadRunning() || status().state != State::idle) return;
     const auto f = memo(); if (f.existsAsFile() && juce::Time::getCurrentTime() - f.getLastModificationTime() < juce::RelativeTime::hours (1)) {
         // a version already found is still announced, without asking again
-        if (const auto r = parse (f.loadFileAsString(), kAsset); r.version.isNotEmpty() && isNewer (r.version, JucePlugin_VersionString)) { found = r; set ({ State::available, r.version, {}, 0 }); }
+        announce (parse (f.loadFileAsString(), kAsset));
         return;
     }
     startThread (Priority::low);
@@ -57,11 +68,10 @@ void Updater::check() {
 }
 void Updater::install() {
     const auto s = status().state; if (isThreadRunning() || found.url.isEmpty() || (s != State::available && s != State::failed)) return;
-   #if JUCE_WINDOWS
-    wantInstall = true; set ({ State::downloading, found.version, {}, 0 }); startThread();
-   #else
-    juce::URL (kPage).launchInDefaultBrowser();
+   #if JUCE_MAC
+    if (place == juce::File()) { juce::URL (kPage).launchInDefaultBrowser(); return; }
    #endif
+    wantInstall = true; set ({ State::downloading, found.version, {}, 0 }); startThread();
 }
 void Updater::run() { if (wantInstall.exchange (false)) download(); else lookUp(); }
 
@@ -69,7 +79,7 @@ void Updater::lookUp() {
     int code = 0; auto in = juce::URL (kApi).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs (6000).withStatusCode (&code).withExtraHeaders ("Accept: application/vnd.github+json"));
     if (in == nullptr || code != 200 || threadShouldExit()) return;
     const auto text = in->readEntireStreamAsString(); const auto r = parse (text, kAsset); memo().getParentDirectory().createDirectory(); memo().replaceWithText (text);
-    if (r.version.isNotEmpty() && isNewer (r.version, JucePlugin_VersionString)) { found = r; set ({ State::available, r.version, {}, 0 }); }
+    announce (r);
 }
 void Updater::download() {
     // the release is read again first: its files may have been replaced since it was announced
@@ -89,6 +99,16 @@ void Updater::download() {
     }
     if (threadShouldExit()) return;
     if (juce::SHA256 (file).toHexString().toLowerCase() != found.sha256) { file.deleteFile(); return fail ("The downloaded file was incomplete and has been deleted. Try again."); }
+   #if JUCE_MAC
+    set ({ State::downloading, found.version, "Installing. If macOS asks for your password, it is to replace the plugin.", 1 });
+    const auto r = mac_update::install ({ file, place, found.sha256, found.version, "audio.kickbassbooster.synth", "KICK BASS BOOSTER.vst3", "KICK BASS BOOSTER wants to install version " + found.version + "." }, *this);
+    if (r == mac_update::Result::stopped) return; folder.deleteRecursively();
+    if (r == mac_update::Result::cancelled) return fail ("Installation cancelled. Nothing has changed.");
+    if (r == mac_update::Result::damaged) return fail ("The downloaded version is not usable. Nothing has changed.");
+    if (r != mac_update::Result::done) return fail ("macOS did not let the plugin be replaced. Nothing has changed.");
+    return set ({ State::ready, found.version, kAgain, 1 });
+   #else
     if (! file.startAsProcess()) return fail ("Windows did not start the installer.");
     set ({ State::ready, found.version, {}, 1 });
+   #endif
 }

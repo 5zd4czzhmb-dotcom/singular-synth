@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickBassBooster VERSION 0.11.1 LANGUAGES C CXX)
+project(KickBassBooster VERSION 0.12.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -66,6 +66,14 @@ juce_add_console_app(kbb_update_test PRODUCT_NAME "kbb_update_test")
 target_sources(kbb_update_test PRIVATE tests/update_test.cpp source/Updater.cpp)
 target_compile_definitions(kbb_update_test PRIVATE JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(kbb_update_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
+
+# Mac: puts a version in the place of another, on copies. It says it is 0.0.1, so that the published version is always newer
+if(APPLE)
+  juce_add_console_app(kbb_install_test PRODUCT_NAME "kbb_install_test")
+  target_sources(kbb_install_test PRIVATE tests/install_test.cpp source/Updater.cpp)
+  target_compile_definitions(kbb_install_test PRIVATE JucePlugin_VersionString="0.0.1" NEW_VERSION="${PROJECT_VERSION}" BUNDLE_ID="audio.kickbassbooster.synth" BUNDLE_NAME="KICK BASS BOOSTER.vst3" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+  target_link_libraries(kbb_install_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
+endif()
 
 # Loads the finished .vst3 the way a host does
 juce_add_console_app(kbb_host_test PRODUCT_NAME "kbb_host_test")
