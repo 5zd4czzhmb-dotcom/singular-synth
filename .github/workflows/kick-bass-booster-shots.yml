@@ -1,4 +1,4 @@
-# Pictures of the Windows windows, from the plugins people download (tools/shot). Runs when this file changes. Reads the releases, changes none.
+# Pictures of the Windows windows, from the plugins people download (tools/shot). Runs when this file changes. Reads the releases, changes none. Last looked at: 0.11.1.
 name: kick-bass-booster-shots
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-shots.yml"] }
