@@ -1,0 +1,25 @@
+# Adds the tried Mac plugin of the mac-update run to SINGULAR 3.2.1. It becomes the latest release only once the three files are there:
+# SINGULAR's own updater reads the latest release, and never announces a prerelease.
+name: singular-mac-asset
+on:
+  push: { branches: [claude/project-thread-9cmqjg], paths: [".github/workflows/singular-mac-asset.yml"] }
+permissions: { contents: write, actions: read }
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - run: |
+          gh run download 52532673131 -n SINGULAR-macos-26-intel -D in; gh run download 52532673131 -n window-singular-macos-26-intel -D w; mv w/window.png in/window-macOS.png; unzip -l in/SINGULAR-macOS.zip
+          gh release upload v3.2.1 in/SINGULAR-macOS.zip in/window-macOS.png --clobber
+          for i in $(seq 70); do gh release view v3.2.1 --json assets -q '.assets[].name' | grep -q SINGULAR-Setup.exe && break; sleep 30; done
+          gh release view v3.2.1 --json assets -q '.assets[].name' | grep -q SINGULAR-Setup.exe
+          cat > notes.md <<'N'
+          SINGULAR 3.2.1 : les mises à jour s'installent en un clic sur Mac, depuis le plugin.
+
+          **Mac** (macOS 11 ou plus récent, Apple Silicon et Intel) : décompresse `SINGULAR-macOS.zip` et copie `SINGULAR.vst3` dans `/Library/Audio/Plug-Ins/VST3`. Si macOS le bloque, ouvre le Terminal et tape : `sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/SINGULAR.vst3`
+
+          **Windows** : ouvre `SINGULAR-Setup.exe`.
+          N
+          gh release edit v3.2.1 --notes-file notes.md --prerelease=false --latest
