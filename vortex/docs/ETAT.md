@@ -29,6 +29,8 @@
 
 **Interface** : dix pages. Le crâne du cadran suit le séquenceur : il est découpé par l'action en cours, ses orbites et sa gueule s'éclairent avec le niveau.
 
+**Mise à jour intégrée (0.11.1)** : le plugin lit la release `latest-vortex` et annonce une version plus récente ; son titre doit rester « VORTEX x.y.z (test) ». Sur Mac, un clic télécharge `VORTEX-macOS.zip`, le vérifie et remplace le plugin (`MacUpdate.h`, le même fichier que dans KICK BASS BOOSTER et SINGULAR) ; sur Windows, le bouton ouvre la page. Chaque version publiée doit donc aussi porter son zip Mac (voir `vortex-release.yml`), et `project(Vortex VERSION ...)` doit être monté. Essayé sur une machine Mac de GitHub, pas encore dans FL Studio.
+
 ## À vérifier par une personne
 Tout ce qui se passe dans FL Studio : déposer la phrase avec Drag MIDI (le fichier est écrit et testé, pas le dépôt), glisser un fichier depuis le navigateur de FL Studio ou l'explorateur (le trajet du fichier est testé, pas le geste), fenêtre du bouton Load, chargement, piano roll, clic droit, clips d'automation, réouverture d'un projet. L'oreille : aucun test ne dit si un son est bon.
 
