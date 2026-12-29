@@ -21,9 +21,9 @@ VortexEditor::VortexEditor (VortexProcessor& p) : AudioProcessorEditor (p), proc
     else { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffeceae4)); addAndMakeVisible (help); }
     int w = processor.editorWidth, h = processor.editorHeight;       // read first: setting the limits already calls resized()
     if (w == 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900); const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1344.f, .86f * (float) area.getHeight() / 756.f); w = juce::roundToInt (1344 * k); h = juce::roundToInt (756 * k); }
-    setResizable (true, true); getConstrainer()->setFixedAspectRatio (16.0 / 9.0); setResizeLimits (960, 540, 2880, 1620); setSize (w, juce::roundToInt (w * 9.f / 16.f)); startTimerHz (40);
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio (16.0 / 9.0); setResizeLimits (960, 540, 2880, 1620); setSize (w, juce::roundToInt (w * 9.f / 16.f)); startTimerHz (40); updater->addChangeListener (this);
 }
-VortexEditor::~VortexEditor() { stopTimer(); processor.endGestures(); const var off (object ({ { "t", "alloff" } })); processor.event (off); }
+VortexEditor::~VortexEditor() { stopTimer(); updater->removeChangeListener (this); processor.endGestures(); const var off (object ({ { "t", "alloff" } })); processor.event (off); }
 void VortexEditor::resized() { processor.editorWidth = getWidth(); processor.editorHeight = getHeight(); if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60)); }
 void VortexEditor::paint (juce::Graphics& g) {
     g.fillAll (juce::Colour (0xff070708)); if (web) return; g.setColour (juce::Colour (0xffeceae4)); g.setFont (juce::FontOptions (18.f));
@@ -35,6 +35,10 @@ void VortexEditor::sendInit() {
     web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "init" }, { "steps", steps }, { "routes", routes }, { "links", links }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "rate", processor.getSampleRate() }, { "name", processor.presetName() }, { "dirty", processor.isDirty() }, { "tools", processor.tools() }, { "phrase", processor.phraseVar() }, { "morph", processor.morphVar() }, { "songOn", processor.phrasePlaying() }, { "history", object ({ { "now", processor.historyAt }, { "list", processor.history } }) } }));
 }
 void VortexEditor::sendSample() { auto v = processor.samples.describe(); v.getDynamicObject()->setProperty ("t", "sample"); web->emitEventIfBrowserIsVisible ("host", v); }
+void VortexEditor::sendUpdate() {
+    if (! web || ! ready) return; const auto s = updater->status(); static const char* const names[] { "idle", "available", "downloading", "ready", "failed" };
+    web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "update" }, { "state", names[(int) s.state] }, { "version", s.version }, { "progress", s.progress }, { "text", s.message } }));
+}
 void VortexEditor::sendLibrary() { web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "library" }, { "list", library.list() }, { "favs", library.favourites() } })); }
 void VortexEditor::receive (const var& m) {
     const auto t = m["t"].toString();
@@ -60,7 +64,8 @@ void VortexEditor::receive (const var& m) {
         auto& h = processor.history; h.removeRange (0, (int) m["drop"]); const int size = juce::jlimit (0, 64, (int) m["size"]); h.resize (size); processor.historyAt = juce::jlimit (-1, size - 1, (int) m["now"]);
         if (const auto* all = m["put"].getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 2) if (const int i = a->getReference (0); i >= 0 && i < size) h.set (i, a->getReference (1));
     }
-    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); sendLibrary(); }
+    else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); sendLibrary(); sendUpdate(); updater->check(); }
+    else if (t == "update") updater->install();
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }
     else if (t == "menu") {                                         // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...

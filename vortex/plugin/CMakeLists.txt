@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Vortex VERSION 0.11.0 LANGUAGES C CXX)
+project(Vortex VERSION 0.11.1 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -38,13 +38,26 @@ juce_add_plugin(Vortex
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth
   NEEDS_WEBVIEW2 TRUE NEEDS_WEB_BROWSER TRUE)
 juce_add_binary_data(VortexAssets SOURCES ${VORTEX_UI})
-target_sources(Vortex PRIVATE source/Processor.cpp source/Editor.cpp source/SampleStore.cpp source/SoundLibrary.cpp source/SoundMaker.cpp source/Focus.cpp)
+target_sources(Vortex PRIVATE source/Processor.cpp source/Editor.cpp source/SampleStore.cpp source/SoundLibrary.cpp source/SoundMaker.cpp source/Focus.cpp source/Updater.cpp)
 if(APPLE)
   target_sources(Vortex PRIVATE source/Focus.mm)
   set_source_files_properties(source/Focus.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
 endif()
 target_compile_definitions(Vortex PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1 JUCE_USE_MP3AUDIOFORMAT=1)
-target_link_libraries(Vortex PRIVATE vortex_core VortexAssets juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)
+target_link_libraries(Vortex PRIVATE vortex_core VortexAssets juce::juce_audio_utils juce::juce_audio_formats juce::juce_cryptography juce::juce_recommended_config_flags)
+
+# Which release is announced, and what may be downloaded
+juce_add_console_app(vortex_update_test PRODUCT_NAME "vortex_update_test")
+target_sources(vortex_update_test PRIVATE tests/update_test.cpp source/Updater.cpp)
+target_compile_definitions(vortex_update_test PRIVATE JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(vortex_update_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
+# Mac: puts a version in the place of another, on copies. It says it is 0.0.1, so that the published version is always newer
+if(APPLE)
+  juce_add_console_app(vortex_install_test PRODUCT_NAME "vortex_install_test")
+  target_sources(vortex_install_test PRIVATE tests/install_test.cpp source/Updater.cpp)
+  target_compile_definitions(vortex_install_test PRIVATE JucePlugin_VersionString="0.0.1" NEW_VERSION="${PROJECT_VERSION}" BUNDLE_ID="audio.vortex.synth" BUNDLE_NAME="VORTEX.vst3" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+  target_link_libraries(vortex_install_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
+endif()
 
 # Loads the finished .vst3 the way a host does
 juce_add_console_app(vortex_host_test PRODUCT_NAME "vortex_host_test")
