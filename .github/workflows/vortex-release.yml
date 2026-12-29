@@ -1,6 +1,7 @@
 # Puts the plugin of a finished, tested "vortex" run behind one link that never changes:
 #   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-vortex/VORTEX-Windows.zip
-# Runs when this file changes: edit VERSION and RUN, the new file takes the place of the old one.
+# and VORTEX-macOS.zip beside it, which the plugin itself downloads to update on a Mac: a version without it is not announced there.
+# Runs when this file changes: edit VERSION and RUN (and MACRUN, MACOS), the new file takes the place of the old one.
 # The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
 name: vortex-release
 on:
@@ -11,23 +12,28 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.11.0
-      RUN: 52351287546
+      VERSION: 0.11.1
+      RUN: 52550502917
+      MACRUN: 52532673131   # the run whose Mac plugin is published, of the same code; empty: RUN has it
+      MACOS: macos-26-intel   # the end of the artifact name in MACRUN; empty: macOS
     steps:
       - run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n VORTEX-Windows -D in; unzip -l in/VORTEX-Windows.zip
+          gh run download "${MACRUN:-$RUN}" -R "$GITHUB_REPOSITORY" -n "VORTEX-${MACOS:-macOS}" -D in; unzip -l in/VORTEX-macOS.zip
           SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
           cat > notes.md <<EOF
-          Synthé VST3 pour Hi-Tech et Psytrance. Version d'essai, Windows 10 ou 11, 64 bits.
+          Synthé VST3 pour Hi-Tech et Psytrance. Version d'essai, Windows 10 ou 11 (64 bits) et macOS 11 ou plus récent (Apple Silicon et Intel).
 
-          **Installer** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
+          **Mac** : décompresse \`VORTEX-macOS.zip\` et copie \`VORTEX.vst3\` dans \`/Library/Audio/Plug-Ins/VST3\`. Si macOS le bloque, ouvre le Terminal et tape : \`sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/VORTEX.vst3\` Ensuite, le bouton Mettre à jour du plugin installe les versions suivantes.
+
+          **Windows** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
 
           Le plugin n'est pas signé : si Windows bloque le zip, clic droit, Propriétés, Débloquer, avant de le décompresser. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/vortex
           EOF
           R="-R $GITHUB_REPOSITORY"; T="VORTEX $VERSION (test)"
           if gh release view latest-vortex $R >/dev/null 2>&1; then
-            gh release upload latest-vortex in/VORTEX-Windows.zip $R --clobber
+            gh release upload latest-vortex in/VORTEX-Windows.zip in/VORTEX-macOS.zip $R --clobber
             gh release edit latest-vortex $R --title "$T" --notes-file notes.md --prerelease --latest=false
           else
-            gh release create latest-vortex in/VORTEX-Windows.zip $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
+            gh release create latest-vortex in/VORTEX-Windows.zip in/VORTEX-macOS.zip $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
           fi
