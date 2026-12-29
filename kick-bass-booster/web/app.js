@@ -1,0 +1,232 @@
+"use strict";
+// The interface. In the plugin it talks to the C++ editor; on the web it runs the same engine as WebAssembly.
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], native = window.__JUCE__?.backend;
+const BONE = "#eadfcb", RED = "#e8444b", HOT = "#ff5a5f", DIM = "#b0a69f", NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteName = (n) => NOTES[n % 12] + (Math.floor(n / 12) - 1), KICK_KEY = 60;
+let P = [], starters = [], sounds = { kicks: [], basses: [] }, index = {}, state = [], names = { kick: "Init", bass: "Init", style: "" }, bpm = 145, playing = false, page = "main", pictures = {}, meters = [0, 0, 0, 0, -1, 0], past = [], future = [], knobs = [], post = () => {}, dirtyPictures = { kick: true, bass: true };
+
+// ---------------------------------------------------------------- values
+const about = (i) => P[i] ?? i;                                   // the number of a parameter, or a description like one
+const norm = (i, v) => { const p = about(i); return p.curve === 1 ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min); };
+const real = (i, n) => { const p = about(i); n = Math.min(1, Math.max(0, n)); const v = p.curve === 1 ? p.min * (p.max / p.min) ** n : p.min + n * (p.max - p.min); return p.curve === 2 ? Math.round(v) : v; };
+function format(i, v) {
+  const p = about(i);
+  if (p.choices) return p.choices[v];
+  switch (p.unit) {
+    case "note": return noteName(v);
+    case "%": return `${Math.round(v * 100)} %`;
+    case "Hz": return v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${v.toFixed(v < 100 ? 1 : 0)} Hz`;
+    case "ms": return `${v.toFixed(v < 10 ? 1 : 0)} ms`;
+    case "dB": return v <= -60 ? "Off" : `${v.toFixed(1)} dB`;
+    case "x": return `${v.toFixed(2)} x`;
+    case "sixteenth": return `${+(v / 240).toFixed(2)} /16`;
+    case "times": return `${v} x`;
+    case "semitones": return `${v > 0 ? "+" : ""}${v} st`;
+    case "deg": return `${Math.round(v)}°`;
+    default: return `${v.toFixed(1)} ${p.unit}`;
+  }
+}
+const get = (id) => state[index[id]];
+function set(i, v, tell = true) { state[i] = v; if (tell) post({ t: "p", i, v }); touch(i); }
+function touch(i) { const g = P[i].id.startsWith("m_") ? P[i].id[2] : P[i].id[0]; if (g === "k") dirtyPictures.kick = true; if (g === "b" || g === "g") dirtyPictures.bass = true; for (const k of knobs) if (k.i === i) k.show(); showChoices(); }
+const endEdit = () => post({ t: "end" });
+// Undo: a copy of the sound is kept before every gesture
+const copy = () => ({ state: [...state], names: { ...names }, loops: [...loops] });
+function remember() { stopListening(); past.push(copy()); if (past.length > 100) past.shift(); future = []; showUndo(); }
+function showUndo() { $("#undo").disabled = !past.length; $("#redo").disabled = !future.length; }
+function travel(from, to) { const s = from.pop(); if (!s) return; to.push(copy()); state = s.state; names = s.names; const had = loops; loops = s.loops; tellLoops([0, 1, 2, 3].filter((k) => loops[k] !== had[k])); post({ t: "load", state: [...state] }); label(); refresh(); showUndo(); }
+
+// ---------------------------------------------------------------- knobs
+class Knob {
+  constructor(i, red, name) {
+    this.i = i; const e = this.e = document.createElement("div"), p = about(i); e.className = "knob"; e.tabIndex = 0; e.setAttribute("role", "slider"); e.setAttribute("aria-label", p.name); e.setAttribute("aria-valuemin", 0); e.setAttribute("aria-valuemax", 100);
+    e.innerHTML = `<svg viewBox="0 0 56 56" aria-hidden="true"><path d="${this.arc(0, 1)}" stroke="#474142" stroke-width="4" fill="none"/><path class="v" stroke="${red ? RED : "#e9cfb6"}" stroke-width="4" fill="none"/><circle cx="28" cy="29" r="19" fill="#000" opacity=".55"/><circle cx="28" cy="28" r="18.5" fill="url(#rim)"/><circle cx="28" cy="28" r="14" fill="url(#cap)"/><path class="h" stroke="#f4ece0" stroke-width="2.4" stroke-linecap="round"/></svg><span></span><b></b>`;
+    $("span", e).textContent = name || p.name; this.v = $(".v", e); this.h = $(".h", e); this.b = $("b", e); let y = 0, n = 0, on = false;
+    e.addEventListener("pointerdown", (ev) => { if (ev.button) return; on = true; remember(); y = ev.clientY; n = norm(i, this.read()); e.setPointerCapture(ev.pointerId); });
+    e.addEventListener("pointermove", (ev) => { if (!on) return; n = Math.min(1, Math.max(0, n + (y - ev.clientY) / (ev.shiftKey ? 1400 : 190))); y = ev.clientY; this.to(n); });
+    const stop = () => { if (on) { on = false; endEdit(); } }; e.addEventListener("pointerup", stop); e.addEventListener("pointercancel", stop);
+    e.addEventListener("dblclick", () => { remember(); this.reset(); endEdit(); });
+    e.addEventListener("wheel", (ev) => { ev.preventDefault(); if (!this.wait) remember(); this.to(norm(i, this.read()) - Math.sign(ev.deltaY) * this.step(ev.shiftKey)); clearTimeout(this.wait); this.wait = setTimeout(() => { this.wait = 0; endEdit(); }, 300); }, { passive: false });
+    e.addEventListener("keydown", (ev) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key]; if (d) { ev.preventDefault(); if (!ev.repeat) remember(); this.to(norm(i, this.read()) + d * this.step(ev.shiftKey)); endEdit(); } });
+    e.addEventListener("contextmenu", (ev) => { if (native && P[i]) { ev.preventDefault(); post({ t: "menu", i, x: ev.clientX, y: ev.clientY }); } });
+    this.show();
+  }
+  info() { return P[this.i]; }
+  read() { return state[this.i]; }
+  write(v) { set(this.i, v); }
+  reset() { this.write(about(this.i).def); }
+  step(fine) { const p = this.info(); return p.curve === 2 ? 1 / (p.max - p.min) : fine ? .002 : .02; }
+  to(n) { const v = real(this.i, n); if (v !== this.read()) this.write(v); }
+  arc(a, b) { const at = (x) => { const r = (135 + 270 * x) * Math.PI / 180; return `${(28 + 24.5 * Math.cos(r)).toFixed(2)} ${(28 + 24.5 * Math.sin(r)).toFixed(2)}`; }; return `M${at(a)}A24.5 24.5 0 ${b - a > .667 ? 1 : 0} 1 ${at(b)}`; }
+  show() {
+    const n = norm(this.i, this.read()), text = format(this.i, this.read()), r = (135 + 270 * n) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), two = this.info().min === -this.info().max;
+    this.v.setAttribute("d", two ? this.arc(Math.min(.5, n), Math.max(.5, n) + .002) : this.arc(0, Math.max(n, .002))); this.h.setAttribute("d", `M${28 + 6 * c} ${28 + 6 * s}L${28 + 13.5 * c} ${28 + 13.5 * s}`);
+    this.b.textContent = text; this.e.setAttribute("aria-valuenow", Math.round(n * 100)); this.e.setAttribute("aria-valuetext", text);
+  }
+}
+
+//PATTERN//
+
+// ---------------------------------------------------------------- choices
+function choices(where, id) { const i = index[id]; P[i].choices.forEach((name, v) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => { remember(); set(i, v); endEdit(); }; $(where).append(b); }); }
+function showChoices() {
+  for (const [where, id] of [["#wave", "b_wave"], ["#types", "b_type"], ["#fmode", "b_fmode"]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", +b.dataset.v === get(id));
+  for (const b of $$("#styles button")) b.setAttribute("aria-pressed", b.textContent === names.style);
+  for (const b of $$("[data-toggle]")) { const p = P[index[b.dataset.toggle]], v = get(p.id); b.textContent = b.dataset.name || p.choices[1]; b.setAttribute("aria-pressed", v === 1); }
+  for (const e of $$("[data-for]")) e.hidden = !e.dataset.for.split(/[ ,]/).includes(String(get("b_type")));
+  $$(".sample").forEach((e) => { const s = samples[+e.dataset.slot]; $(".file", e).textContent = s ? `${s.name}, ${s.seconds.toFixed(2)} s` : "Import a file, or drop it here"; $(".remove", e).hidden = !s; $(".import", e).textContent = s ? "Replace" : "Import"; });
+  showPattern(); $("#kickName").textContent = names.kick; $("#bassName").textContent = names.bass;
+  const pairs = bank("pair"), now = nowIn("pair"); $("#pairName").textContent = now?.mine ? now.name : `${names.kick} + ${names.bass}`; $("#pairStyle").textContent = now ? `${now.style}, pair ${pairs.indexOf(now) + 1} of ${pairs.length}` : "Your own pair";
+}
+const label = () => post({ t: "names", names });
+function refresh() { dirtyPictures = { kick: true, bass: true }; knobs.forEach((k) => k.show()); showChoices(); }
+
+// ---------------------------------------------------------------- imported sounds: 0 the kick, 1 the bass
+let samples = [null, null], importing = 0, bring = () => {}, drop = () => {};
+/** A sound has arrived: it is heard at once. The kick synth steps aside (turn Synth up again to layer both), the bass switches to its Sample type, on the key that was recognised. */
+function imported(slot, s) {
+  samples[slot] = s; remember(); const to = slot ? { b_type: 7, bs_key: s.key, bs_start: 0, bs_end: 1, b_osc: 1 } : { ks_synth: 0, ks_level: .8, ks_start: 0, ks_end: 1, ks_tune: 0, ks_stretch: 1 };
+  for (const [id, v] of Object.entries(to)) set(index[id], v); endEdit(); names[slot ? "bass" : "kick"] = s.name.replace(/\.[^.]*$/, "").slice(0, 24); label(); refresh();
+}
+let hush; function say(text) { $("#note").textContent = text; $("#note").classList.add("on"); clearTimeout(hush); hush = setTimeout(() => $("#note").classList.remove("on"), 5000); }
+for (const box of $$(".sample")) { const slot = +box.dataset.slot; $(".import", box).onclick = () => { importing = slot; bring(slot); }; $(".remove", box).onclick = () => { samples[slot] = null; drop(slot); refresh(); if (!slot && get("ks_synth") === 0) { remember(); set(index.ks_synth, 1); endEdit(); } }; }
+addEventListener("dragover", (e) => { e.preventDefault(); }); addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0], slot = page === "bass" ? 1 : page === "kick" ? 0 : e.target.closest?.("article.bass") ? 1 : 0; if (f) accept(slot, f); });
+$("#file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) accept(importing, f); };
+/** A newer version exists: the plugin says so, downloads it on a click and starts its installer. Later hides it until the window is opened again. */
+function showUpdate(m) {
+  $("#update").hidden = m.state === "idle"; $("#upnow").hidden = m.state !== "available" && m.state !== "failed"; $("#uplater").hidden = m.state === "downloading"; $("#upnow").textContent = m.state === "failed" ? "Try again" : "Update"; $("#uplater").textContent = m.state === "ready" ? "Close" : "Later";
+  $("#uptext").textContent = { available: `Version ${m.version} is available.`, downloading: `Downloading version ${m.version}: ${Math.round((m.progress || 0) * 100)} %`, ready: "Accept the Windows prompt. Then save your project, close FL Studio and open it again: the new version will be there.", failed: m.text }[m.state] || "";
+}
+$("#upnow").onclick = () => post({ t: "update" }); $("#uplater").onclick = () => { $("#update").hidden = true; };
+let accept = () => {}, recall = () => {};
+
+// ---------------------------------------------------------------- drawing
+function surface(c) { const w = c.clientWidth, h = c.clientHeight, k = Math.min(3, (window.devicePixelRatio || 1) * scale); if (!w || !h) return null; const W = Math.round(w * k), H = Math.round(h * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+function grid(g, w, h, nx, ny) { g.strokeStyle = "#ffffff12"; g.lineWidth = 1; g.beginPath(); for (let i = 1; i < nx; i++) { g.moveTo(w * i / nx, 0); g.lineTo(w * i / nx, h); } for (let i = 1; i < ny; i++) { g.moveTo(0, h * i / ny); g.lineTo(w, h * i / ny); } g.stroke(); }
+function line(g, list, w, y, color, width = 1.5, dash = []) { g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.lineJoin = "round"; g.beginPath(); list.forEach((v, i) => g.lineTo(w * i / (list.length - 1), y(v))); g.stroke(); g.setLineDash([]); }
+const octaves = (hz, h) => h - 4 - (h - 8) * Math.log2(Math.max(20, hz) / 20) / Math.log2(1000);
+function drawWave(c, p, color, curves) {
+  const s = p && surface(c); if (!s) return; const [g, w, h] = s; grid(g, w, h, 10, 4); const top = Math.max(.05, ...p.wave.map(Math.abs)), y = (v) => h / 2 - v / top * (h / 2 - 4);
+  line(g, p.wave, w, y, color); if (!curves) return;
+  if (curves === "kick") { const most = Math.max(...p.amp); line(g, p.amp, w, (v) => h / 2 - v / most * (h / 2 - 4), DIM, 1.5, [5, 4]); line(g, p.pitch, w, (v) => octaves(v, h), HOT, 2.2); } else line(g, p.pitch, w, (v) => octaves(v, h), BONE, 2, [5, 4]);
+}
+function drawSpectrum(c, p, color) { const s = p && surface(c); if (!s) return; const [g, w, h] = s; grid(g, w, h, 6, 4); const y = (v) => -v / 72 * (h - 4) + 3; g.fillStyle = color; g.globalAlpha = .25; g.beginPath(); g.moveTo(0, h); p.spectrum.forEach((v, i) => g.lineTo(w * i / (p.spectrum.length - 1), y(v))); g.lineTo(w, h); g.fill(); g.globalAlpha = 1; line(g, p.spectrum, w, y, color, 1.8); }
+function cell(g, x, y, w, h, fill, glow) { g.fillStyle = fill; if (glow) { g.shadowColor = glow; g.shadowBlur = 7; } g.beginPath(); g.roundRect(x, y, w, h, 2.5); g.fill(); g.shadowBlur = 0; }
+/** The real curves of the crossover: what the kick keeps (bone) and what is left to the bass while it sounds (red), for the Booster as it is set. */
+function drawCross(c) {
+  const s = surface(c); if (!s) return; const [g, w, h] = s, f0 = get("x_freq"), amount = get("x_boost"), at = (i) => 20 * 50 ** (i / 80), y = (v) => h - 6 - v * (h - 14); grid(g, w, h, 5, 2);
+  const low = [], high = []; for (let i = 0; i <= 80; i++) { const r = at(i) / f0, l = 1 / Math.sqrt(1 + r * r); low.push(l); high.push(Math.hypot((1 - amount) + r * r, amount * r) / (1 + r * r)); }
+  const x = w * Math.log(f0 / 20) / Math.log(50); g.strokeStyle = "#fff8"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.setLineDash([]); line(g, low, w, y, BONE, 2); line(g, high, w, y, RED, 2);
+}
+function drawMeter(c) { const s = surface(c); if (!s) return; const [g, w, h] = s, n = Math.floor(h / 5), db = 20 * Math.log10(shown[2] + 1e-6), lit = Math.round(n * Math.max(0, (db + 42) / 42)); for (const x of [6, w / 2 + 3]) for (let i = 0; i < n; i++) { g.fillStyle = i < lit ? (i > n * .9 ? "#ffd9cf" : "#ff5a5a") : "#35181b"; g.fillRect(x, h - 5 * (i + 1) + 1, w / 2 - 9, 3); } if (shown[3] > .005) { g.fillStyle = "#fff"; g.fillRect(4, 1 + Math.min(1, shown[3]) * h * .5, w - 8, 2); } }
+function draw() {
+  const c = (n) => $(`[data-draw="${n}"]`), k = pictures.kick, b = pictures.bass;
+  if (page === "main") { drawWave(c("kick-small"), k, BONE); drawWave(c("bass-small"), b, RED); drawSequencer(c("sequencer")); $("#sqbpm").textContent = bpm.toFixed(1); drawCross(c("cross")); drawMeter(c("meter")); $("#db").textContent = shown[2] < .004 ? "Silent" : `${(20 * Math.log10(shown[2])).toFixed(1)} dB`; }
+  if (page === "mix") drawMix(); if (page === "presets" && browsing === "match") drawMatch(c("match")); if (page === "pattern") drawEditor(); if (page === "fills") drawFills();
+  if (page === "kick" && k) { drawWave(c("kick"), k, BONE, "kick"); drawSpectrum(c("kick-spectrum"), k, BONE); $("#kickTitle").textContent = `${names.kick.toUpperCase()}, ${Math.round(k.seconds * 1000)} MS`; const n = 69 + 12 * Math.log2(get("k_end") / 440); $("#kickNote").textContent = `Ends on ${format(index.k_end, get("k_end"))}, ${noteName(Math.round(n))} ${((n - Math.round(n)) * 100).toFixed(0).replace(/^(?=\d)/, "+")} ct`; }
+  if (page === "bass" && b) { drawWave(c("bass"), b, RED, "bass"); drawSpectrum(c("bass-spectrum"), b, RED); $("#bassTitle").textContent = `${names.bass.toUpperCase()}, ONE NOTE, ${Math.round(b.seconds * 1000)} MS`; const n = get("b_root") + get("b_pitch") + get("b_fine") / 100; $("#bassNote").textContent = `Note ${noteName(Math.round(n))}, ${(440 * 2 ** ((n - 69) / 12)).toFixed(1)} Hz`; }
+}
+let scale = 1, drawn = "";
+function fit() { const w = innerWidth, h = innerHeight, phone = !native && w < 900; document.body.classList.toggle("phone", phone); scale = phone ? 1 : Math.min(w / 1344, h / 896); if (!phone) $("#stage").style.transform = `translate(${(w - 1344 * scale) / 2}px,${(h - 896 * scale) / 2}px) scale(${scale})`; drawn = ""; }
+const shown = [0, 0, 0, 0];
+function frame() {
+  requestAnimationFrame(frame); if (!P.length) return;
+  if (dirtyPictures.kick || dirtyPictures.bass) picture(); watchMatch();
+  settleMeters(); drawRex(performance.now()); shown.forEach((_, i) => { shown[i] = level[i]; });
+  const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" ? meters[4] : 0, mixKey(), scale, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
+}
+function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { matchKey = ""; showPresets(); } }
+function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
+function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
+function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
+function hit(what) { rex.own = performance.now(); rexNote(what === "kick"); if (what === "kick") post({ t: "on", n: KICK_KEY, v: 1 }); else { const n = get("b_root"); post({ t: "on", n, v: 1 }); setTimeout(() => post({ t: "off", n }), 60000 / bpm * (TYPES[get("g_groove")][0]?.[1] ?? 240) / BEAT * get("g_gate")); } }
+
+function build(table, values) {
+  P = table.params; starters = table.starters; sounds = table; const order = [...new Set(starters.map((s) => s.style))]; starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
+  if (!knobs.length) {
+    for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgx".includes(key[0]) && key !== "x_freq" || key.startsWith("m_b"), name?.replaceAll("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
+    makeFactory(); buildPattern(); buildSequencer(); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = document.createElement("button"); b.type = "button"; b.textContent = style; b.onclick = () => loadPreset(bank("pair").find((p) => p.style === style)); $("#styles").append(b); }); buildPresets(); buildMix(); buildRex(); buildKeyboard();
+  }
+  refresh();
+}
+$("#turnover").onclick = () => { const on = $("#color").classList.toggle("over"); $("#turnover").setAttribute("aria-pressed", on); };
+for (const b of $$("[data-page]")) b.onclick = () => go(b.dataset.page);
+for (const b of $$("[data-pick]")) b.onclick = () => pick(b.dataset.pick, +b.dataset.by);
+for (const b of $$("[data-hit]")) b.onclick = () => hit(b.dataset.hit);
+$("#undo").onclick = () => travel(past, future); $("#redo").onclick = () => travel(future, past); $("#play").onclick = () => play(!playing); $("#bpm").onchange = (e) => tempo(+e.target.value); addEventListener("resize", () => { fit(); rex.awake = true; if (P.length) showKeyboard(); }); fit(); go("main");
+
+// ---------------------------------------------------------------- the two hosts
+const FIELDS = [["wave", 1024], ["pitch", 1024], ["amp", 1024], ["spectrum", 160], ["seconds", 0], ["strongest", 0]];
+function unpack(all) { const p = {}; let at = 0; for (const [name, n] of FIELDS) { p[name] = n ? Array.from(all.slice(at, at + n)) : all[at]; at += n || 1; } return p; }
+let picture = () => {};
+showUndo();
+if (native) {
+  $("#bpm").readOnly = true; $("#source").textContent = "Host tempo"; post = (m) => native.emitEvent("msg", m); let asked = 0;
+  exportLoop = (what) => post({ t: "export", what: ["kick", "bass", "both", "full"].indexOf(what) }); $$("[data-export=all]").forEach((b) => b.remove());
+  bring = (slot) => post({ t: "import", slot }); drop = (slot) => post({ t: "remove", slot });
+  store = (what, x, on) => post(what === "save" ? { t: "preset-save", preset: x } : what === "delete" ? { t: "preset-delete", id: x } : { t: what, id: x, on }); soundsOf = (p) => post({ t: "preset-sounds", id: p.id }); exportPreset = (p) => post({ t: "preset-export", id: p.id, preset: onFile(p) }); importPresets = () => post({ t: "preset-import" });
+  hearing = (h) => post(h ? { t: "audition", ...h } : { t: "audition" }); analyse = (serial) => post({ t: "match", serial });
+  accept = (slot, f) => { if (f.size > 60e6) return say("This file is larger than 60 MB."); const r = new FileReader(); r.onload = () => post({ t: "file", slot, name: f.name, data: r.result.split(",")[1] }); r.readAsDataURL(f); };
+  picture = () => { const now = performance.now(); if (now - asked < 60) return; asked = now; const what = dirtyPictures.kick ? "kick" : "bass"; dirtyPictures[what] = false; post({ t: "picture", what }); };
+  native.addEventListener("host", (m) => {
+    if (m.t === "init") { names = { ...names, ...m.names }; loops = m.patterns.map(unflat); chosen.clear(); anchor = null; if (m.samples) samples = m.samples.map((s) => s || null); build(JSON.parse(m.table), m.state); playing = m.playing; showPlay(); showUndo(); }
+    else if (m.t === "p") m.list.forEach(([i, v]) => { state[i] = v; touch(i); });
+    else if (m.t === "picture") { pictures[m.what] = unpack(m.data); pictures.serial = (pictures.serial || 0) + 1; }
+    else if (m.t === "library") takeLibrary(m.data);
+    else if (m.t === "saved") { filter.id = m.id; showPresets(); }
+    else if (m.t === "samples") { samples = m.samples.map((s) => s || null); refresh(); }
+    else if (m.t === "imported-presets") importedPresets(m.good, m.bad, m.id);
+    else if (m.t === "match") { if (m.serial === matchSerial) takeMatch(m.data); }
+    else if (m.t === "imported") imported(m.slot, m.sample);
+    else if (m.t === "update") showUpdate(m);
+    else if (m.t === "error") say(m.text);
+    else if (m.t === "m") { takeMeters(m.d, m.s); if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
+  });
+  addEventListener("pointerup", () => setTimeout(() => post({ t: "focus" }), 0)); post({ t: "ready" });
+} else {
+  const bytes = Uint8Array.from(atob($("#wasm").textContent.trim()), (c) => c.charCodeAt(0)), module = new WebAssembly.Module(bytes), imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0;
+  const x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); let ctx, waiting, keep, send = () => {}, way = "";
+  picture = () => { for (const what of ["kick", "bass"]) if (dirtyPictures[what]) { dirtyPictures[what] = false; new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const at = what === "kick" ? x.kb_kick() : x.kb_bass(bpm); pictures[what] = unpack(new Float32Array(x.memory.buffer, at, x.kb_picture_size())); } pictures.serial = (pictures.serial || 0) + 1; };
+  const sounds = [null, null]; $$("[data-export]:not([data-export=all])").forEach((b) => b.remove());
+  const tellPage = (data) => { new Float32Array(x.memory.buffer, x.kb_incoming(data.length), data.length).set(data); x.kb_pattern(0, data.length); };
+  const renderAll = () => ["Kick", "Bass", "Kick and bass", "Full pattern"].map((name, what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000), a = new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), b = new Float32Array(x.memory.buffer, x.kb_export_right(), n).slice(); return [`${name} ${+bpm.toFixed(2)} BPM.wav`, wav(a, b, 48000)]; });
+  const saveFile = async (filename, data) => {
+    try { if (window.claude?.use) { const d = await window.claude.use("downloads"); if (!d) return say("Saving files is not possible in this view. Open the page in a browser."); await d.save({ filename, data }); } else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } } catch (e) { if (e.code !== "declined") say("The file could not be saved here."); }
+  };
+  // the library stays in this browser, when it allows it
+  const SHELF = "kick-bass-booster", raw = { presets: [], favourites: [], recent: [] }; let told = false;
+  const shelve = () => { try { localStorage.setItem(SHELF, JSON.stringify(raw)); } catch { if (!told) { told = true; say("This view cannot keep presets. Export those you want to keep."); } } takeLibrary(raw); };
+  recall = () => { try { const had = JSON.parse(localStorage.getItem(SHELF)); for (const k in raw) if (Array.isArray(had?.[k])) raw[k] = had[k]; } catch {} takeLibrary(raw); };
+  const put = (list, id, on) => { raw[list] = [...(on ? [id] : []), ...raw[list].filter((x) => x !== id)].slice(0, 400); }, add = (p) => { const id = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; raw.presets.push({ ...p, id }); return id; };
+  store = (what, x, on) => { if (what === "save") { filter.id = add(x); put("recent", filter.id, true); } else if (what === "delete") raw.presets = raw.presets.filter((p) => p.id !== x); else if (what === "used") { put("recent", x, true); raw.recent.length = Math.min(40, raw.recent.length); } else put("favourites", x, on); shelve(); };
+  exportPreset = (p) => saveFile(`${p.name.replace(/[^\w +-]/g, "")}.json`, new Blob([JSON.stringify(onFile(p), null, 1)], { type: "application/json" })); importPresets = () => $("#presetFile").click();
+  $("#presetFile").onchange = async (e) => { const files = [...e.target.files]; e.target.value = ""; let good = 0, bad = 0, last = ""; for (const f of files) { try { const p = JSON.parse(await f.text()); if (p.format !== "kick-bass-booster-preset" || !p.name || !tidy(p) || !Object.keys(p.values).length || p.samples) throw 0; delete p.id; last = add(p); good++; } catch { bad++; } } if (good) shelve(); importedPresets(good, bad, last); };
+  hearing = (h) => start().then(() => { if (ctx.state !== "running") ctx.resume(); const s = h ? h.state : state; send({ t: "load", state: [...s] }); send({ t: "pattern", slot: s[index.g_slot], data: h ? h.pattern : flat(loop) }); send({ t: "tempo", bpm: h ? h.bpm : bpm }); });
+  analyse = (serial) => setTimeout(() => { if (serial !== matchSerial) return; new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const at = x.kb_match(bpm), mem = new Uint8Array(x.memory.buffer); let end = at; while (mem[end]) end++; takeMatch(new TextDecoder().decode(mem.subarray(at, end))); }, 40);
+  exportLoop = async () => {
+    if (!get("g_groove")) return say("Choose a pattern first"); const filename = `Kick Bass Booster ${+bpm.toFixed(2)} BPM.zip`, data = zip(renderAll());
+    await saveFile(filename, data);
+  };
+  bring = () => $("#file").click(); drop = (slot) => { sounds[slot] = null; x.kb_sample(slot, 0, 0); send({ t: "sample", slot, data: new Float32Array(0), rate: 0 }); };
+  accept = async (slot, f) => {
+    let b; try { b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer()); } catch { return say(`No sound could be read from ${f.name}`); }
+    const n = Math.min(b.length, 10 * b.sampleRate), data = new Float32Array(n); for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) data[i] += d[i] / b.numberOfChannels; }
+    new Float32Array(x.memory.buffer, x.kb_incoming(n), n).set(data); const key = x.kb_sample(slot, n, b.sampleRate); if (key < 0) return say(`${f.name} is silent`);
+    sounds[slot] = { data, rate: b.sampleRate }; send({ t: "sample", slot, data, rate: b.sampleRate }); imported(slot, { name: f.name, seconds: n / b.sampleRate, key });
+  };
+  const start = () => waiting ||= (async () => {                 // a browser only lets sound start from a touch or a click
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}       // or the silent switch of an iPhone mutes the page
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); ctx.resume();
+    const code = $("#worklet").textContent, receive = ({ d, s }) => { let bands; if (s) { new Float32Array(x.memory.buffer, x.kb_incoming(s.length), s.length).set(s); bands = new Float32Array(x.memory.buffer, x.kb_spectrum(ctx.sampleRate), x.kb_spectrum_size()); } takeMeters(d, bands); };
+    try {
+      try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); } catch { await ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(code)); }     // a page opened from a file refuses the first way
+      const node = new AudioWorkletNode(ctx, "kick-bass", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } }); node.port.onmessage = (e) => receive(e.data); node.connect(ctx.destination); send = (m) => node.port.postMessage(m); way = "worklet";
+    } catch {                                                    // plays from the page itself
+      const core = new KickBassCore(module, ctx.sampleRate, receive), node = keep = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = (e) => core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); node.connect(ctx.destination); send = (m) => core.message(m); way = "page";
+    }
+    sounds.forEach((s, slot) => s && send({ t: "sample", slot, ...s })); send({ t: "load", state: [...state] }); loops.forEach((l, slot) => send({ t: "pattern", slot, data: flat(l) })); tellLoops([get("g_slot")]); send({ t: "tempo", bpm }); send({ t: "watch", on: watching });
+  })();
+  post = (m) => { if (["play", "on"].includes(m.t)) { if (ctx && ctx.state !== "running") ctx.resume(); start().then(() => send(m)); } else send(m); };
+  build(JSON.parse($("#table").textContent)); recall(); loadPreset(factory[0]); past = []; showUndo(); globalThis.renderForTest = (what) => { tellPage(flat(loop)); new Float32Array(x.memory.buffer, x.kb_state(), state.length).set(state); const n = x.kb_export(what, bpm, 48000); return [new Float32Array(x.memory.buffer, x.kb_export_left(), n).slice(), 48000]; }; window.kickBass = { get state() { return state; }, get meters() { return shown; }, get audio() { return way; }, get position() { return meters[4]; } };
+}
+requestAnimationFrame(frame);

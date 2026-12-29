@@ -1,0 +1,29 @@
+# Pictures of the Windows windows, from the plugins people download (tools/shot). Runs when this file changes. Reads the releases, changes none. Last looked at: 0.11.1.
+name: kick-bass-booster-shots
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-shots.yml"] }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  shots:
+    runs-on: windows-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p KICK-BASS-BOOSTER-Windows.zip; gh release download latest-vortex -R "$GITHUB_REPOSITORY" -p VORTEX-Windows.zip; mkdir pl; for z in KICK-BASS-BOOSTER VORTEX; do 7z x -y -opl $z-Windows.zip > /dev/null; done; ls pl
+          cmake -B b -S kick-bass-booster/tools/shot && cmake --build b --config Release --parallel 4 --target shot
+      - shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 3 } catch { "screen size kept: $_" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name U -Namespace W; [W.U]::SetProcessDPIAware() | Out-Null
+          $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "screen $($s.Width) x $($s.Height)"; $w = if ($s.Width -ge 1700) { 1440 } else { 980 }   # 1440 x 960 for the 3:2 window
+          $exe = (Get-ChildItem b -Recurse -Filter shot.exe)[0].FullName
+          foreach ($n in "KICK BASS BOOSTER", "VORTEX") {
+            $p = Start-Process $exe "`"$PWD\pl\$n.vst3`" $w 25" -PassThru -NoNewWindow -RedirectStandardOutput "$n.txt"; Start-Sleep 20
+            $line = Get-Content "$n.txt" | Select-String " AT "; "$line"; $r = ("$line" -split " AT ")[1] -split " " | ForEach-Object { [int]$_ }
+            $i = New-Object System.Drawing.Bitmap $r[2], $r[3]; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($r[0], $r[1], 0, 0, $i.Size); $m = New-Object System.IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); $t = [Convert]::ToBase64String($m.ToArray())
+            for ($k = 0; $k -lt $t.Length; $k += 30000) { "PICTURE $($n[0]) " + $t.Substring($k, [Math]::Min(30000, $t.Length - $k)) }
+            $p.WaitForExit(20000) | Out-Null; if (!$p.HasExited) { $p.Kill() }
+          }

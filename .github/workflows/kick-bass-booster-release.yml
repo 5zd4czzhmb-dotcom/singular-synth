@@ -1,0 +1,44 @@
+# Puts the Windows plugin of a tested "kick-bass-booster" run behind one link that never changes:
+#   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-kick-bass-booster/KICK-BASS-BOOSTER-Windows.zip
+# Runs when this file changes: edit VERSION and RUN, the new file takes the place of the old one.
+# The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
+name: kick-bass-booster-release
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-release.yml"] }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 0.11.1
+      RUN: 52270329913
+      MAC: ""   # empty: RUN also holds the Mac plugin. A version: the Mac plugin of the release stays that one, under its own name, so no Mac is offered it as new
+      MACRUN: 52334337523   # a kick-bass-booster-mac run and MACOS its kind of machine, when the Mac plugin was built apart
+      MACOS: macos-26-intel
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-Windows -D in; gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n window-Windows -D in; mv in/window.png in/window-Windows.png;
+          if [ -z "$MAC" ]; then gh run download "${MACRUN:-$RUN}" -R "$GITHUB_REPOSITORY" -n "KICK-BASS-BOOSTER-${MACOS:-macOS}" -D in; gh run download "${MACRUN:-$RUN}" -R "$GITHUB_REPOSITORY" -n "window-${MACOS:-macOS}" -D in; mv in/window.png in/window-macOS.png; MACZIP=KICK-BASS-BOOSTER-macOS.zip
+          else MACZIP=KICK-BASS-BOOSTER-macOS-$MAC.zip; gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p "$MACZIP" -D in || { gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p KICK-BASS-BOOSTER-macOS.zip -D in; mv in/KICK-BASS-BOOSTER-macOS.zip "in/$MACZIP"; }; fi
+          unzip -l in/KICK-BASS-BOOSTER-Windows.zip
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          cat > notes.md <<EOF
+          Instrument VST3 kick et basse pour la Psytrance. Version d'essai, Windows 10 ou 11 (64 bits) et macOS 11 ou plus récent (Apple Silicon et Intel).
+
+          **Installer** : ouvre \`KICK-BASS-BOOSTER-Setup.exe\`, accepte la demande de Windows, puis dans FL Studio : Options > Manage plugins > Find installed plugins. Ensuite le plugin annonce lui-même les nouvelles versions et les installe en un clic.
+
+          **Mac**${MAC:+ (encore en $MAC, la suite arrive)} : décompresse \`$MACZIP\` et copie \`KICK BASS BOOSTER.vst3\` dans \`/Library/Audio/Plug-Ins/VST3\`. Si macOS le bloque, ouvre le Terminal et tape : \`sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/KICK BASS BOOSTER.vst3"\`
+
+          **À la main, Windows** : décompresse \`KICK-BASS-BOOSTER-Windows.zip\` et copie le dossier \`KICK BASS BOOSTER.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`.
+
+          Le plugin n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », choisis Informations complémentaires, puis Exécuter quand même. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/kick-bass-booster
+          EOF
+          R="-R $GITHUB_REPOSITORY"; TAG=latest-kick-bass-booster; T="KICK BASS BOOSTER $VERSION (test)"
+          if gh release view $TAG $R >/dev/null 2>&1; then
+            gh release upload $TAG in/KICK-BASS-BOOSTER-Setup.exe in/KICK-BASS-BOOSTER-Windows.zip in/window-Windows.png "in/$MACZIP" $(ls in/window-macOS.png 2>/dev/null) $R --clobber
+            if [ -n "$MAC" ]; then gh release delete-asset $TAG KICK-BASS-BOOSTER-macOS.zip $R --yes || true; fi
+            gh release edit $TAG $R --title "$T" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create $TAG in/KICK-BASS-BOOSTER-Setup.exe in/KICK-BASS-BOOSTER-Windows.zip in/window-Windows.png "in/$MACZIP" $(ls in/window-macOS.png 2>/dev/null) $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
+          fi

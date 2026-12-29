@@ -1,0 +1,51 @@
+# The macOS part of kick-bass-booster.yml on one kind of machine, called by kick-bass-booster-mac.yml.
+name: kick-bass-booster-mac-build
+on:
+  workflow_call:
+    inputs: { os: { type: string, required: true }, run: { type: string, required: true } }
+    outputs: { done: { value: "${{ jobs.mac.outputs.done }}" } }
+defaults: { run: { shell: bash, working-directory: kick-bass-booster } }
+jobs:
+  mac:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    outputs: { done: "${{ steps.end.outputs.done }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: KICK-BASS-BOOSTER-web, path: b/web, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - name: Configure
+        run: |
+          W="$GITHUB_WORKSPACE"
+          cmake -B "$W/b/plugin" -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_UI="$W/b/web/plugin.html" '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build
+        run: cmake --build ../b/plugin --config Release --parallel 4 --target KickBassBooster_VST3 kbb_host_test kbb_store_test kbb_update_test
+      - name: Find the results
+        run: |
+          cd "$GITHUB_WORKSPACE"; V=$(find "$PWD/b/plugin" -maxdepth 6 -name "KICK BASS BOOSTER.vst3" | head -1); T=$(find "$PWD/b/plugin" -name "kbb_host_test*" -type f -perm -u+x | head -1)
+          echo "V=$V" >> "$GITHUB_ENV"; echo "T=$T" >> "$GITHUB_ENV"
+      - name: Import and project recall
+        run: |
+          for t in store update; do S=$(find ../b/plugin -name "kbb_${t}_test*" -type f -perm -u+x | head -1); "$S"; done
+      - name: Loaded like a DAW does
+        run: '"$T" "$V"'
+      - name: Window, with a picture
+        run: |
+          "$T" "$V" 40 & test=$!; at=0
+          for t in 6 17 34; do sleep $((t-at)); at=$t; screencapture -x window.png; sips -s format jpeg -s formatOptions 50 -Z 900 window.png --out small.jpg >/dev/null; echo "PICTURE $t $(base64 -i small.jpg | tr -d "\n")"; done
+          wait $test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "window-${{ inputs.os }}", path: kick-bass-booster/window.png, if-no-files-found: ignore }
+      - name: pluginval, strictness 8
+        run: |
+          curl -fsSLo pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pv.zip; ./pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process --validate "$V"
+      - name: Package
+        run: |
+          mkdir out; cp -R "$V" out/; cp docs/INSTALLATION.md out/
+          codesign --force --deep -s - "out/KICK BASS BOOSTER.vst3"; lipo -archs "out/KICK BASS BOOSTER.vst3/Contents/MacOS/KICK BASS BOOSTER"; (cd out && ditto -c -k . ../KICK-BASS-BOOSTER-macOS.zip)
+      - uses: actions/upload-artifact@v4
+        with: { name: "KICK-BASS-BOOSTER-${{ inputs.os }}", path: "kick-bass-booster/KICK-BASS-BOOSTER-*.*" }
+      - id: end
+        run: echo "done=${{ inputs.os }}" >> "$GITHUB_OUTPUT"
