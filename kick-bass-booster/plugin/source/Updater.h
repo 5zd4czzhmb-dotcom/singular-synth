@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_events/juce_events.h>
+#include "MacUpdate.h"
 
 /** Looks for a newer version of KICK BASS BOOSTER in the background, once an hour at most, and only while a window is open.
     Nothing is downloaded without a click; the installer must come from this project's own release and match the checksum published there.
@@ -11,7 +11,8 @@ public:
 
     Updater(); ~Updater() override;
     void check();                               // silent: says nothing when offline or up to date
-    void install();                             // after a click: downloads, verifies and starts the installer (on a Mac, opens the download page)
+    void install();                             // after a click: downloads, verifies, then starts the installer (Windows) or replaces the plugin (Mac)
+    juce::File place = mac_update::ownBundle();  // Mac: the plugin to replace; without one, install() opens the download page
     Status status() const { const juce::ScopedLock l (lock); return now; }
 
     // ---- separate from the network, so that they can be tested
@@ -21,7 +22,7 @@ public:
     static bool isOurs (const juce::String& url);
 private:
     void run() override;
-    void set (Status);
+    void set (Status); void announce (const Release&);
     void lookUp(); void download();
     juce::CriticalSection lock; Status now; Release found; std::atomic<bool> wantInstall { false };
 };

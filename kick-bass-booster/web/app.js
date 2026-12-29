@@ -95,7 +95,7 @@ $("#file").onchange = (e) => { const f = e.target.files[0]; e.target.value = "";
 /** A newer version exists: the plugin says so, downloads it on a click and starts its installer. Later hides it until the window is opened again. */
 function showUpdate(m) {
   $("#update").hidden = m.state === "idle"; $("#upnow").hidden = m.state !== "available" && m.state !== "failed"; $("#uplater").hidden = m.state === "downloading"; $("#upnow").textContent = m.state === "failed" ? "Try again" : "Update"; $("#uplater").textContent = m.state === "ready" ? "Close" : "Later";
-  $("#uptext").textContent = { available: `Version ${m.version} is available.`, downloading: `Downloading version ${m.version}: ${Math.round((m.progress || 0) * 100)} %`, ready: "Accept the Windows prompt. Then save your project, close FL Studio and open it again: the new version will be there.", failed: m.text }[m.state] || "";
+  $("#uptext").textContent = { available: `Version ${m.version} is available.`, downloading: m.text || `Downloading version ${m.version}: ${Math.round((m.progress || 0) * 100)} %`, ready: m.text || "Accept the Windows prompt. Then save your project, close FL Studio and open it again: the new version will be there.", failed: m.text }[m.state] || "";
 }
 $("#upnow").onclick = () => post({ t: "update" }); $("#uplater").onclick = () => { $("#update").hidden = true; };
 let accept = () => {}, recall = () => {};
