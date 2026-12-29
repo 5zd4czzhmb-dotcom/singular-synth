@@ -18,5 +18,7 @@ public:
 };
 
 std::unique_ptr<Effect> makeEffect (int id);
+/** Expected level behind the distortion for a signal of the given RMS level */
+float distortionLevel (const float* p, float drive, float mix, float rms);
 
 } // namespace singular

@@ -37,7 +37,7 @@ struct Engine::Impl {
     int fxOn[kNumFx] {};
     // voices
     Voice voices[kVoicePool]; std::vector<float> combMem;
-    HalfBandCoefs<8> hbc { .045 }; HalfBand<8> hb[2];
+    HalfBandCoefs<8> hbc { .045 }; HalfBand<8> hb[4];
     std::shared_ptr<const TableBank> bank; Tables tables;
     std::vector<ModRoute> voiceRoutes, globalRoutes; bool routesDirty = true;
     uint32_t counter = 0; float lastPitch = 60;
@@ -62,7 +62,7 @@ struct Engine::Impl {
         fs = (float) sr; dt = kTick / fs;
         if (! bank) bank = TableBank::shared();
         tables.bank = bank.get(); if (buildHere) needTables (target);
-        int size = 1024; while ((float) size < 2.f * fs / 24.f) size <<= 1;
+        int size = 1024; while ((float) size < (fs > 50000 ? 2.f : 4.f) * fs / 24.f) size <<= 1;
         combMem.assign ((size_t) (kVoicePool * kNumFilters * 2 * size), 0.f);
         for (int i = 0; i < kVoicePool; ++i) { voices[i].allocate (combMem.data() + (size_t) i * kNumFilters * 2 * (size_t) size, size); voices[i].hardStop(); }
         for (int i = 0; i < kNumFx; ++i) { if (! effects[i]) effects[i] = makeEffect (i); effects[i]->allocate (fs); fxIdle[i] = 1; }
@@ -105,7 +105,7 @@ struct Engine::Impl {
     void applyPending() {
         for (auto& v : voices) v.hardStop();
         for (int i = 0; i < kNumFx; ++i) { effects[i]->reset(); fxIdle[i] = 1; fxFade[i] = 0; }
-        resetStages();
+        resetStages(); beforeDist = distIn = distOut = .02f;
         seqStop(); numHeld = 0; previewNote = -1; forceSeq = false;
         std::copy (pending, pending + P_COUNT, target); sanitise (target);
         for (int i = 0; i < P_COUNT; ++i) { cur[i] = toNorm (i, target[i]); base[i] = target[i]; }
@@ -117,7 +117,7 @@ struct Engine::Impl {
     TickContext context() {
         TickContext c {};
         c.norm = norm; c.real = real; c.routes = voiceRoutes.data(); c.numRoutes = (int) voiceRoutes.size(); c.globals = globals; c.lfos = lfos; c.lfoValues = lfoValues; c.tables = tables;
-        c.os = target[P_GLOB + glob::Quality] > .5f ? 2 : 1; if (fs > 100000) c.os = 1;
+        c.os = 1 << (int) target[P_GLOB + glob::Quality]; if (fs > 100000) c.os = 1; else if (fs > 50000) c.os = std::min (c.os, 2);
         c.fs = fs; c.fsOs = fs * (float) c.os; c.dt = dt; c.bpm = (float) bpm; c.bend = globals[SrcBend] * target[P_GLOB + glob::BendRange]; c.tune = real[P_GLOB + glob::Tune] * .01f;
         c.beats = beats; c.playing = playing;
         return c;
@@ -226,6 +226,45 @@ struct Engine::Impl {
     }
     uint32_t floorSeed = 1;
 
+    // ---------------------------------------------------------------- level of the macros
+    // Drive, resonance and tone change the loudness along with the character. With "Steady Macro Level" what a macro adds is taken back
+    // by a gain, worked out from the settings with and without that macro, so that the ear compares the sound and not the volume.
+    Ramp voiceTrim { 1 }, distTrim { 1 }, toneTrim { 1 }; float beforeDist = .02f, distIn = .02f, distOut = .02f, distRatio = 1; bool trimmed = false;
+    struct Pair { float with, without; };
+    Pair pairOf (int dst, std::initializer_list<int> macros) const {
+        float add = 0; for (auto& l : macroLinks()) if (l.dst == dst && l.src == 0) for (int m : macros) if (l.macro == m) add += l.amt * globals[SrcMacro1 + m];
+        if (dst < P_VOICE_END) return { toReal (dst, clampf (cur[dst] + add, 0, 1)), toReal (dst, cur[dst]) };       // voice destinations are added up in the voice
+        return { real[dst], toReal (dst, clampf (cur[dst] * gateOf (dst) + acc[dst] - add, 0, 1)) };
+    }
+    static float shaped (float gain, float norm_) { float s = 0; for (float a : { .05f, .15f, .25f, .33f, .38f, .4f }) { const float y = tanhf_ (a * gain) * norm_; s += y * y; } return std::sqrt (s); }
+    static float drivenLevel (float d) { const float g = 1 + 14 * d * d; return shaped (g, 1 / std::pow (g, .55f)); }
+    static float saturatedLevel (float d) { const float g = 1 + 9 * d * d; return shaped (g, 1 / std::pow (g, .6f)); }
+    void steadyMacros() {
+        constexpr int Darkness = 0, Acid = 3, Aggression = 4;
+        const float dark = cur[P_MACRO + Darkness], acid = cur[P_MACRO + Acid], hard = cur[P_MACRO + Aggression];
+        float rest = 0; if (target[P_STEADY] > .5f) for (int m = 0; m < kNumMacros; ++m) rest += target[P_TRIM + m] * cur[P_MACRO + m];
+        const bool on = target[P_STEADY] > .5f && (dark + acid + hard > 1e-4f || rest != 0); float v = 1, d = 1, t = 1;
+        if (on) {
+            if (acid + hard > 1e-4f && target[filtp (0, filt::On)] > .5f) {
+                const auto dr = pairOf (filtp (0, filt::Drive), { Acid, Aggression }), sa = pairOf (filtp (0, filt::Sat), { Aggression }), re = pairOf (filtp (0, filt::Reso), { Acid });
+                const float g = drivenLevel (dr.without) / drivenLevel (dr.with) * saturatedLevel (sa.without) / saturatedLevel (sa.with) * dbToGain (-5.f * (re.with - re.without));
+                v = lerp (1.f, g, real[filtp (0, filt::Mix)]);
+            }
+            v *= dbToGain (-1.2f * hard);                             // the folded waves
+            if (hard > 1e-4f) {
+                const int m = fxp (fx::Dist, fx::Mix), dv = fxp (fx::Dist, fx::dist::Drive); const auto mix = pairOf (m, { Aggression }), drv = pairOf (dv, { Aggression }); const float r = std::sqrt (beforeDist), *p = real + fxp (fx::Dist, 0);
+                const float with = distortionLevel (p, drv.with, mix.with, r), found = std::sqrt (distOut / distIn);    // expected, then corrected by what is measured
+                distRatio = with / r; d = clampf (distortionLevel (p, drv.without, mix.without, r) / with / clampf (found, .4f, 2.5f), .05f, 2.f);
+            }
+            t = dbToGain (rest - 3.f * dark);
+        }
+        for (auto [g, x] : { std::pair { &voiceTrim, v }, { &distTrim, d }, { &toneTrim, t } }) if (x == 1 && std::fabs (g->v - 1) < 1e-4f) g->snap (1);
+        trimmed = on || voiceTrim.v != 1 || distTrim.v != 1 || toneTrim.v != 1;
+        voiceTrim.to (v, 1.f / kTick); distTrim.to (d, 1.f / kTick); toneTrim.to (t, 1.f / kTick);
+    }
+    static float power (const float* L, const float* R) { float e = 0; for (int i = 0; i < kTick; ++i) e += L[i] * L[i] + R[i] * R[i]; return e / (2 * kTick); }
+    void trim (Ramp& g, float* L, float* R) { if (trimmed) for (int i = 0; i < kTick; ++i) { const float x = g.next(); L[i] *= x; R[i] *= x; } }
+
     // ---------------------------------------------------------------- one control tick
     void tick() {
         const float fade0 = fade;
@@ -258,6 +297,7 @@ struct Engine::Impl {
         for (auto& r : globalRoutes) acc[r.dst] += (r.src >= SrcWheel ? globals[r.src] : src[r.src]) * r.amt * (r.macro >= 0 ? globals[SrcMacro1 + r.macro] : 1.f);
         for (auto& r : globalRoutes) { norm[r.dst] = clampf (cur[r.dst] * gateOf (r.dst) + acc[r.dst], 0, 1); real[r.dst] = toReal (r.dst, norm[r.dst]); }
 
+        steadyMacros();
         if (slideTime > 0) real[P_VOICE + vce::Glide] = std::max (real[P_VOICE + vce::Glide], slideTime);
         if (fadeState != 1) { if (playing) sequencer (b0, b1); else sequencer (freeBeats, freeBeats + b1 - b0); }
         freeBeats += b1 - b0;
@@ -265,7 +305,7 @@ struct Engine::Impl {
 
         auto c = context();
         float L[kTick], R[kTick];
-        const int n = kTick * c.os; float vl[kTick * 2] {}, vr[kTick * 2] {};
+        const int n = kTick * c.os; float vl[kTick * 4] {}, vr[kTick * 4] {};
         breathe (vl, vr, n);
         voiceCount = 0;
         for (auto& v : voices) if (v.active()) { v.process (c, vl, vr, n); ++voiceCount; }
@@ -274,8 +314,11 @@ struct Engine::Impl {
             for (auto& x : lights) x = x > .002f ? x * fall : 0.f;
             for (auto& v : voices) if (v.active()) { auto& x = lights[std::clamp (v.note(), 0, 127)]; x = std::max (x, v.light()); }
         }
-        if (c.os == 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
+        if (c.os == 4) for (int i = 0; i < kTick * 2; ++i) { vl[i] = hb[2].down (hbc, vl[2 * i], vl[2 * i + 1]); vr[i] = hb[3].down (hbc, vr[2 * i], vr[2 * i + 1]); }
+        if (c.os >= 2) for (int i = 0; i < kTick; ++i) { L[i] = hb[0].down (hbc, vl[2 * i], vl[2 * i + 1]); R[i] = hb[1].down (hbc, vr[2 * i], vr[2 * i + 1]); }
         else { std::copy (vl, vl + kTick, L); std::copy (vr, vr + kTick, R); }
+
+        trim (voiceTrim, L, R);
 
         // ---- effects, in the order chosen by the user
         const FxContext fc { fs, dt, (float) bpm };
@@ -285,15 +328,21 @@ struct Engine::Impl {
             const bool want = mix > 1e-4f; breathe (L, R, kTick);
             if (! want && fxFade[id] <= 0) { if (! fxIdle[id]) { effects[id]->reset(); fxIdle[id] = 1; } continue; }
             fxIdle[id] = 0;
+            const bool weigh = id == fx::Dist && trimmed; if (weigh) {   // the usual level of the notes, not their decay
+                const float e = power (L, R); if (e > beforeDist * .1f) beforeDist += (e - beforeDist) * (1 - std::exp (-dt / (e > beforeDist ? .06f : .3f)));
+                distIn += (e + 1e-9f - distIn) * dt / .4f;
+            }
+            const auto weighed = [&] { if (! weigh) return; distOut += ((power (L, R) + 1e-9f) / (distRatio * distRatio) - distOut) * dt / .4f; trim (distTrim, L, R); };
             const float f0 = fxFade[id], f1 = clampf (f0 + (want ? 1.f : -1.f) * dt / .008f, 0, 1); fxFade[id] = f1;
             if (f0 < 1 || f1 < 1) {                                   // entering or leaving the chain: cross-fade with the untouched signal
                 float dl[kTick], dr[kTick]; std::copy (L, L + kTick, dl); std::copy (R, R + kTick, dr);
-                effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
+                effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick); weighed();
                 for (int i = 0; i < kTick; ++i) { const float t = f0 + (f1 - f0) * (float) (i + 1) / kTick, g = t * t * (3 - 2 * t); L[i] = lerp (dl[i], L[i], g); R[i] = lerp (dr[i], R[i], g); }
                 continue;
             }
-            effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick);
+            effects[id]->process (real + fxp (id, 0), mix, fc, L, R, kTick); weighed();
         }
+        trim (toneTrim, L, R);
 
         // ---- Atmospheric Engine, Psychedelic Engine, Time & Volume, Random Triggers
         {

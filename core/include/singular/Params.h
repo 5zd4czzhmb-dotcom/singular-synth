@@ -98,7 +98,9 @@ constexpr int P_WARP = P_PSY + psy::Count;
 constexpr int P_TRIG = P_WARP + warp::Count;
 namespace atmos { enum { On, Character, Intensity, Mix, Movement, Density, Texture, Space, Darkness, Organic, Width, Speed, Harmonic, Granular, Reverb, Depth, Keep, Count }; }   // Atmosphere.h
 constexpr int P_ATMOS = P_TRIG + trig::Slots + kNumTriggers * trig::Count;
-constexpr int P_COUNT = P_ATMOS + atmos::Count;
+constexpr int P_STEADY = P_ATMOS + atmos::Count;           // version 3.2: the macros keep the loudness of the sound
+constexpr int P_TRIM = P_STEADY + 1;                          // what is left to correct when a macro is at its maximum, measured for each factory sound: dB, one per macro
+constexpr int P_COUNT = P_TRIM + kNumMacros;
 
 constexpr int oscp (int i, int f) { return P_OSC + i * osc::Count + f; }
 constexpr int filtp (int i, int f) { return P_FILTER + i * filt::Count + f; }

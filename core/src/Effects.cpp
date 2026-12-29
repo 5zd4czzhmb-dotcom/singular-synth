@@ -314,4 +314,15 @@ std::unique_ptr<Effect> makeEffect (int id) {
     }
 }
 
+float distortionLevel (const float* p, float drive, float mix, float rms) {
+    using namespace fx::dist;
+    const int algo = (int) p[Algo]; const float gain = std::pow (10.f, drive * 2.1f), bias = p[Bias] * .6f, out = dbToGain (p[Out]) / std::pow (gain, .22f);
+    float sum = 0, mean = 0; constexpr int N = 12;                          // one turn of a sine
+    for (int i = 0; i < N; ++i) {
+        const float x = rms * 1.41421f * sin01 (((float) i + .5f) / N), in = x * gain + bias;
+        const float y = (algo == 5 ? .85f * tanhf_ (in) : Distortion::curve (algo, in, drive, .2f * x)) * out, m = x + mix * (y - x); sum += m * m; mean += m;
+    }
+    return std::sqrt (std::max (1e-10f, sum / N - mean * mean / (N * N)));
+}
+
 } // namespace singular
