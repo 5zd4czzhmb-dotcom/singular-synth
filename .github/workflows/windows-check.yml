@@ -1,0 +1,33 @@
+# The three plugins on Windows with the pages of a mac-update run: they still build, load and follow the update rules.
+name: windows-check
+on:
+  push: { branches: [claude/project-thread-9cmqjg], paths: [".github/workflows/windows-check.yml"] }
+permissions: { contents: read, actions: read }
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { which: kbb, src: kick-bass-booster/plugin, target: KickBassBooster_VST3, name: "KICK BASS BOOSTER", args: "-DKBB_UI=$W/pages/kbb/plugin.html" }
+          - { which: vortex, src: vortex/plugin, target: Vortex_VST3, name: VORTEX, args: "-DVORTEX_UI=$W/pages/vortex/plugin.html" }
+          - { which: singular, src: plugin, target: Singular_VST3, name: SINGULAR, args: "" }
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: pages, run-id: "52532673131", github-token: "${{ github.token }}" }
+      - shell: cmd
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.1901.177 -OutputDirectory packages
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          for %%v in (PATH INCLUDE LIB LIBPATH) do call echo %%v=%%%%v%%>> "%GITHUB_ENV%"
+          echo CC=cl>> "%GITHUB_ENV%"
+          echo CXX=cl>> "%GITHUB_ENV%"
+      - run: |
+          W=$(cygpath -m "$GITHUB_WORKSPACE"); mkdir -p web/dist-single; cp -R pages/singular/. web/dist-single/
+          cmake -B b -S ${{ matrix.src }} -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_WEBVIEW2_PACKAGE_LOCATION=$W/packages ${{ matrix.args }}
+          cmake --build b --parallel 4 --target ${{ matrix.target }} ${{ matrix.which }}_host_test ${{ matrix.which }}_update_test
+          "$(find b -name "${{ matrix.which }}_update_test.exe" | head -1)"
+          V=$(find "$W/b" -maxdepth 6 -name "${{ matrix.name }}.vst3" | head -1); "$(find b -name "${{ matrix.which }}_host_test.exe" | head -1)" "$(cygpath -m "$V")" 8
