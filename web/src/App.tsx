@@ -61,8 +61,8 @@ function Visualiser() {
 /** Only in the plugin: the web version is always the latest. */
 function Update() {
   useTopic("update"); const [later, setLater] = useState(false), u = store.update; if (u.state === "idle" || later) return null;
-  return <div className="update" role="status"><b>{u.state === "ready" ? "Installer started" : `SINGULAR ${u.version} is available`}</b>
-    <span>{u.state === "downloading" ? `Downloading, ${Math.round((u.progress ?? 0) * 100)}%` : u.state === "ready" ? "Save your project, close your music software, then follow the installer." : u.state === "failed" ? u.message : "Your presets and projects are kept."}</span>
+  return <div className="update" role="status"><b>{u.state === "ready" ? (u.message ? `SINGULAR ${u.version} is installed` : "Installer started") : `SINGULAR ${u.version} is available`}</b>
+    <span>{u.state === "downloading" ? u.message || `Downloading, ${Math.round((u.progress ?? 0) * 100)}%` : u.state === "ready" ? u.message || "Save your project, close your music software, then follow the installer." : u.state === "failed" ? u.message : "Your presets and projects are kept."}</span>
     {(u.state === "available" || u.state === "failed") && <button className="primary" onClick={() => plugin!.update("install")}>{u.state === "failed" ? "Try again" : "Update"}</button>}{u.state !== "downloading" && <button className="icon small" aria-label="Later" onClick={() => setLater(true)}><Icon name="close" /></button>}</div>;
 }
 function Toast() { useTopic("toast"); return <div className="toast" role="status">{store.toast && <p>{store.toast}</p>}</div>; }
