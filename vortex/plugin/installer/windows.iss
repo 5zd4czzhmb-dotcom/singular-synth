@@ -28,7 +28,7 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [CustomMessages]
 en.First=VORTEX is installed.%n%nIn FL Studio: Options > Manage plugins > Find installed plugins. It is an instrument: look in Generators.
-fr.First=VORTEX est installé.%n%nDans FL Studio : Options > Manage plugins > Find installed plugins. C'est un instrument : cherche dans les générateurs (Generators). VORTEX is an instrument: look in Generators.
+fr.First=VORTEX est installé.%n%nDans FL Studio : Options > Manage plugins > Find installed plugins. C'est un instrument : cherche dans les générateurs (Generators).
 en.Again=VORTEX is up to date.%n%nIf FL Studio is open, save your project, close it and open it again: the new version is loaded then. There is nothing to scan.
 fr.Again=VORTEX est à jour.%n%nSi FL Studio est ouvert, enregistre ton projet, ferme-le et rouvre-le : la nouvelle version se charge à ce moment. Aucune recherche de plugins à refaire.
 en.Blocked=The previous version could not be moved. Close FL Studio, then run this installer again.

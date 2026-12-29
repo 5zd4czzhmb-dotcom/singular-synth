@@ -1,7 +1,7 @@
 # Puts the plugin of a finished, tested "vortex" run behind one link that never changes:
 #   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-vortex/VORTEX-Windows.zip
 # and VORTEX-macOS.zip beside it, which the plugin itself downloads to update on a Mac: a version without it is not announced there.
-# VORTEX-Setup.exe, made from the same zip by the second job, puts the plugin in its folder by itself; it is added only once it has been tried and scanned.
+# VORTEX-Setup.exe, made from the same zip by the second job, puts the plugin in its folder by itself; it is added only once it has been installed, checked and scanned.
 # Runs when this file changes: edit VERSION and RUN (and MACRUN, MACOS), the new file takes the place of the old one.
 # The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
 name: vortex-release
