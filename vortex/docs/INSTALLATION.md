@@ -3,6 +3,7 @@
 Version 0.9 : 255 sons, Generate, Mutate, Lock et Revert, le moteur FM, les LFO et la matrice de modulation, les samples, le séquenceur de glitch, les notes longues découpées, le spectral, huit effets, les macros et tes propres presets. Garde une copie de tes projets importants avant de les utiliser avec une version d'essai.
 
 ## Windows (10 ou 11, 64 bits)
+Le plus simple : ouvre `VORTEX-Setup.exe`, qui met le plugin au bon endroit, puis fais l'étape 3. À la main :
 1. Ferme FL Studio et décompresse `VORTEX-Windows.zip`.
 2. Copie le dossier `VORTEX.vst3` **entier** dans `C:\Program Files\Common Files\VST3\`.
 3. Dans FL Studio : **Options > Manage plugins > Find installed plugins**.

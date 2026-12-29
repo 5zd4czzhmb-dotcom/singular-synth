@@ -1,6 +1,7 @@
 # Puts the plugin of a finished, tested "vortex" run behind one link that never changes:
 #   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/latest-vortex/VORTEX-Windows.zip
 # and VORTEX-macOS.zip beside it, which the plugin itself downloads to update on a Mac: a version without it is not announced there.
+# VORTEX-Setup.exe, made from the same zip by the second job, puts the plugin in its folder by itself; it is added only once it has been tried and scanned.
 # Runs when this file changes: edit VERSION and RUN (and MACRUN, MACOS), the new file takes the place of the old one.
 # The tag must not begin with "v" (that would build SINGULAR), and the release stays a prerelease: SINGULAR's updater reads the latest one.
 name: vortex-release
@@ -26,7 +27,9 @@ jobs:
 
           **Mac** : décompresse \`VORTEX-macOS.zip\` et copie \`VORTEX.vst3\` dans \`/Library/Audio/Plug-Ins/VST3\`. Si macOS le bloque, ouvre le Terminal et tape : \`sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/VORTEX.vst3\` Ensuite, le bouton Mettre à jour du plugin installe les versions suivantes.
 
-          **Windows** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
+          **Windows** : télécharge \`VORTEX-Setup.exe\`, ouvre-le, accepte la question de Windows : le plugin se met tout seul au bon endroit. Puis, dans FL Studio : Options > Manage plugins > Find installed plugins. VORTEX est un instrument, il est dans les générateurs. Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même (le plugin n'est pas signé).
+
+          **Windows, à la main** : décompresse \`VORTEX-Windows.zip\`, copie \`VORTEX.vst3\` dans \`C:\\Program Files\\Common Files\\VST3\`, puis relance la recherche de plugins dans ton logiciel (FL Studio : Options > Manage plugins > Find installed plugins).
 
           Le plugin n'est pas signé : si Windows bloque le zip, clic droit, Propriétés, Débloquer, avant de le décompresser. Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/vortex
           EOF
@@ -37,3 +40,51 @@ jobs:
           else
             gh release create latest-vortex in/VORTEX-Windows.zip in/VORTEX-macOS.zip $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false
           fi
+  windows-installer:
+    needs: release
+    runs-on: windows-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          gh release download latest-vortex -p VORTEX-Windows.zip; Expand-Archive VORTEX-Windows.zip bundle
+          $version = (Get-Content bundle\VORTEX.vst3\Contents\Resources\moduleinfo.json -Raw | Select-String '"Version":\s*"([\d.]+)"').Matches[0].Groups[1].Value; "VORTEX $version"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Host }
+          & $iscc "/DAppVersion=$version" "/DBundle=$PWD\bundle" "/DOut=$PWD" vortex\plugin\installer\windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install where no VST3 folder exists, without a click
+        run: |
+          $vst = "$env:CommonProgramFiles\VST3"; if (Test-Path $vst) { Rename-Item $vst VST3-aside }
+          Start-Process .\VORTEX-Setup.exe; $dll = "$vst\VORTEX.vst3\Contents\x86_64-win\VORTEX.vst3"
+          for ($i = 0; $i -lt 30 -and !(Test-Path $dll); $i++) { Start-Sleep 1 }
+          Start-Sleep 2; Get-Process VORTEX-Setup* | Stop-Process -Force; Start-Sleep 1
+          if (!(Test-Path $dll)) { throw "a page waits for a click before installing" }; "in place after $i s"
+      - name: Over a copy in use, and to the end
+        run: |
+          $vst = "$env:CommonProgramFiles\VST3"; $dll = "$vst\VORTEX.vst3\Contents\x86_64-win\VORTEX.vst3"
+          Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("kernel32", CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryExW(string f, IntPtr h, uint x);'
+          if ([W.K]::LoadLibraryExW($dll, [IntPtr]::Zero, 1) -eq [IntPtr]::Zero) { throw "could not hold the plugin" }
+          $p = Start-Process .\VORTEX-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "setup returned $($p.ExitCode)" }
+          $root = (Resolve-Path bundle\VORTEX.vst3).Path; $src = Get-ChildItem $root -Recurse -File -Force
+          foreach ($f in $src) { $d = Join-Path "$vst\VORTEX.vst3" $f.FullName.Substring($root.Length + 1); if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash $d).Hash) { throw "$d differs" } }
+          "$($src.Count) files identical to the zip"
+      - name: pluginval on the installed plugin
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip; Expand-Archive pv.zip pv
+          $p = Start-Process pv\pluginval.exe "--strictness-level 6 --validate-in-process --validate `"$env:CommonProgramFiles\VST3\VORTEX.vst3`"" -PassThru -Wait -NoNewWindow; if ($p.ExitCode) { throw "pluginval failed" }
+      - name: Uninstall
+        run: |
+          Set-Content "$env:CommonProgramFiles\VST3\other.txt" x
+          Start-Process "$env:ProgramFiles\VORTEX\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; Start-Sleep 4
+          if (Test-Path "$env:CommonProgramFiles\VST3\VORTEX.vst3") { throw "left behind" }; if (!(Test-Path "$env:CommonProgramFiles\VST3\other.txt")) { throw "removed something else" }
+      - name: Antivirus scan, then the release
+        run: |
+          $exe = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          & $exe -SignatureUpdate | Out-Host
+          & $exe -Scan -ScanType 3 -File "$PWD\VORTEX-Setup.exe" -DisableRemediation | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "Defender reports the installer" }
+          "hash $((Get-FileHash VORTEX-Setup.exe).Hash)"; gh release upload latest-vortex VORTEX-Setup.exe --clobber
+          exit $LASTEXITCODE
