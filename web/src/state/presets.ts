@@ -15,9 +15,10 @@ export interface Preset {
   preview?: { note: number; seconds: number; sequence: boolean };
 }
 export const factory = factoryJson as unknown as Preset[];
-/** The library: six groups, thirty-seven categories. */
+/** The library: seven groups, thirty-nine categories. */
 export const TREE: Record<string, string[]> = {
   Bass: ["Forest Bass", "Deep Forest Bass", "Darkpsy Bass", "FM Bass", "Organic Bass", "Distorted Bass", "Experimental Bass"],
+  Kicks: ["Forest Kicks", "Darkpsy Kicks"],
   Leads: ["Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Leads", "Metallic Leads", "Alien Leads", "Dark Leads"],
   Textures: ["Insect Sounds", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
   Synths: ["Plucks", "Stabs", "Sequences", "Percussive Synths", "Harmonic Synths", "Distorted Synths"],
@@ -29,7 +30,7 @@ export const CATEGORIES = Object.values(TREE).flat();
 const RENAMED: Record<string, string> = { "Acid Sounds": "Acid Leads", Atmospheres: "Forest Atmospheres", Drones: "Organic Drones", Insects: "Insect Sounds", "Alien Sounds": "Alien Environments", "Dark FX": "Psychedelic Effects", "Experimental Sounds": "Experimental Textures" };
 export const category = (c: string) => RENAMED[c] ?? (CATEGORIES.includes(c) || c === "Init" ? c : "Experimental Textures");
 export const roleOf = (p: { category: string }) => Object.keys(TREE).find((r) => TREE[r].includes(p.category)) ?? "";
-export const INIT: Preset = { format: "singular-preset", version: 1, name: "Init", category: "Init", tags: [], description: "One saw wave, filter open: a clean starting point.", params: {}, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } };
+export const INIT: Preset = { format: "singular-preset", version: 1, name: "Init", category: "Init", tags: [], description: "One saw wave, filter open: a clean starting point.", params: { "macro.steady": 1 }, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } };
 export const TEMPOS: [string, number, number][] = [["138–145", 0, 145.99], ["146–152", 146, 152.99], ["153–165", 153, 165.99], ["166+", 166, 999]];
 export const MOD_SLOTS = 24;
 

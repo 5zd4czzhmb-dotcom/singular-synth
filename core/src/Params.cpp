@@ -259,7 +259,7 @@ std::vector<ParamInfo> build() {
     b.lin (G (glob::Tune), "tune", "Tune", -100, 100, 0, "ct");
     b.lin (G (glob::Tone), "tone", "Tone Tilt", -1, 1, 0, "bi");
     b.toggle (G (glob::Limiter), "limiter", "Limiter", true);
-    b.choice (G (glob::Quality), "quality", "Quality", { "Eco", "HQ 2x" }, 1);
+    b.choice (G (glob::Quality), "quality", "Quality", { "Eco", "HQ 2x", "Ultra 4x" }, 1);
     b.prefix = "seq."; b.group = "SEQUENCER";
     b.toggle (G (glob::SeqOn), "on", "Sequencer", false);
     b.choice (G (glob::SeqMode), "mode", "Trigger", { "Transport", "Key Held" }, 0);
@@ -358,6 +358,9 @@ std::vector<ParamInfo> build() {
     b.pct (A (atmos::Harmonic), "harmonic", "Harmonic Complexity", .45f); b.pct (A (atmos::Granular), "granular", "Granular", .5f);
     b.pct (A (atmos::Reverb), "reverb", "Reverb", .5f); b.pct (A (atmos::Depth), "depth", "Modulation Depth", .5f);
     b.log (A (atmos::Keep), "keep", "Keep Lows", 20, 400, 60, "Hz");
+    // Off is what older projects had, so they sound as they did; the Init patch and the factory sounds switch it on.
+    b.prefix = "macro."; b.group = "MACROS"; b.toggle (P_STEADY, "steady", "Steady Macro Level", false); b.v[(size_t) P_STEADY].modulatable = false;
+    b.prefix = "trim."; for (int m = 0; m < kNumMacros; ++m) { b.lin (P_TRIM + m, kMacroIds()[(size_t) m], std::string (kMacroNames()[(size_t) m]) + " Trim", -24, 24, 0, "dB"); b.hide (P_TRIM + m); }
     for (int i = 0; i < P_COUNT; ++i) if (! b.filled[(size_t) i]) std::fprintf (stderr, "SINGULAR: parameter %d undefined\n", i);
     return b.v;
 }

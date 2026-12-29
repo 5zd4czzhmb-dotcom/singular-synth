@@ -45,7 +45,7 @@ export function Pod({ title, children, className, on, actions, drop }: { drop?: 
 export const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={"row " + (className ?? "")}>{children}</div>;
 
 /** steps back that close a sheet by its button: they must not close the sheet that replaces it */
-let ownBack = 0;
+let ownBack = 0, spare = 0; // spare: the step of a sheet that just closed, taken over by one that opens in its place
 addEventListener("popstate", (e) => { if (ownBack > 0) { ownBack--; e.stopImmediatePropagation(); } });
 export function Sheet({ title, onClose, children, className }: { className?: string; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -55,14 +55,15 @@ export function Sheet({ title, onClose, children, className }: { className?: str
   useEffect(() => {
     if (!matchMedia("(pointer: coarse)").matches) return;
     let gone = false; const back = () => { gone = true; close.current(); };
-    history.pushState({ sheet: true }, ""); addEventListener("popstate", back);
-    return () => { removeEventListener("popstate", back); if (!gone) { ownBack++; history.back(); } };
+    if (spare > 0) spare--; else history.pushState({ sheet: true }, ""); addEventListener("popstate", back);
+    return () => { removeEventListener("popstate", back); if (!gone) { spare++; setTimeout(() => { if (spare > 0) { spare--; ownBack++; history.back(); } }); } };
   }, []);
   // on the application frame, so that neither a panel's clipping nor its rules reach the sheet
   return createPortal(<div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><div className={"sheet " + (className ?? "")} role="dialog" aria-modal="true" aria-label={title} ref={ref}><header><h2>{title}</h2><button className="icon" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>{children}</div></div>, document.querySelector(".app")!);
 }
 
 const PATHS: Record<string, string> = {
+  more: "M5 12v.01M12 12v.01M19 12v.01", tune: "M4 7h10M18 7h2M16 5v4M4 17h2M10 17h10M8 15v4",
   close: "M6 6l12 12M18 6L6 18", prev: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", undo: "M9 7L4 12l5 5M4 12h10a6 6 0 010 12", redo: "M15 7l5 5-5 5M20 12H10a6 6 0 000 12", play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z",
   gear: "M4 7h16M4 12h16M4 17h16",
   star: "M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z", dice: "M12 2.500l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM12 8v.01M8 13v.01M16 13v.01M12 16.500v.01", save: "M12 3v12M7 10l5 5 5-5M4 20h16", share: "M12 15V3M7 8l5-5 5 5M4 14v6h16v-6",

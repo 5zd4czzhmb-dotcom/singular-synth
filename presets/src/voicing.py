@@ -28,6 +28,9 @@ TEMPI.update({"Deep Forest Bass": (145, 147, 148, 146), "FM Bass": (150, 154, 14
     "Alien Leads": (152, 158, 148, 162), "Dark Leads": (156, 150, 164, 160), "Insect Sounds": (148, 150, 146, 154), "Metallic Textures": (150, 146, 158, 152), "Evolving Textures": (146, 142, 148, 144), "Experimental Textures": (156, 162, 148, 168), "Granular Textures": (146, 150, 144, 152),
     "Stabs": (150, 148, 156, 160), "Harmonic Synths": (146, 148, 144, 150), "Distorted Synths": (158, 162, 154, 168), "Glitches": (156, 150, 164, 160), "Transitions": (148, 152, 146, 158), "Reverse Effects": (148, 150, 156, 146), "Psychedelic Effects": (148, 146, 154, 160),
     "Forest Atmospheres": (145, 142, 146, 148), "Dark Ambient": (150, 145, 156, 160), "Organic Drones": (145, 140, 148, 142), "Alien Environments": (148, 152, 145, 158), "Evolving Soundscapes": (142, 145, 146, 140)})
+# version 3.2
+BY_CATEGORY.update({"Forest Kicks": {DARK: .1}, "Darkpsy Kicks": {AGGR: .15}})
+TEMPI.update({"Forest Kicks": (148, 146, 145, 150), "Darkpsy Kicks": (160, 156, 166, 158)})
 INSERT_ON, INSERT_OFF = {"sat": .9, "dist": .85, "crush": .85}, {"sat": .75, "dist": .5, "crush": .4}
 
 
@@ -68,7 +71,7 @@ def apply(presets, table):
         mods = {(sources.index(x["src"]), x["dst"]): x for x in p["mods"]}
         kind = lambda f: get(f + ".type") if isinstance(get(f + ".type"), str) else info[f + ".type"]["choices"][int(get(f + ".type"))]
         delicate = {f + ".cutoff" for f in ("filter1", "filter2") if kind(f).startswith("Comb") or get(f + ".resonance") > .68}   # pitched resonances: a small shift is heard as another note
-        bass = cat.endswith("Bass") or cat in ("Acid Sounds", "Acid Leads")
+        bass = cat.endswith(("Bass", "Kicks")) or cat in ("Acid Sounds", "Acid Leads")
 
         def problems():
             """(macro, by how much it is too high) for every parameter without the room to compensate"""

@@ -28,10 +28,11 @@ int main (int argc, char** argv) {
     while (std::getline (std::cin, line)) {
         if (line.empty()) continue;
         std::istringstream in (line); std::string out, kv; float secs, hold, bpm; int note, seq; in >> out >> secs >> hold >> bpm >> note >> seq;
-        std::vector<float> v; for (auto& p : paramTable()) v.push_back (p.def);
-        while (in >> kv) { const auto e = kv.find ('='); v[(size_t) std::stoi (kv.substr (0, e))] = std::stof (kv.substr (e + 1)); }
-        sanitise (v.data()); Engine e; e.prepare (sr); e.setTransport (bpm, false, 0); e.loadState (v.data()); e.preview (note, hold, seq != 0);
-        const int n = (int) (secs * sr); std::vector<float> l ((size_t) n), r ((size_t) n); std::clock_t t0 = 0; for (int i = 0; i < n; i += 512) { e.render (l.data() + i, r.data() + i, std::min (512, n - i)); if (i == 0) t0 = std::clock(); }   // the first block also loads the sound
+        float wheel = 0, velocity = -1; int sweep = -1; std::vector<float> v; for (auto& p : paramTable()) v.push_back (p.def);
+        while (in >> kv) { const auto e = kv.find ('='); const int k = std::stoi (kv.substr (0, e)); const float x = std::stof (kv.substr (e + 1)); if (k == -1) wheel = x; else if (k == -2) velocity = x; else if (k == -3) sweep = (int) x; else if (k == -4) sweep = -2; else v[(size_t) k] = x; }     // -1: mod wheel, -2: a played key of that velocity instead of an audition, -3: this parameter rises to its maximum along the way, -4: the wheel does
+        sanitise (v.data()); Engine e; e.prepare (sr); e.setTransport (bpm, false, 0); e.loadState (v.data()); e.modWheel (wheel); if (velocity < 0) e.preview (note, hold, seq != 0);
+        const int n = (int) (secs * sr); std::vector<float> l ((size_t) n), r ((size_t) n); std::clock_t t0 = 0; for (int i = 0; i < n; i += 512) { if (sweep != -1) { const float u = clampf ((float) i / (hold * sr) * 1.6f - .3f, 0, 1); if (sweep == -2) e.modWheel (u); else { const auto& p = paramTable()[(size_t) sweep]; e.setParam (sweep, v[(size_t) sweep] + u * (p.max - v[(size_t) sweep])); } }
+            if (velocity > 0 && i == 512) e.noteOn (note, velocity); if (velocity > 0 && i >= (int) (hold * sr) && i < (int) (hold * sr) + 512) e.noteOff (note); e.render (l.data() + i, r.data() + i, std::min (512, n - i)); if (i == 0) t0 = std::clock(); }   // the first block also loads the sound
         const double spent = (double) (std::clock() - t0) / CLOCKS_PER_SEC;
         if (out != "-") wav (out, l, r, sr);
         // statistics: peak, loudest-400ms RMS (dB), attack position, 16 log-band energies (dB rel.), stereo width, tail level, temporal movement

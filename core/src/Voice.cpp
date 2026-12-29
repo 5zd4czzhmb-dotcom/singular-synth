@@ -97,7 +97,7 @@ void Voice::process (const TickContext& c, float* outL, float* outR, int n) {
     }
 
     // ---- sources
-    float L[kTick * 2], R[kTick * 2], subBuf[kTick * 2];
+    float L[kTick * 4], R[kTick * 4], subBuf[kTick * 4];
     for (int i = 0; i < n; ++i) {
         float l = 0, r = 0;
         noiseGen.process (rng, l, r);
@@ -130,7 +130,7 @@ void Voice::process (const TickContext& c, float* outL, float* outR, int n) {
         L[i] = l * .5f; R[i] = r * .5f;
     }
     if (c.real[P_ROUTE] > .5f && fOn[0] && fOn[1]) {                      // parallel
-        float L2[kTick * 2], R2[kTick * 2];
+        float L2[kTick * 4], R2[kTick * 4];
         std::copy (L, L + n, L2); std::copy (R, R + n, R2);
         filters[0].process (L, R, n); filters[1].process (L2, R2, n);
         for (int i = 0; i < n; ++i) { L[i] = .7f * (L[i] + L2[i]); R[i] = .7f * (R[i] + R2[i]); }

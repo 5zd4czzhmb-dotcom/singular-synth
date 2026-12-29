@@ -10,7 +10,7 @@ public:
     HostParam (SingularProcessor& o, int i) : AudioProcessorParameterWithID (juce::ParameterID (juce::String (table (i).id), 1), juce::String (table (i).group + " " + table (i).name)), owner (o), index (i) {}
     float getValue() const override { return toNorm (index, owner.value (index)); }
     void setValue (float n) override { if (std::abs (n - getValue()) > 2e-6f) owner.hostSetParam (index, toReal (index, n)); }
-    float getDefaultValue() const override { return toNorm (index, table (index).def); }
+    float getDefaultValue() const override { return index == P_STEADY ? 1.f : toNorm (index, table (index).def); }
     int getNumSteps() const override { return isDiscrete() ? (int) (table (index).max - table (index).min) + 1 : juce::AudioProcessor::getDefaultNumParameterSteps(); }
     bool isDiscrete() const override { return ! table (index).smoothed(); }
     bool isBoolean() const override { return table (index).curve == Curve::Toggle; }
@@ -26,6 +26,7 @@ static void mark (std::array<std::atomic<juce::uint32>, (P_COUNT + 31) / 32>& se
 SingularProcessor::SingularProcessor() : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)) {
     const auto& t = paramTable();
     for (int i = 0; i < P_COUNT; ++i) real[(size_t) i] = t[(size_t) i].def;
+    real[(size_t) P_STEADY] = 1;                                 // a new instance keeps its level when a macro turns; an older project, where this is not written, stays as it was
     std::unique_ptr<juce::AudioProcessorParameterGroup> group; juce::String name;
     // hosts may remember a parameter by its place in the list: what version 2 had stays first, in the same order
     std::vector<int> list; for (bool late : { false, true }) for (int i = 0; i < P_COUNT; ++i) if (t[(size_t) i].automatable && (t[(size_t) i].since3 || i >= P_ATMOS) == late) list.push_back (i);

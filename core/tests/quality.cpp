@@ -11,10 +11,11 @@ namespace {
 constexpr int N = 1 << 16; const double fs = 48000;
 struct Patch { std::vector<float> v; Patch() { for (auto& p : paramTable()) v.push_back (p.def); set ({ { "voice.drift", 0 }, { "filter1.on", 0 }, { "env1.sustain", 1 }, { "master.limiter", 0 }, { "voice.velsens", 0 }, { "master.volume", -12 } }); }
     Patch& set (std::map<std::string, float> m) { for (auto& [k, x] : m) { const int i = paramIndex (k); if (i < 0) { std::printf ("unknown %s\n", k.c_str()); std::exit (2); } v[(size_t) i] = x; } return *this; } };
+float quality_ = 1;
 struct Result { double residue, high, cents, rms; };
 /** residue: energy away from multiples of the played note, 20 Hz to 16 kHz, in dB relative to the whole. high: the same from 16 to 20 kHz */
 Result measure (const Patch& p, int note, double sub = 1) {
-    Engine e; e.prepare (fs); e.loadState (p.v.data()); std::vector<float> l (512), r (512); for (int i = 0; i < 20; ++i) e.render (l.data(), r.data(), 512); e.noteOn (note, 1); for (int i = 0; i < 30; ++i) e.render (l.data(), r.data(), 512);
+    Engine e; e.prepare (fs); auto v = p.v; v[(size_t) paramIndex ("master.quality")] = quality_; e.loadState (v.data()); std::vector<float> l (512), r (512); for (int i = 0; i < 20; ++i) e.render (l.data(), r.data(), 512); e.noteOn (note, 1); for (int i = 0; i < 30; ++i) e.render (l.data(), r.data(), 512);
     std::vector<float> re (N), im (N, 0.f), b (N); e.render (b.data(), re.data(), N); double rms = 0;
     for (int i = 0; i < N; ++i) { rms += b[(size_t) i] * b[(size_t) i]; const double x = 2 * 3.14159265358979 * i / N; re[(size_t) i] = b[(size_t) i] * (float) (.27105140069342 - .43329793923448 * std::cos (x) + .21812299954311 * std::cos (2 * x) - .06592544638803 * std::cos (3 * x) + .01081174209837 * std::cos (4 * x) - .00077658482522 * std::cos (5 * x) + .00001388721735 * std::cos (6 * x)); }
     fft (re.data(), im.data(), N, false); const double f0 = 440 * std::exp2 ((note - 69) / 12.), d = f0 * sub; double tot = 1e-20, res = 0, hi = 0;
@@ -30,7 +31,8 @@ void row (const char* name, const Patch& p, double limit, double sub = 1) {
     const bool ok = worst <= limit; if (! ok) ++bad; std::printf ("  %s  limit %.0f  tuning %.2f ct\n", ok ? "ok  " : "HIGH", limit, cents);
 }
 }
-int main() {
+int main (int argc, char**) {
+    if (argc > 1) quality_ = 2;                               // any argument: the same table in "Ultra 4x"
     const auto keep = TableBank::shared();                    // one set of tables for every engine below
     std::printf ("inharmonic energy in dB, below / above 16 kHz\n%-26s", "note"); for (const char* n : { "F1", "F2", "F3", "F4", "F5", "F6", "E7" }) std::printf (" %-11s", n); std::puts ("");
     auto P = [] (std::map<std::string, float> m) { Patch p; p.set (m); return p; };

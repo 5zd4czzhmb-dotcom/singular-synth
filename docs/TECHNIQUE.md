@@ -12,6 +12,9 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 - **Oscillateurs** (`Oscillator.h`, `Wavetable.cpp`) : tables limitées en bande, une par octave, avec interpolation ; 226 wavetables d'usine en 15 familles (`Recipes.cpp`, `Library.cpp`) et 6 personnelles ; unison 1 à 16 ; FM, PM, AM, ring et sync entre sources ; shaper et wavefold. Suréchantillonnage 2x des voix et 4x des distorsions.
 - **Filtres** (`Filter.h`) : 13 types. La courbe affichée est calculée avec le code du filtre lui-même.
 - **Modulation** : mise à jour toutes les 16 échantillons ; 4 LFO, 4 enveloppes, aléatoire, S&H, 16 pas, vélocité, note, molette, pression ; 24 liaisons libres ; 8 macros, chacune câblée sur plusieurs paramètres dans `Params.cpp`.
+- **Macros à niveau constant** (3.2, `steadyMacros` dans `Engine.cpp`) : Darkness, Acid et Aggression changent le timbre sans changer le volume. Le moteur calcule le gain que la macro ajoute (saturation, filtre, distorsion, mesurée en sortie) et le retire ; les presets d'usine portent en plus un réglage mesuré (`trim.*`, `presets/src/trims.json`). Interrupteur `macro.steady` : éteint dans les projets plus anciens, qui sonnent à l'identique.
+- **Qualité** : Eco, HQ 2x (défaut), Ultra 4x (3.2), environ 1,5 fois plus de calcul, 7 à 24 dB de repliement en moins sur les ondes pliées, tordues ou FM.
+- **Presets 3.2** : kicks (`kick3.py`), harmoniques pour petits haut-parleurs (`presence.py`), molette et vélocité (`expression.py`, `wheel.json`).
 - **Temps réel** : `render()` n'alloue pas et ne verrouille pas. Un changement de preset fait un fondu de quelques millisecondes ; les notes reçues pendant ce fondu sont rejouées ensuite.
 - **Latence** : 63 échantillons (anticipation du limiteur), annoncée à l'hôte.
 
