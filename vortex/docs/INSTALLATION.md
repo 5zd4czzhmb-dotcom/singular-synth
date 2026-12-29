@@ -15,6 +15,9 @@ Le plugin n'est pas signé. Si Windows bloque le zip : clic droit, **Propriété
 2. Le plugin n'est pas notarié par Apple. Dans Terminal : `sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/VORTEX.vst3`
 3. Dans FL Studio : **Options > Manage plugins > Find installed plugins**.
 
+## Mises à jour (à partir de la 0.11.1)
+Quand une nouvelle version existe, une bande l'annonce dans le plugin. **Sur Mac**, *Mettre à jour* la télécharge, la vérifie et la met à la place de l'ancienne ; macOS peut demander ton mot de passe. Enregistre ton projet, ferme FL Studio et rouvre-le : la nouvelle version est là. **Sur Windows**, le bouton ouvre la page de téléchargement.
+
 ## À vérifier dans FL Studio
 - Le plugin apparaît, s'ouvre, et joue depuis le piano roll.
 - Clic droit sur un potard : *Create automation clip* et *Link to controller*.

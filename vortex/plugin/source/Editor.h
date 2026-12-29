@@ -2,10 +2,11 @@
 #include "Processor.h"
 #include "SoundLibrary.h"
 #include "SoundMaker.h"
+#include "Updater.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 /** Shows web/index.html in the system's web view and exchanges messages with it (see the end of web/app.js). Never touches the audio thread. */
-class VortexEditor final : public juce::AudioProcessorEditor, private juce::Timer {
+class VortexEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::ChangeListener {
 public:
     explicit VortexEditor (VortexProcessor&);
     ~VortexEditor() override;
@@ -17,6 +18,8 @@ private:
     void receive (const juce::var&);
     void sendInit(); void midi (const juce::String& name, bool drag);
     void sendSample();
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { sendUpdate(); }
+    void sendUpdate(); juce::SharedResourcePointer<Updater> updater;      // one for all the windows of the host
     VortexProcessor& processor; std::unique_ptr<juce::WebBrowserComponent> web; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VortexEditor)
 };
