@@ -67,7 +67,10 @@ Hearing ears::hear (const Ear& e) {
     std::sort (h.moments.begin(), h.moments.end(), [] (auto& a, auto& b) { return a.at < b.at; }); if (h.moments.size() > 200) h.moments.resize (200);
     return h;
 }
-static float inside (float x, Style::Range r, float fade) { return std::clamp (1 - std::max ({ 0.f, r.low - x, x - r.high }) / fade, 0.f, 1.f); }
+/** 1 in the middle of the range, .88 at its edges, then down to 0 over `fade`. A range open on one side is as good anywhere in it. */
+static float inside (float x, Style::Range r, float fade) {
+    if (x < r.low || x > r.high) return .88f * std::clamp (1 - std::max (r.low - x, x - r.high) / fade, 0.f, 1.f); if (r.low <= -90 || r.high >= 90) return 1; return 1 - .12f * std::abs (2 * x - r.low - r.high) / (r.high - r.low);
+}
 Values ears::clean (const float* p) { Values v (p, p + P_COUNT); for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = sanitise (i, v[(size_t) i]); return v; }
 
 std::vector<Way> ears::phases (const Ear& ear) {
@@ -85,8 +88,8 @@ Hearing Hearing::of (const float* params, double bpm, PatternPtr p, SamplePtr ks
 Hearing::Score Hearing::score (const Style& s) const {
     Score o; auto& p = o.parts; if (kick.rms < -60 || bass.rms < -60) return o;
     p[Score::tune] = kick.hz > 0 ? std::clamp (1.12f - std::abs (apart) * .8f, 0.f, 1.f) : .8f;
-    p[Score::room] = std::min (std::clamp (1 - (shared - s.overlap) / .45f, 0.f, 1.f), std::clamp (1 - (bassLeft + 14) / 16, 0.f, 1.f));
-    p[Score::phase] = shared < .03f ? 1.f : std::clamp (1 + (together - .3f) / 4.5f, 0.f, 1.f);
+    p[Score::room] = std::min (shared < s.overlap ? 1 - .12f * shared / s.overlap : .88f * std::clamp (1 - (shared - s.overlap) / .45f, 0.f, 1.f), bassLeft < -14 ? std::clamp (1 - (bassLeft + 26) / 100, .88f, 1.f) : .88f * std::clamp (1 - (bassLeft + 14) / 16, 0.f, 1.f));
+    p[Score::phase] = shared < .03f ? 1.f : together > .3f ? std::min (1.f, .88f + .12f * (together - .3f) / 2.2f) : .88f * std::clamp (1 + (together - .3f) / 4.5f, 0.f, 1.f);
     p[Score::balance] = inside (lead, s.lead, 7);
     p[Score::punch] = std::min (inside (attack, { s.attack.low, 90 }, 10), inside (kick.length, { s.length.low * .8f, s.length.high * 1.2f }, 140));
     p[Score::tone] = .5f * inside (mud, { -90, s.mud.high }, 7) + .5f * inside (bass.air, s.air, 16);

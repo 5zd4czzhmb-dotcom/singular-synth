@@ -28,6 +28,7 @@ API int kb_meter_count() { return Engine::kMeters; }
 API const char* kb_describe() { json = describeJson(); return json.c_str(); }
 static ScenePtr scene; static float heard[P_COUNT];
 static const float* asHeard() { std::copy_n (state, P_COUNT, heard); (scene ? *scene : Scene::standard()).apply (heard); return heard; }      // the knobs, then the macros and morphs
+API const float* kb_heard() { return asHeard(); }
 API const float* kb_kick() { picture = previewKick (asHeard(), sounds[0]); return picture.wave.data(); }                     // wave, pitch, amp, spectrum, seconds, strongest: one block
 API const float* kb_bass (double bpm) { picture = previewBass (asHeard(), bpm, sounds[1]); return picture.wave.data(); }
 API int kb_picture_size() { return (int) (sizeof (Preview) / sizeof (float)); }
