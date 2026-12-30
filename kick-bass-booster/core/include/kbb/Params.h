@@ -14,11 +14,13 @@ enum Param : int {
     K_DRIVE, K_SAT, K_CLIP, K_HARD, K_FOLD,                         // kick: distortion
     K_LOWPASS, K_HIGHPASS, K_RES, K_FENV, K_FTIME,                  // kick: filter
     K_WARM, K_AGGR, K_WEIGHT, K_TRANS, K_TEXTURE,                   // kick: character
+    KL_SUB, KL_BODY, KL_CLICK, KL_NOISE,                             // kick: its four layers, each can be taken out
+    K_SUBLEN, K_SUBPHASE, K_CTYPE, K_CTIME, K_CTONE, K_CDRIVE, K_NTIME, K_METAL,      // kick: the shape of the layers
     K_REVERSE, K_PHASE, K_POLARITY, K_WIDTH, K_LEVEL,                          // kick: output
     B_TYPE, B_WAVE, B_OSC, B_SUB, B_DETUNE, B_FM, B_RATIO, B_TABLE, B_PHASE,        // bass: oscillators
     BS_KEY, BS_START, BS_END, BS_REVERSE, BS_LOOP,                  // bass: the imported sample
     B_ROOT, B_PITCH, B_FINE, B_PENV, B_PTIME, B_GLIDE,                  // bass: pitch
-    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME, B_NOTCH, B_NFREQ, B_CIRCUIT, B_COMB, B_CTUNE, B_VOWEL, B_VPOS, B_GRAIN, B_GSIZE, B_GPITCH,            // bass: filter
+    B_FMODE, B_CUTOFF, B_RES, B_FDRIVE, B_FENV, B_FTIME, B_SLOPE, B_FLFO, B_FSYNC, B_FSHAPE, B_NOTCH, B_NFREQ, B_CIRCUIT, B_COMB, B_CTUNE, B_VOWEL, B_VPOS, B_GRAIN, B_GSIZE, B_GPITCH,            // bass: filter
     B_ATTACK, B_DECAY, B_SUSTAIN, B_RELEASE, B_REVERSE,                      // bass: amplitude
     B_BODY, B_PUNCH, B_BRIGHT, B_WARM, B_AGGR, B_ORGANIC, B_MOVE, B_MRATE,          // bass: character
     B_DRIVE, B_SAT, B_CLIP, B_HARD, B_FOLD, B_CRUSH, B_MULTI,       // bass: distortion
@@ -28,6 +30,7 @@ enum Param : int {
     X_FREQ, X_BOOST, X_PHASE,                                       // how kick and bass share the low end
     M_KLOW, M_KMID, M_KFREQ, M_KHIGH, M_KMUTE, M_BLOW, M_BMID, M_BFREQ, M_BHIGH, M_BMUTE, M_DMUTE,       // mix: the channels
     M_LOW, M_MID, M_FREQ, M_HIGH, M_TRANS, M_SAT, M_CLIP, M_LEVEL, M_LIMIT,                              // mix: the master, in the order of the sound
+    W_KICK, W_BASS, W_GROOVE, W_ENERGY, W_KMORPH, W_BMORPH,         // the four macros, and how far the kick and the bass are on their way to another sound; see Scene
     P_COUNT
 };
 

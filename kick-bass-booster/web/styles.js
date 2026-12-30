@@ -30,6 +30,17 @@ const FLOOR = "x...x...x...x...", STYLE_PATTERNS = [
   ["Hypnotic", "Late Answer", `${FLOOR}|${FLOOR}`, "..0_..0_..0_..00|..0_..0_..0_.v.."],
   ["Hypnotic", "Under Water", `${FLOOR}|${FLOOR}`, ".,0_.,0_.,0_.,0_|.,0_.,0_.,3_.,0_"],
   ["Hypnotic", "Eight Bar Drift", Array(8).fill(FLOOR).join("|"), "..0_..0_..0_..0_|..0_..0_..0_..,0|..0_..0_..0_..0_|..0_..0_..3_..0_|..0_..0_..0_..0_|..0_..0_..0_..,0|..0_..0_..5_..3_|..0_..0_..0_...."],
+  ["Hypnotic", "Hidden Step", `${FLOOR}|${FLOOR}`, "..0_.,0_..0_.0,.|..0_.,0_..3_.0v."],
+  ["Hypnotic", "Breathing In", `${FLOOR}|${FLOOR}|${FLOOR}|x...x...x...x.o.`, "..0_..,...0_..,0|..0_..,...0_.v.0|..0_..,...0_..,0|..0_..3_..1_...."],
+  ["Hypnotic", "Seven Turns", `${FLOOR}|${FLOOR}`, "..0..,0..0.0..0,|..0..,0...0..v0."],
+  ["Hypnotic", "Counterweight", `${FLOOR}|${FLOOR}`, ".,00..0_.,00..0_|.,00..0_.,03..v_"],
+  ["Hypnotic", "Slow Machine", `${FLOOR}|${FLOOR}|${FLOOR}|${FLOOR}`, ".,0,.,0,.,0,.,0,|.,0,.,0,.,3,.,0,|.,0,.,0,.,0,.,0,|.,0,.,5,.,3,.r.."],
+  ["Hypnotic", "Off The Shoulder", `${FLOOR}|${FLOOR}`, "..0r..0_..0,..0_|..0r..0_..3,..0."],
+  ["Classic", "Sixteenths Forever", FLOOR, ".,00.0,0.,00.0,0"],
+  ["Classic", "Offbeat Sunrise", `${FLOOR}|${FLOOR}`, "..0...0...0...0.|..0...0...3...5."],
+  ["Classic", "Gallop", FLOOR, "..00..00..00..00"],
+  ["Classic", "Octave Rider", `${FLOOR}|${FLOOR}`, ".0c0.0c0.0c0.0c0|.0c0.0c0.3c3.5c3"],
+  ["Classic", "Minor Climb", `${FLOOR}|${FLOOR}|${FLOOR}|${FLOOR}`, ".000.000.000.000|.333.333.333.333|.555.555.555.555|.333.333.000.00r"],
   ["Experimental", "Loose Contact", "x...x..x..x.x...", "..0,.0..,..r..0."],
   ["Experimental", "Five Against Four", FLOOR, "..0..0...0.,..0."],
   ["Experimental", "Buffer Error", `${FLOOR}|x...x...x.:.....`, ".0.t.0.0.0.r.0.0|.0.t.0.0.....tqq"],
@@ -57,13 +68,15 @@ const STYLE_FILLS = [
   fillIdea("Hi-Tech", "Short Circuit", 7, 960, .85, .9), fillIdea("Hi-Tech", "Bullet Bass", 5, 1920, .8, .85), fillIdea("Hi-Tech", "Laser Snares", 2, 1920, .85, .95, 6),
   fillIdea("Psycore", "Jackhammer", 0, 3840, 1, .9), fillIdea("Psycore", "Stuck Machine", 8, 1920, 1, .7), fillIdea("Psycore", "Total Failure", 7, 3840, 1, .8),
   fillIdea("Hypnotic", "One Breath", 9, 960, .4, 0), fillIdea("Hypnotic", "Distant Toms", 3, 3840, .3, .25, 0, false), fillIdea("Hypnotic", "Slow Sink", 11, 7680, .35, .2),
+  fillIdea("Hypnotic", "Held Back", 6, 960, .3, .2), fillIdea("Hypnotic", "Small Woods", 4, 1920, .3, .4, 4, false), fillIdea("Hypnotic", "Low Answer", 1, 1920, .35, .25), fillIdea("Hypnotic", "Far Riser", 10, 7680, .3, .2, 4),
+  fillIdea("Classic", "Snare Roll", 2, 3840, .75, .7), fillIdea("Classic", "Kick Out", 9, 1920, .5, .2), fillIdea("Classic", "Big Rise", 10, 7680, .7, .6), fillIdea("Classic", "Clap Break", 2, 1920, .5, .4, 2, false),
   fillIdea("Experimental", "Bad Buffer", 8, 960, .9, .95), fillIdea("Experimental", "Lost Packets", 7, 1920, .65, .5), fillIdea("Experimental", "Wrong Way", 6, 1920, .9, .4),
 ];
 /** The idea a fill was made from, as long as nobody has changed it. */
 const ideaOf = (f) => STYLE_FILLS.findIndex((s) => ["type", "length", "intensity", "density", "sound", "replace"].every((k) => s[k] === f[k]));
 function applyIdea(k) { if (pickedFill()) remember(); const { style, name, ...values } = STYLE_FILLS[k]; shape(values); }
 /** A list in groups, one for each style. */
-function byStyle(box, first, list) { box.replaceChildren(); option(box, -1, first); for (const style of styles()) { const group = document.createElement("optgroup"); group.label = style; list.forEach((s, k) => { if (s.style === style) option(group, k, s.name); }); box.append(group); } }
+function byStyle(box, first, list) { box.replaceChildren(); option(box, -1, first); for (const style of styles()) { const group = document.createElement("optgroup"); group.label = styleLabel(style); list.forEach((s, k) => { if (s.style === style) option(group, k, s.name); }); box.append(group); } }
 function buildStyles() {
   byStyle($("#pidea"), "Patterns by style", STYLE_PATTERNS); $("#pidea").onchange = (e) => +e.target.value < 0 ? showPattern() : applyStyle(+e.target.value);
   byStyle($("#fidea"), "Fills by style", STYLE_FILLS); $("#fidea").onchange = (e) => +e.target.value < 0 ? showPattern() : applyIdea(+e.target.value);

@@ -54,13 +54,14 @@ struct Ladder {
     std::array<float, 4> s {}; float G = 0, b = 1;
     void reset() { s.fill (0); }
     void tune (float hz, float rate) { const float g = std::tan (std::numbers::pi_v<float> * std::min (hz, rate * .45f) / rate); G = g / (1 + g); b = 1 / (1 + g); }
-    float process (float x, float resonance, int mode = 0) {            // mode: low, band or high pass
+    float process (float x, float resonance, int mode = 0, bool soft = false) {            // mode: low, band or high pass; soft: two poles are heard instead of four, the resonance stays
         const float k = 3.85f * resonance;
         const float state = b * (G * G * G * s[0] + G * G * s[1] + G * s[2] + s[3]);
         const float y4 = (G * G * G * G * x + state) / (1 + k * G * G * G * G);
         float u = std::tanh ((x - k * y4) * .5f) * 2.f + kHush;
         const float in = u; float y[4]; int n = 0;
         for (auto& z : s) { const float v = (u - z) * G; u = v + z; z = u + v; y[n++] = u; }
+        if (soft) return mode == 0 ? y[1] * (1 + .6f * k) : mode == 1 ? 2 * (y[0] - y[1]) * (1 + .3f * k) : in - 2 * y[0] + y[1];
         if (mode == 1) return 3 * (y[1] - 2 * y[2] + y[3]) * (1 + .3f * k);
         if (mode == 2) return in - 4 * y[0] + 6 * y[1] - 4 * y[2] + y[3];
         return u * (1 + .6f * k);                                       // gives back part of the bass that resonance takes away
@@ -77,10 +78,11 @@ struct DiodeLadder {
         float before = 0; for (size_t i = 0; i < 4; ++i) { const float d = (i == 3 ? 1 + g : 1 + 2 * g) - g * before; turn[i] = 1 / d; fall[i] = before = i == 3 ? 0.f : g / d; }
         for (size_t k = 0; k < 4; ++k) { float y = 0; for (size_t i = 0; i < 4; ++i) y = ((i == k ? 1.f : 0.f) + (i > 0 ? g * y : 0.f)) * turn[i]; row[k] = y; } through = g * row[0];       // what y4 owes to each memory, and to the input
     }
-    float process (float x, float resonance, int mode = 0) {
+    float process (float x, float resonance, int mode = 0, bool soft = false) {
         const float k = 17 * resonance, y4 = (row[0] * s[0] + row[1] * s[1] + row[2] * s[2] + row[3] * s[3] + through * x) / (1 + k * through), u = std::tanh ((x - k * y4) * .5f) * 2.f + kHush;
         std::array<float, 4> y; float last = 0; for (size_t i = 0; i < 4; ++i) y[i] = last = (s[i] + (i == 0 ? g * u : g * last)) * turn[i]; for (size_t i = 3; i-- > 0;) y[i] += fall[i] * y[i + 1];
         for (size_t i = 0; i < 4; ++i) s[i] = 2 * y[i] - s[i];
+        if (soft) return mode == 0 ? y[1] * (1 + .5f * k) : mode == 1 ? 1.6f * (y[0] - y[1]) * (1 + .12f * k) : u - y[0];
         if (mode == 1) return 2.2f * (y[1] - y[3]) * (1 + .12f * k);
         if (mode == 2) return u - 2 * y[0] + y[1];
         return y[3] * (1 + .5f * k);

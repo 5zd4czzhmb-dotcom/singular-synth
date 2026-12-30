@@ -16,7 +16,7 @@ struct Note {
 /** A fill lies on the loop without changing it: its notes play in its place or on top, and taking it away brings the loop back. `about` is for the interface: how it was made. */
 struct Fill { int at = 0, length = 960; bool replace = true; std::array<double, 5> about {}; };
 /** What makes the sound of one note its own: parameters (of its lane only) that take another value from this note to the next one. */
-struct Look { static constexpr int kMost = 64; std::vector<std::pair<int, float>> values; };
+struct Look { static constexpr int kMost = 96; std::vector<std::pair<int, float>> values; };
 /** A parameter that moves along the loop. One value (0 to 1, as the host sees it) each 32nd, straight lines in between; below 0: the knob decides there. */
 struct Motion { static constexpr int kCell = 120; int param = 0; std::vector<float> values; };
 

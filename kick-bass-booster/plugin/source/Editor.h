@@ -19,7 +19,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { sendUpdate(); }
     void sendUpdate();
     juce::SharedResourcePointer<Updater> updater;                // one for all the windows of the host
-    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; void exportLoop (int what); void sendLibrary(); void auditionPreset (const juce::var&); Library library { Library::usual() }; juce::Time librarySeen; int ticks = 0; bool ready = false, watching = false; juce::ThreadPool analysis { juce::ThreadPoolOptions{}.withThreadName ("KBB match").withNumberOfThreads (1) };
+    KbbProcessor& processor; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; void exportLoop (int what); void sendLibrary(); void auditionPreset (const juce::var&); Library library { Library::usual() }; juce::Time librarySeen; int ticks = 0; bool ready = false, watching = false; std::atomic<int> asked[3] {}; juce::ThreadPool analysis { juce::ThreadPoolOptions{}.withThreadName ("KBB match").withNumberOfThreads (1) };
    #if JUCE_WEB_BROWSER
     std::unique_ptr<juce::WebBrowserComponent> web;
    #endif

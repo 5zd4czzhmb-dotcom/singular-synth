@@ -6,7 +6,7 @@
 Everything comes from the engine's own table and from what kbb_audit measures: nothing is typed by hand here."""
 import json, math, pathlib, subprocess, sys
 
-CODES = {"Progressive": "PR", "Twilight": "TW", "Forest": "FR", "Darkpsy": "DK", "Hi-Tech": "HT", "Psycore": "PC", "Hypnotic": "HY", "Experimental": "EXP"}
+CODES = {"Progressive": "PR", "Twilight": "TW", "Forest": "FR", "Darkpsy": "DK", "Hi-Tech": "HT", "Psycore": "PC", "Hypnotic": "HY", "Classic": "CL", "Experimental": "EXP"}
 tools, out, fast = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 table = json.loads(subprocess.run([tools / "kbb_render", "--table"], capture_output=True, text=True, check=True).stdout)
 params, ids = {p["id"]: p for p in table["params"]}, [p["id"] for p in table["params"]]

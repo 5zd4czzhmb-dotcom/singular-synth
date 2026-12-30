@@ -35,6 +35,8 @@ public:
     // ---- message thread, used by the editor
     using Values = std::array<float, kbb::P_COUNT>;
     float value (int i) const { return real[(size_t) i].load (std::memory_order_relaxed); }
+    /** The knobs, then the macros and morphs: what is heard when nothing in the loop moves. */
+    Values heard() const { auto v = values(); const juce::ScopedLock l (nameLock); (scene ? *scene : kbb::Scene::standard()).apply (v.data()); return v; }
     Values values() const { Values v; for (int i = 0; i < kbb::P_COUNT; ++i) v[(size_t) i] = value (i); return v; }
     void editParam (int index, float real);                    // a knob moved in the interface
     void endGestures();
@@ -51,6 +53,8 @@ public:
     void recent (float* out, int n) const { engine.recent (out, n); }
     double tempo() const { return bpm.load (std::memory_order_relaxed); }
     juce::var pattern (int slot) const { const juce::ScopedLock l (nameLock); return loops[(size_t) slot]; }          // a flat list of numbers, see Pattern::read; void: the basic loop
+    juce::var sceneNumbers() const { const juce::ScopedLock l (nameLock); return sceneList; }                          // see Scene::read; void: the standard one
+    void setScene (const juce::var&);
     void setPattern (int slot, const juce::var&);
     void tryPattern (int slot, const juce::var&);              // heard but not kept, until endAudition()
     /** Plays another sound in place of the project's, which does not change: nothing is told to the host, nothing is saved. */
@@ -75,6 +79,6 @@ private:
     Flags audioDirty {}, uiDirty {};
     std::array<HostParam*, kbb::P_COUNT> hostParams {}; std::bitset<kbb::P_COUNT> inGesture;
     struct Key { int note; float velocity; }; juce::AbstractFifo keyFifo { 128 }; std::array<Key, 128> keys {};
-    juce::CriticalSection nameLock; juce::var soundNames; std::array<juce::var, kbb::Engine::kSlots> loops; std::array<kbb::PatternPtr, kbb::Engine::kSlots> played; std::atomic<bool> fullRefresh { false };
+    juce::CriticalSection nameLock; juce::var soundNames; std::array<juce::var, kbb::Engine::kSlots> loops; std::array<kbb::PatternPtr, kbb::Engine::kSlots> played; juce::var sceneList; kbb::ScenePtr scene; std::atomic<bool> fullRefresh { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KbbProcessor)
 };

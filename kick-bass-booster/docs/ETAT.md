@@ -63,3 +63,7 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 6. Recaler les sons sur des morceaux de référence, puis écouter la banque
 7. Retouches de l'interface
 8. Tests, finition, installeur
+
+## Refonte (0.13.0)
+Fait et testé automatiquement : Smart Mix (Auto, Assisted, Manual) sur la boucle entière, score du couple expliqué, générateur (Quick, Kick, Bass, Groove, Variations, Experimental), verrous, quatre macros affectables, morphing du kick et de la basse, kick en quatre couches, filtre de basse dessiné et déplacé à la main (12 ou 24 dB, LFO, enveloppe), Groove DNA, fills suggérés à leur place, presets classés par style avec Recommended, modes Easy et Pro, A/B, historique. Styles : Zenonesque (ancien Hypnotic) développé, Classic ajouté ; 48 sons, 37 couples, 11 patterns, 8 fills de plus. Les 250 rendus de contrôle des anciens presets sont identiques à ceux de la 0.12.
+Pas fait : jugement à l'oreille, essai dans FL Studio et sur puce Apple ; Recommended ne mesure que kicks et basses (les paires sont classées par style, tempo et force) ; le multibande garde des bandes fixes.

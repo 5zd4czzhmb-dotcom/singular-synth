@@ -2,7 +2,7 @@
 #include "BinaryData.h"
 #include "Focus.h"
 #include "Script.h"
-#include <kbb/Match.h>
+#include <kbb/Make.h>
 #include <kbb/Spectrum.h>
 using namespace kbb; using juce::String; using juce::var;
 #if KBB_TRACE && JUCE_WEB_BROWSER
@@ -36,6 +36,7 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
         web = std::make_unique<TracedWeb> (options.withUserScript (String ("window.__faults = []; window.__slow = []; addEventListener('error', (e) => __faults.push(e.message + ' ' + e.lineno)); addEventListener('unhandledrejection', (e) => __faults.push(String(e.reason)));"
             "for (const n of ['DOMContentLoaded', 'load']) addEventListener(n, () => __slow.push(n + ' ' + Math.round(performance.now()))); { let was = performance.now(); const beat = (why) => { const now = performance.now(); if (now - was > 300) __slow.push(why + ' ' + Math.round(was) + ' to ' + Math.round(now)); was = now; }; setInterval(() => beat('stuck'), 50); let first = 0; const see = () => { if (first++ < 3) __slow.push('frame ' + Math.round(performance.now())); beat('stuck'); requestAnimationFrame(see); }; requestAnimationFrame(see); }")
             + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("nogl") ? "{ const was = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return k.startsWith('webgl') ? null : was.call(this, k, ...r); }; }" : "")
+            + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("smart") ? "addEventListener('DOMContentLoaded', () => setTimeout(() => { remember(); set(index.k_end, get('k_end') * 1.12); set(index.b_level, get('b_level') + 8); endEdit(); go('mix'); $('#srun').click(); }, 4000));" : "")
             + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("flat") ? "addEventListener('DOMContentLoaded', () => { const e = document.createElement('style'); e.textContent = '.panel::before{filter:none!important}'; document.head.append(e); });" : "")
             + (juce::SystemStats::getEnvironmentVariable ("KBB_TRIAL", {}).contains ("plain") ? "addEventListener('DOMContentLoaded', () => { const e = document.createElement('style'); e.textContent = '*,*::before,*::after{filter:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important;mask:none!important;-webkit-mask:none!important;animation:none!important}'; document.head.append(e); });" : "")));
        #else
@@ -50,7 +51,7 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
     else if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) w = juce::jmax (960, juce::jmin (w, juce::roundToInt (d->logicalBounds.getHeight() * kWidth / kHeight)));      // the window of a project made before 0.11 was less tall
     setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 640, 2688, 1792); setSize (w, w * kHeight / kWidth); startTimerHz (40); updater->addChangeListener (this);
 }
-KbbEditor::~KbbEditor() { stopTimer(); updater->removeChangeListener (this); analysis.removeAllJobs (true, 20000); processor.endAudition(); processor.endGestures(); processor.play (false); processor.playNote (-1, 0); }
+KbbEditor::~KbbEditor() { stopTimer(); for (auto& a : asked) ++a; updater->removeChangeListener (this); analysis.removeAllJobs (true, 20000); processor.endAudition(); processor.endGestures(); processor.play (false); processor.playNote (-1, 0); }
 void KbbEditor::resized() {
     processor.editorWidth = getWidth(); help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60));
    #if JUCE_WEB_BROWSER
@@ -70,7 +71,7 @@ void KbbEditor::send (const var& v) {
 }
 void KbbEditor::sendAll() {
     juce::Array<var> values; for (int i = 0; i < P_COUNT; ++i) values.add ((double) processor.value (i));
-    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "patterns", juce::Array<var> { processor.pattern (0), processor.pattern (1), processor.pattern (2), processor.pattern (3) } }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
+    send (object ({ { "t", "init" }, { "table", String::fromUTF8 (describeJson().c_str()) }, { "state", values }, { "names", processor.names() }, { "playing", processor.playing() }, { "scene", processor.sceneNumbers() }, { "patterns", juce::Array<var> { processor.pattern (0), processor.pattern (1), processor.pattern (2), processor.pattern (3) } }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
 }
 void KbbEditor::receive (const var& m) {
     const auto t = m["t"].toString();
@@ -85,14 +86,28 @@ void KbbEditor::receive (const var& m) {
     else if (t == "names") processor.setNames (m["names"]);
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; KbbProcessor::Values v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.load (v); }
     else if (t == "picture") {
-        const auto what = m["what"].toString(); const auto v = processor.values(); const auto p = what == "kick" ? previewKick (v.data(), processor.samples.current (0)) : previewBass (v.data(), processor.tempo(), processor.samples.current (1));
+        const auto what = m["what"].toString(); const auto v = processor.heard(); const auto p = what == "kick" ? previewKick (v.data(), processor.samples.current (0)) : previewBass (v.data(), processor.tempo(), processor.samples.current (1));
         juce::Array<var> d; d.ensureStorageAllocated (3300); const auto add = [&d] (const auto& list) { for (float x : list) d.add ((double) x); }; add (p.wave); add (p.pitch); add (p.amp); add (p.spectrum); d.add ((double) p.seconds); d.add ((double) p.strongest);
         send (object ({ { "t", "picture" }, { "what", what }, { "data", d } }));
     }
     else if (t == "pattern") { if (m["trial"]) processor.tryPattern ((int) m["slot"], m["data"]); else processor.setPattern ((int) m["slot"], m["data"]); }
-    else if (t == "match") {                                    // about half a second of work, away from the interface
-        analysis.removeAllJobs (false, 0); analysis.addJob ([self = juce::Component::SafePointer<KbbEditor> (this), v = processor.values(), bpm = processor.tempo(), kick = processor.samples.current (0), bass = processor.samples.current (1), serial = (int) m["serial"]] {
-            const auto text = String::fromUTF8 (Match::of (v.data(), bpm, kick, bass).json().c_str()); juce::MessageManager::callAsync ([self, text, serial] { if (self != nullptr) self->send (object ({ { "t", "match" }, { "data", text }, { "serial", serial } })); }); });
+    else if (t == "hear" || t == "smart" || t == "scores" || t == "make") {      // seconds of work, away from the interface and from the sound. A newer question makes the older one of its kind stop
+        const int kind = t == "make" ? 2 : t == "scores" ? 1 : 0, serial = ++asked[kind]; const auto still = [this, kind, serial] { return asked[kind].load() == serial; };
+        analysis.addJob ([self = juce::Component::SafePointer<KbbEditor> (this), still, t, m, raw = processor.values(), heard = processor.heard(), bpm = processor.tempo(), loop = processor.patternForExport(), kick = processor.samples.current (0), bass = processor.samples.current (1)] {
+            if (! still()) return; const auto& style = styleNamed (m["style"].toString().toStdString()); std::string text;
+            if (t == "hear") text = toJson (Hearing::of (heard.data(), bpm, loop, kick, bass), style);
+            else if (t == "smart") text = Smart::of (heard.data(), bpm, style, loop, kick, bass, still).json();
+            else if (t == "make") { const auto w = m["wish"]; Make::Wish x; x.style = style.id; x.kick = w["kick"]; x.bass = w["bass"]; x.near = w["near"]; x.wild = w["wild"]; const auto number = [&w] (const char* n) { return (float) (double) w[n]; }; x.intensity = number ("intensity"); x.complexity = number ("complexity"); x.aggression = number ("aggression"); x.organic = number ("organic"); x.clean = number ("clean"); x.variation = number ("variation"); x.type = w["type"]; x.seed = (unsigned) (int) w["seed"]; x.count = juce::jlimit (1, 6, (int) w["count"]); text = Make::json (Make::of (raw.data(), bpm, x, kick, bass, still)); }
+            else {
+                std::vector<std::vector<std::pair<int, float>>> list; if (const auto* a = m["sounds"].getArray()) for (auto& s : *a) { std::vector<std::pair<int, float>> one; for (int i = 0; i + 1 < s.size(); i += 2) one.push_back ({ (int) s[i], (float) (double) s[i + 1] }); list.push_back (std::move (one)); }
+                text = "["; for (const auto& s : scoreAgainst (heard.data(), m["kicks"], list, bpm, style)) { text += text.size() > 1 ? ",[" : "["; text += std::to_string (s.total); for (float p : s.parts) text += "," + std::to_string (p); text += "]"; } text += "]";
+            }
+            if (still()) juce::MessageManager::callAsync ([self, out = String::fromUTF8 (text.c_str()), t, serial = (int) m["serial"]] { if (self != nullptr) self->send (object ({ { "t", t }, { "data", out }, { "serial", serial } })); }); });
+    }
+    else if (t == "scene") processor.setScene (m["data"]);
+    else if (t == "filter") {                                   // the curve of the real filter with its cutoff at each of these places
+        juce::Array<var> curves; if (const auto* a = m["hz"].getArray()) for (int k = 0; k < juce::jmin (6, a->size()); ++k) { juce::Array<var> c; for (float x : filterResponse (processor.heard().data(), juce::jlimit (20.f, 20000.f, (float) (double) a->getReference (k)), juce::jlimit (16, 200, (int) m["count"]))) c.add ((double) x); curves.add (c); }
+        send (object ({ { "t", "filter" }, { "curves", curves } }));
     }
     else if (t == "watch") watching = m["on"];
     else if (t == "audition") auditionPreset (m);
