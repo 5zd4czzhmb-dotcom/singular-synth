@@ -23,9 +23,10 @@ struct Engine::Impl {
     Sequencer groove; std::array<GrooveEvent, Sequencer::kMax> events {};
     double bpm = 145, quarters = 0, ownClock = 0; bool hostPlaying = false; std::atomic<bool> wantPreview { false }; bool wasRolling = false;
     std::atomic<float> meter[kMeters] {};
-    std::atomic<const Sample*> wanted[2] {}, settled[2] {}; const Sample* sound[2] {}; std::mutex shelf; std::vector<SamplePtr> kept[2]; std::atomic<const Pattern*> wantedLoop[kSlots] {}, settledLoop[kSlots] {}; const Pattern* loops[kSlots] {}; std::vector<PatternPtr> keptLoops[kSlots];     // the audio thread only reads `wanted` and writes `settled`
+    std::atomic<const Sample*> wanted[2] {}, settled[2] {}; const Sample* sound[2] {}; std::mutex shelf; std::vector<SamplePtr> kept[2]; std::atomic<const Pattern*> wantedLoop[kSlots] {}, settledLoop[kSlots] {}; const Pattern* loops[kSlots] {}; std::vector<PatternPtr> keptLoops[kSlots]; std::atomic<const Scene*> wantedScene { &Scene::standard() }, settledScene { nullptr }; const Scene* scene = &Scene::standard(); std::vector<ScenePtr> keptScenes; double sweepAt = 0; Smooth sweep;     // the audio thread only reads `wanted` and writes `settled`
 
     void changeSamples() {
+        if (const auto* s = wantedScene.load (std::memory_order_acquire); s != scene) { scene = s; targets(); } settledScene.store (scene, std::memory_order_release);
         for (int k = 0; k < kSlots; ++k) { loops[k] = wantedLoop[k].load (std::memory_order_acquire); settledLoop[k].store (loops[k], std::memory_order_release); }
         for (int k = 0; k < 2; ++k) {
             const auto* s = wanted[k].load (std::memory_order_acquire);
@@ -39,6 +40,7 @@ struct Engine::Impl {
     /** What each control is at this moment: the look of the note, or else the motion of the loop, or else the knob. */
     void targets() {
         std::copy_n (knobs, P_COUNT, p); if (place >= 0) for (const auto& m : loop().motions) if (const float v = Pattern::valueAt (m, place); v >= 0) p[m.param] = toReal (m.param, v);
+        scene->apply (p);
         for (const auto& o : own) for (int i = 0; i < o.count; ++i) p[o.values[(size_t) i].first] = o.values[(size_t) i].second;
         drumGain.goal = dbToGain (p[D_LEVEL]); drumDirt.set (p[D_DRIVE]); kickDrive.goal = p[K_DRIVE]; kickOpen.goal = std::log2 (p[K_LOWPASS]); kickGain.goal = dbToGain (p[K_LEVEL]);
         bassDrive.goal = p[B_DRIVE]; bassGain.goal = dbToGain (p[B_LEVEL]); cutoff.goal = std::log2 (p[B_CUTOFF]); resonance.goal = p[B_RES]; master.goal = dbToGain (p[M_LEVEL]);
@@ -78,7 +80,7 @@ struct Engine::Impl {
     void endBass() { if (basses[bassNow].active()) basses[bassNow].release(); }
 
     void render (float* L, float* R, int n) {
-        std::array<float, kOversample> k {}, b {}; float topKick = 0, topBass = 0, topOut = 0, cut = 0, topL = 0, topR = 0, hot = 0; unsigned spot = heardAt.load (std::memory_order_relaxed); const double lfoStep = p[B_MRATE] / rate;
+        std::array<float, kOversample> k {}, b {}; const double sweepStep = filterTurns ((int) p[B_FSYNC]) * bpm / 60 / rate; const bool sweeping = p[B_FLFO] > 0 || sweep.now != 0; float topKick = 0, topBass = 0, topOut = 0, cut = 0, topL = 0, topR = 0, hot = 0; unsigned spot = heardAt.load (std::memory_order_relaxed); const double lfoStep = p[B_MRATE] / rate;
         for (int i = 0; i < n; ++i) {
             if (hurry > 0) {                                            // a note with its own sound has it from its first millisecond; the note before is fading out meanwhile
                 --hurry; for (int more = 0; more < 6; ++more) { for (int l : kLive) live[(size_t) l].next(); for (auto* s : { &kickDrive, &kickOpen, &kickGain, &bassDrive, &bassGain, &cutoff, &resonance }) s->next(); }
@@ -86,7 +88,8 @@ struct Engine::Impl {
             for (int l : kLive) live[(size_t) l].next();
             if ((tick++ & 15) == 0) { shape(); equalise(); }
             const float low = kickOpen.next(), open = std::clamp ((low - 14.f) / .28f, 0.f, 1.f), age = kicks[kickNow].age();
-            const BassMotion motion { std::exp2 (cutoff.next()), resonance.next(), bend.next(), std::sin (kTwoPi * (float) lfo), at (B_FDRIVE), at (B_OSC), at (B_SUB) }; lfo += lfoStep; lfo -= std::floor (lfo);
+            if (sweeping) { sweep.goal = p[B_FLFO] * filterLfo ((int) p[B_FSHAPE], sweepAt); sweep.next(); } sweepAt += sweepStep;
+            const BassMotion motion { std::exp2 (cutoff.next()), resonance.next(), bend.next(), std::sin (kTwoPi * (float) lfo), at (B_FDRIVE), at (B_OSC), at (B_SUB), sweep.now }; lfo += lfoStep; lfo -= std::floor (lfo);
             const float kg = (muted[0] ? 0 : kickGain.next()) * (1 - 2 * at (K_POLARITY)), bg = (muted[1] ? 0 : bassGain.next()) * (1 - 2 * at (B_POLARITY)); kickDirt.drive.set (kickDrive.next()); bassDirt.drive.set (bassDrive.next());
             const float swing = at (K_FENV) > 0 ? at (K_FENV) * std::exp (-3000 * std::min (1.f, age) / p[K_FTIME]) : 0.f; kickTone.low (std::min (20000.f, std::exp2 (low + swing)), fast, 1.4142f * (1 - .92f * at (K_RES)));
             for (int o = 0; o < kOversample; ++o) {
@@ -132,7 +135,7 @@ void Engine::prepare (double sr) {
     for (auto* d : { &e.kickDirt, &e.bassDirt }) d->prepare (e.fast);
     for (auto* t : { &e.kickShape, &e.bassShape }) t->prepare ((float) sr);
     for (auto* q : { e.kickEq, e.bassEq, e.masterEq }) for (int k = 0; k < 2; ++k) q[k].reset();
-    e.hits.prepare ((float) sr); for (int k = 0; k < 2; ++k) { e.warmth[k].reset(); e.roundOff[k].reset(); } std::fill (e.power, e.power + 3, 0.f); e.slowly = 1 - std::exp (-1 / (float) (sr * .3));
+    e.hits.prepare ((float) sr); for (int k = 0; k < 2; ++k) { e.warmth[k].reset(); e.roundOff[k].reset(); } std::fill (e.power, e.power + 3, 0.f); e.sweep.prepare ((float) sr, .0008f); e.sweep.jump (0); e.sweepAt = 0; e.slowly = 1 - std::exp (-1 / (float) (sr * .3));
     for (auto& x : e.heard) x.store (0, std::memory_order_relaxed);
     e.kickCut.reset(); e.tick = 0; e.notes = 0; e.lfo = 0; e.kickAir = e.bassAir = 0;
     e.bend.jump (0); e.kickDown.reset(); e.bassDown.reset(); e.kickTone.reset(); e.limiter.prepare (sr); e.roomSmooth.tune (80, (float) sr); e.still.tune (8, (float) sr); e.still.z = 0; e.hollow.reset(); e.space.prepare ((float) sr); for (auto* s : { &e.kickLow1, &e.bassLow1, &e.roomSmooth, &e.turn.split }) s->z = 0; e.groove.reset(); e.ownClock = 0; panic();
@@ -147,7 +150,7 @@ float Engine::param (int i) const { return impl->knobs[i]; }
 
 void Engine::noteOn (int note, float velocity) {
     if (velocity <= 0) { noteOff (note); return; }
-    if (note >= kKickFrom) { impl->wear (0, nullptr, 0); impl->hitKick (velocity, (float) (note - kKickFrom)); } else { std::copy_n (impl->p, P_COUNT, impl->before); impl->wear (1, nullptr, 0); impl->hitBass ((float) note, velocity); impl->held = note; }
+    if (note >= kKickFrom) { impl->wear (0, nullptr, 0); impl->hitKick (velocity, (float) (note - kKickFrom)); } else { std::copy_n (impl->p, P_COUNT, impl->before); impl->wear (1, nullptr, 0); if (! impl->wasRolling) impl->sweepAt = 0; impl->hitBass ((float) note, velocity); impl->held = note; }
 }
 void Engine::noteOff (int note) { if (note == impl->held) { impl->endBass(); impl->held = -1; } }
 void Engine::bend (float semitones) { impl->bend.goal = semitones; }
@@ -157,6 +160,10 @@ void Engine::setPattern (PatternPtr p, int slot) {
     if (slot < 0 || slot >= kSlots) return;
     auto& e = *impl; const std::lock_guard hold (e.shelf); auto& wanted = e.wantedLoop[slot]; auto& kept = e.keptLoops[slot]; const auto* now = wanted.load(); if (e.settledLoop[slot].load (std::memory_order_acquire) == now) std::erase_if (kept, [now] (const PatternPtr& k) { return k.get() != now; });
     wanted.store (p.get(), std::memory_order_release); if (p) kept.push_back (std::move (p));
+}
+void Engine::setScene (ScenePtr s) {
+    auto& e = *impl; const std::lock_guard hold (e.shelf); const auto* now = e.wantedScene.load(); if (e.settledScene.load (std::memory_order_acquire) == now) std::erase_if (e.keptScenes, [now] (const ScenePtr& k) { return k.get() != now; });
+    e.wantedScene.store (s ? s.get() : &Scene::standard(), std::memory_order_release); if (s) e.keptScenes.push_back (std::move (s));
 }
 void Engine::transport (double bpm, double quarters, bool playing) { if (bpm > 1 && bpm < 2000) impl->bpm = bpm; impl->quarters = quarters; impl->hostPlaying = playing && std::isfinite (quarters); }
 void Engine::preview (bool on) { impl->wantPreview = on; }
@@ -176,6 +183,7 @@ void Engine::render (float* L, float* R, int total) {
         const int n = std::min (Impl::kChunk, total - done); int count = 0; const double at = own ? e.ownClock : e.quarters;
         const auto& loop = e.loop(); if (rolling) { const double turn = loop.ticks(), tick = at * Pattern::kBeat, was = e.place; e.place = tick - std::floor (tick / turn) * turn; if (! loop.motions.empty()) e.targets(); else if (was < 0) e.targets(); }
         if (rolling) count = e.groove.run (loop, { e.p[G_GATE], e.p[G_SWING], e.p[G_HUMAN], e.rate, e.p[G_FILL] }, at, perSample, n, e.events);
+        if (rolling) e.sweepAt = at * filterTurns ((int) e.p[B_FSYNC]);       // in step with the song, wherever it starts
         int pos = 0;
         for (int i = 0; i < count; ++i) {
             const auto& ev = e.events[(size_t) i];

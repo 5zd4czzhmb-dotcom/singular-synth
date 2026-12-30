@@ -22,6 +22,22 @@ static float wave (int kind, float t, float width) {
 }
 float bassCutoffAt (const float* p, float t) { return std::min (20000.f, p[B_CUTOFF] * std::exp2 (p[B_FENV] * std::exp (-3000 * t / p[B_FTIME]))); }
 
+double filterTurns (int sync) { static constexpr double turns[] { 1 / 16., 1 / 8., 1 / 4., 1 / 2., 1, 2, 3, 4, 6, 8 }; return turns[std::clamp (sync, 0, 9)]; }
+float filterLfo (int shape, double turn) {
+    const float t = (float) (turn - std::floor (turn)); switch (shape) { case 0: return std::sin (kTwoPi * t); case 1: return t < .25f ? 4 * t : t < .75f ? 2 - 4 * t : 4 * t - 4; case 2: return 1 - 2 * t; default: return t < .5f ? 1.f : -1.f; }
+}
+std::vector<float> filterResponse (const float* p, float hz, int count) {
+    constexpr float rate = 192000; const int mode = (int) p[B_FMODE]; const bool soft = p[B_SLOPE] > .5f, chain = p[B_CIRCUIT] > .5f; Ladder a; DiodeLadder d; a.tune (hz, rate); d.tune (hz, rate);
+    std::vector<float> out ((size_t) count); constexpr float quiet = .001f;
+    for (int i = 0; i < count; ++i) {                                   // a quiet sine through the real filter, once it has settled
+        const double f = 20 * std::pow (1000.0, i / (count - 1.0)); const int turn = (int) std::lround (rate / f), warm = std::max (2 * turn, std::min (12000, (int) (rate * 6 / hz))), n = std::max (turn, 256 / turn * turn); a.reset(); d.reset(); double re = 0, im = 0;
+        const double w = 2 * std::numbers::pi / turn, cw = std::cos (w), sw = std::sin (w); double c = 1, s = 0;
+        for (int k = 0; k < warm + n; ++k) { const float x = quiet * (float) s, y = chain ? d.process (x, p[B_RES], mode, soft) : a.process (x, p[B_RES], mode, soft); if (k >= warm) { re += y * c; im += y * s; } const double t = c * cw - s * sw; s = s * cw + c * sw; c = t; }
+        out[(size_t) i] = (float) std::max (-72.0, 20 * std::log10 (2 * std::hypot (re, im) / n / quiet + 1e-9));
+    }
+    return out;
+}
+
 /** Eight waves to travel through, from round to vocal to metallic. Each is kept in versions with fewer and fewer partials, so that high notes do not fold. */
 struct Tables {
     static constexpr int kFrames = 8, kLevels = 10, kSize = 2048;       // level n holds 512 >> n partials
@@ -87,7 +103,7 @@ struct BassVoice::State {
         if (backwards) { const float left = 3000 * std::max (0.f, hold - t); pitchEnv = std::exp (-left / p[B_PTIME]); filterEnv = std::exp (-left / p[B_FTIME]); goal = p[B_SUSTAIN] + (1 - p[B_SUSTAIN]) * std::exp (-left / p[B_DECAY]); goal *= std::min (1.f, .35f + .65f * t / std::max (.01f, hold)); }       // the envelopes end where they usually start
         const float amount = p[B_FM] * p[B_FM]; index = type == BassType::fm ? (.3f + .9f * p[B_FM]) * (.35f + .65f * filterEnv) : amount * 1.2f;      // in the FM type the brightness of the FM follows the filter envelope
         table = p[B_TABLE] + p[B_MOVE] * m.lfo * .35f;
-        const float cut = std::min (20000.f, m.cutoff * std::exp2 (p[B_FENV] * filterEnv + p[B_MOVE] * m.lfo * 1.5f + organic * wanderCut)); if (p[B_CIRCUIT] > .5f) diode.tune (std::max (20.f, cut), rate); else ladder.tune (std::max (20.f, cut), rate);
+        const float cut = std::min (20000.f, m.cutoff * std::exp2 (p[B_FENV] * filterEnv + p[B_MOVE] * m.lfo * 1.5f + organic * wanderCut + m.sweep)); if (p[B_CIRCUIT] > .5f) diode.tune (std::max (20.f, cut), rate); else ladder.tune (std::max (20.f, cut), rate);
         if (type == BassType::organic) {                                // a mouth that closes from "a" to "o" as the filter envelope falls, and moves with Movement
             const float open = std::clamp (.15f + .85f * filterEnv + .4f * p[B_MOVE] * m.lfo + .3f * organic * wanderCut, 0.f, 1.f); vowel[0].band (320 + 480 * open, rate, .22f); vowel[1].band (750 + 1100 * open, rate, .16f);
         }
@@ -138,7 +154,7 @@ float BassVoice::next (const float* p, const BassMotion& m) {
     if (s.type == BassType::analog) { main -= .8f * s.droop.low (main); main = 1.15f * (std::tanh (1.5f * main + .3f) - .2913f); }          // sagging, leaning waves: no straight lines
     if (s.type == BassType::organic) { s.breath += .08f * (s.roll() - s.breath); const float in = main + .5f * s.breath; main = .45f * main + 1.3f * s.vowel[0].process (in) + .9f * s.vowel[1].process (in); }
     const float low = std::sin (kTwoPi * (float) s.sub); s.sub += s.subStep; s.sub -= std::floor (s.sub);
-    const float dirt = m.drive * m.drive, into = main * m.osc * (1 + 5 * dirt), x = (p[B_CIRCUIT] > .5f ? s.diode.process (into, m.resonance, (int) p[B_FMODE]) : s.ladder.process (into, m.resonance, (int) p[B_FMODE])) / (1 + 2.2f * dirt) * (1 - .5f * m.sub) + low * m.sub * .7f;
+    const float dirt = m.drive * m.drive, into = main * m.osc * (1 + 5 * dirt), x = (p[B_CIRCUIT] > .5f ? s.diode.process (into, m.resonance, (int) p[B_FMODE], p[B_SLOPE] > .5f) : s.ladder.process (into, m.resonance, (int) p[B_FMODE], p[B_SLOPE] > .5f)) / (1 + 2.2f * dirt) * (1 - .5f * m.sub) + low * m.sub * .7f;
     return x * s.level * s.velocity * s.fade * s.tone;
 }
 

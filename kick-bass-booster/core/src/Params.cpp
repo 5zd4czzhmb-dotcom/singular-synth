@@ -1,4 +1,6 @@
 #include "kbb/Params.h"
+#include "kbb/Scene.h"
+#include "kbb/Style.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -46,6 +48,18 @@ const std::vector<ParamInfo>& paramTable() {
         { "k_weight",  "KICK", "Weight",      "%", 0, 1, 0 },
         { "k_trans",   "KICK", "Transient",   "%", -1, 1, 0 },
         { "k_texture", "KICK", "Texture",     "%", 0, 1, 0 },
+        { "kl_sub",    "KICK", "Sub Layer",   "", 0, 1, 0, choice, { "On", "Off" } },
+        { "kl_body",   "KICK", "Body Layer",  "", 0, 1, 0, choice, { "On", "Off" } },
+        { "kl_click",  "KICK", "Transient Layer", "", 0, 1, 0, choice, { "On", "Off" } },
+        { "kl_noise",  "KICK", "Noise Layer", "", 0, 1, 0, choice, { "On", "Off" } },
+        { "k_sublen",  "KICK", "Sub Length",  "%", .1f, 1, 1 },
+        { "k_subphase", "KICK", "Sub Phase",  "deg", 0, 360, 0 },
+        { "k_ctype",   "KICK", "Click Type",  "", 0, 3, 0, choice, { "Noise", "Tick", "Wood", "Metal" }, false },
+        { "k_ctime",   "KICK", "Click Length", "ms", .5f, 40, 1.6f, exponential },
+        { "k_ctone",   "KICK", "Click Tone",  "Hz", 200, 12000, 1800, exponential },
+        { "k_cdrive",  "KICK", "Click Drive", "%", 0, 1, 0 },
+        { "k_ntime",   "KICK", "Noise Length", "ms", 5, 2000, 2000, exponential },
+        { "k_metal",   "KICK", "Metal",       "%", 0, 1, 0 },
         { "k_reverse", "KICK", "Reverse",     "", 0, 1, 0, choice, { "Forward", "Reverse" } },
         { "k_phase",   "KICK", "Phase",       "deg", 0, 360, 0 },
         { "k_polarity", "KICK", "Polarity",   "", 0, 1, 0, choice, { "Normal", "Inverted" } },
@@ -78,6 +92,10 @@ const std::vector<ParamInfo>& paramTable() {
         { "b_fdrive",  "BASS", "Filter Drive", "%", 0, 1, 0 },
         { "b_fenv",    "BASS", "Filter Envelope", "oct", 0, 8, 3 },
         { "b_ftime",   "BASS", "Filter Time", "ms", 5, 1000, 70, exponential },
+        { "b_slope",   "BASS", "Filter Slope", "", 0, 1, 0, choice, { "24 dB", "12 dB" } },
+        { "b_flfo",    "BASS", "Filter LFO",  "oct", 0, 4, 0 },
+        { "b_fsync",   "BASS", "Filter LFO Rate", "", 0, 9, 4, choice, { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32" }, false },
+        { "b_fshape",  "BASS", "Filter LFO Shape", "", 0, 3, 0, choice, { "Sine", "Triangle", "Saw", "Square" }, false },
         { "b_notch",   "BASS", "Notch",       "%", 0, 1, 0 },
         { "b_nfreq",   "BASS", "Notch Frequency", "Hz", 80, 8000, 700, exponential },
         { "b_circuit", "BASS", "Filter Circuit", "", 0, 1, 0, choice, { "Ladder", "Diode" }, false },
@@ -151,6 +169,13 @@ const std::vector<ParamInfo>& paramTable() {
         { "m_clip",    "MASTER", "Soft Clip", "%", 0, 1, 0 },
         { "m_level",   "MASTER", "Master",    "dB", -60, 6, 0 },
         { "m_limit",   "MASTER", "Limiter",   "%", 0, 1, 0 },
+
+        { "w_kick",    "MACROS", "Kick Character", "%", -1, 1, 0 },
+        { "w_bass",    "MACROS", "Bass Character", "%", -1, 1, 0 },
+        { "w_groove",  "MACROS", "Groove Macro", "%", -1, 1, 0 },
+        { "w_energy",  "MACROS", "Energy",    "%", -1, 1, 0 },
+        { "w_kmorph",  "MACROS", "Kick Morph", "%", 0, 1, 0 },
+        { "w_bmorph",  "MACROS", "Bass Morph", "%", 0, 1, 0 },
     };
     return table;
 }
@@ -289,6 +314,8 @@ std::string describeJson() {
         }
         s += "]";
     }
+    s += ",\"styles\":["; for (size_t k = 0; k < styleTable().size(); ++k) { const auto& t = styleTable()[k]; std::snprintf (num, sizeof num, ",\"slow\":%g,\"fast\":%g}", (double) t.slow, (double) t.fast); s += (k ? ",{\"id\":" : "{\"id\":") + quoted (t.id) + ",\"label\":" + quoted (t.label) + ",\"about\":" + quoted (t.about) + num; }
+    s += "],\"scene\":["; { const auto list = Scene::standard().write(); for (size_t k = 0; k < list.size(); ++k) { std::snprintf (num, sizeof num, "%s%g", k ? "," : "", list[k]); s += num; } } s += "]";
     s += ",\"deprecated\":["; for (size_t k = 0; k < keptButReplaced().size(); ++k) s += (k ? "," : "") + quoted (keptButReplaced()[k]);
     return s + "]}";
 }

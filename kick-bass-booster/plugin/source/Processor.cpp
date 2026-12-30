@@ -90,6 +90,16 @@ static juce::var renumber (const juce::var& v, const juce::var& ids) {
     for (int motions = size (i++); motions > 0 && i < n; --motions) { number (i); i += 2 + 2 * size (i + 1); }
     return d;
 }
+/** The same for a scene, see Scene::read. */
+static juce::var renumberScene (const juce::var& v, const juce::var& ids) {
+    const auto* a = v.getArray(); const auto* names = ids.getArray(); if (a == nullptr || names == nullptr) return v; auto d = *a; const int n = d.size(); int i = 0;
+    for (int part = 0; part < Scene::kMacros + 2; ++part) for (int k = i < n ? juce::jlimit (0, 4096, (int) d[i++]) : 0; k > 0 && i + 1 < n; --k, i += 2) d.set (i, findParam ((*names)[(int) d[i]].toString().toStdString()));
+    return d;
+}
+void KbbProcessor::setScene (const juce::var& v) {
+    std::vector<double> d; if (const auto* a = v.getArray()) for (auto& x : *a) d.push_back ((double) x); auto s = d.empty() ? nullptr : Scene::read (d.data(), (int) d.size());
+    juce::var kept; if (s) { juce::Array<juce::var> list; for (double x : s->write()) list.add (x); kept = list; } { const juce::ScopedLock l (nameLock); sceneList = kept; scene = s; } engine.setScene (std::move (s));
+}
 void KbbProcessor::setPattern (int slot, const juce::var& v) {
     if (slot < 0 || slot >= Engine::kSlots) return;
     std::vector<double> d; if (const auto* a = v.getArray()) for (auto& x : *a) d.push_back ((double) x);
@@ -102,7 +112,7 @@ void KbbProcessor::tryPattern (int slot, const juce::var& v) {
     std::vector<double> d; if (const auto* a = v.getArray()) for (auto& x : *a) d.push_back ((double) x); engine.setPattern (Pattern::read (d.data(), (int) d.size()), slot);
 }
 bool KbbProcessor::exportLoop (const juce::File& file, int what, double tempo, double rate) const {
-    const auto x = renderLoop (values().data(), tempo, rate, (Export::What) what, patternForExport(), samples.current (0), samples.current (1)); file.deleteFile();
+    const auto x = renderLoop (heard().data(), tempo, rate, (Export::What) what, patternForExport(), samples.current (0), samples.current (1)); file.deleteFile();
     std::unique_ptr<juce::OutputStream> out = file.createOutputStream(); if (out == nullptr) return false; const float* ch[2] { x.left.data(), x.right.data() };
     juce::WavAudioFormat wav; auto w = wav.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24)); return w != nullptr && w->writeFromFloatArrays (ch, 2, (int) x.left.size());
 }
@@ -110,7 +120,7 @@ bool KbbProcessor::exportLoop (const juce::File& file, int what, double tempo, d
 // ---------------------------------------------------------------- project: JSON, parameters by text id in real units. Unknown ids are skipped, missing ones take their default.
 void KbbProcessor::getStateInformation (juce::MemoryBlock& out) {
     auto* p = new juce::DynamicObject(); for (int i = 0; i < P_COUNT; ++i) p->setProperty (text (paramTable()[(size_t) i].id), (double) value (i));
-    auto* o = new juce::DynamicObject(); const juce::var all (o); o->setProperty ("format", "kick-bass-booster"); o->setProperty ("version", 1); o->setProperty ("params", juce::var (p)); o->setProperty ("names", names()); { juce::Array<juce::var> list, ids; for (int k = 0; k < Engine::kSlots; ++k) list.add (pattern (k)); for (const auto& info : paramTable()) ids.add (text (info.id)); o->setProperty ("patterns", list); o->setProperty ("ids", ids); } o->setProperty ("samples", samples.toVar()); o->setProperty ("window", editorWidth);
+    auto* o = new juce::DynamicObject(); const juce::var all (o); o->setProperty ("format", "kick-bass-booster"); o->setProperty ("version", 1); o->setProperty ("params", juce::var (p)); o->setProperty ("names", names()); { juce::Array<juce::var> list, ids; for (int k = 0; k < Engine::kSlots; ++k) list.add (pattern (k)); for (const auto& info : paramTable()) ids.add (text (info.id)); o->setProperty ("patterns", list); o->setProperty ("ids", ids); } o->setProperty ("samples", samples.toVar()); if (const auto s = sceneNumbers(); s.isArray()) o->setProperty ("scene", s); o->setProperty ("window", editorWidth);
     const auto s = juce::JSON::toString (all, true); out.replaceAll (s.toRawUTF8(), s.getNumBytesAsUTF8());
 }
 void KbbProcessor::setStateInformation (const void* data, int size) {
@@ -119,7 +129,7 @@ void KbbProcessor::setStateInformation (const void* data, int size) {
     for (int i = 0; i < P_COUNT; ++i) { const auto x = p->getProperty (text (paramTable()[(size_t) i].id)); store (i, sanitise (i, x.isVoid() ? paramTable()[(size_t) i].def : (float) (double) x)); mark (audioDirty, i); }
     if (v.hasProperty ("pattern")) { for (int k = 0; k < Engine::kSlots; ++k) setPattern (k, k == 0 ? v["pattern"] : juce::var()); }      // version 0.3
     else for (int k = 0; k < Engine::kSlots; ++k) setPattern (k, renumber (v["patterns"][k], v["ids"]));
-    samples.fromVar (v["samples"]); setNames (v["names"]); editorWidth = v["window"]; fullRefresh = true;
+    setScene (renumberScene (v["scene"], v["ids"])); samples.fromVar (v["samples"]); setNames (v["names"]); editorWidth = v["window"]; fullRefresh = true;
 }
 juce::AudioProcessorEditor* KbbProcessor::createEditor() { return new KbbEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new KbbProcessor(); }

@@ -7,7 +7,7 @@ namespace kbb {
 enum class BassType { psy, analog, fm, wavetable, distorted, organic, sub, sample };
 
 /** The controls of a note that arrive smoothed. */
-struct BassMotion { float cutoff = 320, resonance = 0, bend = 0, lfo = 0, drive = 0, osc = 1, sub = 0; };     // bend in semitones, lfo from -1 to 1
+struct BassMotion { float cutoff = 320, resonance = 0, bend = 0, lfo = 0, drive = 0, osc = 1, sub = 0, sweep = 0; };     // bend in semitones, lfo from -1 to 1, sweep: what the filter LFO adds, in octaves
 
 /** One bass note: one of the eight generators, sub, four-pole filter, envelopes. The phases restart at every note, so all notes sound the same unless Organic is up. */
 class BassVoice {
@@ -29,5 +29,10 @@ private:
 
 /** Cutoff in Hz, t seconds after the start of a note. */
 float bassCutoffAt (const float* params, float t);
+/** The LFO of the filter: how often it turns in a quarter note, and its value from -1 to 1 at a point of its turn. */
+double filterTurns (int sync);
+float filterLfo (int shape, double turn);
+/** What the filter of these settings really does to a quiet sound: gain in dB at `count` frequencies from 20 Hz to 20 kHz, in equal musical steps, with the cutoff at `hz`. Measured on the filter itself. Not for the audio thread. */
+std::vector<float> filterResponse (const float* params, float hz, int count);
 
 } // namespace kbb

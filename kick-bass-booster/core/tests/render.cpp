@@ -1,13 +1,22 @@
-// Writes the groove of every pair as WAV files, "style - kick.wav". Usage: kbb_render <folder>, or kbb_render --table for the list of parameters
-#include "kbb/Engine.h"
+// Writes the groove of every pair as WAV files, "style - kick.wav". Usage: kbb_render <folder>, kbb_render --table for the list of parameters,
+// or kbb_render --styles for what Smart Mix hears in each pair of the bank (tab separated): the ranges of Style.cpp come from there
+#include "kbb/Smart.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <thread>
 using namespace kbb;
 int main (int argc, char** argv) {
     if (argc < 2) return 2;
     if (std::string (argv[1]) == "--table") { std::puts (describeJson().c_str()); return 0; }
+    if (std::string (argv[1]) == "--styles") {
+        const int count = (int) starters().size(); std::vector<std::string> rows ((size_t) count); std::vector<std::thread> crew;
+        for (int t = 0; t < 4; ++t) crew.emplace_back ([&, t] { for (int k = t; k < count; k += 4) {
+            const auto& s = starters()[(size_t) k]; const auto h = Hearing::of (starterValues (k).data(), s.bpm); const auto o = h.score (styleNamed (s.style)); char line[400];
+            std::snprintf (line, sizeof line, "%s\t%s + %s\t%.2f\t%.2f\t%.3f\t%.2f\t%.2f\t%.0f\t%.2f\t%.2f\t%.1f\t%.2f\t%.2f\t%.1f\t%.1f\t%.1f\t%.0f\t%zu", std::string (s.style).c_str(), std::string (s.kick).c_str(), std::string (s.bass).c_str(), (double) h.lead, (double) h.attack, (double) h.shared, (double) h.mud, (double) h.bass.air, (double) h.kick.length, (double) h.apart, (double) h.together, (double) h.bassLeft, (double) h.kick.ring, (double) h.bass.ring, (double) h.kick.rumble, (double) h.bass.lowSide, (double) h.peak, (double) o.total, h.moments.size()); rows[(size_t) k] = line; } });
+        for (auto& c : crew) c.join(); std::puts ("style\tname\tlead\tattack\tshared\tmud\tair\tlength\tapart\ttogether\tbassLeft\tkring\tbring\trumble\tlowSide\tpeak\tscore\tmoments"); for (auto& r : rows) std::puts (r.c_str()); return 0;
+    }
     for (int k = 0; k < (int) starters().size(); ++k) {
         const auto& s = starters()[(size_t) k]; Engine e; e.loadState (starterValues (k).data()); e.prepare (48000); e.transport (s.bpm, 0, false); e.preview (true);
         const int skip = Engine::latency (48000), n = (int) std::lround (16 * 60 / s.bpm * 48000); std::vector<float> l ((size_t) (n + skip)), r (l.size()); e.render (l.data(), r.data(), n + skip);
