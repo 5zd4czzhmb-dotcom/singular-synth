@@ -338,6 +338,7 @@ const std::vector<Sound>& kickSounds() {
         { "Hypnotic", "Lost Coin", 32, { { K_START, 1100 }, { K_SWEEP, 18.1f }, { K_CURVE, .287f }, { K_DECAY, 85 }, { K_SUSTAIN, .553f }, { K_TAIL, 85.4f }, { K_RELEASE, 13.9f }, { K_PUNCH, .35f }, { K_CLICK, .173f }, { K_DRIVE, .104f }, { K_TEXTURE, .176f }, { K_CTYPE, 3 }, { K_CTIME, 40 }, { K_CTONE, 1340 }, { K_NTIME, 111 }, { K_METAL, .7f }, { K_LEVEL, -7.5f } } },
         { "Hypnotic", "Hollow Tooth", 28, { { K_START, 614 }, { K_SWEEP, 43.6f }, { K_CURVE, .4f }, { K_DECAY, 69.4f }, { K_SUSTAIN, .641f }, { K_TAIL, 104 }, { K_RELEASE, 18 }, { K_PUNCH, .268f }, { K_CLICK, .321f }, { K_SUB, .4f }, { K_DRIVE, .04f }, { K_LOWPASS, 3890 }, { K_RES, .4f }, { K_CTYPE, 2 }, { K_CTIME, 34 }, { K_CTONE, 830 }, { K_LEVEL, -9 } } },
 
+
     };
     return list;
 }
@@ -1069,7 +1070,8 @@ std::vector<Starter> pairedStarters (const std::vector<Starter>& first) {
         // hy-10: two more for the wax and the lacquer: a slow whistle, a bass that opens once a bar
         { "Hypnotic", "Lacquer", "Tar Lamp", 138, 30, { { G_GROOVE, 1 }, { G_GATE, .84f }, { B_DC, 1 }, { K_LEVEL, -2.5f }, { B_LEVEL, -1.3f } } },
         { "Hypnotic", "Third Floor", "Tar Lamp", 136, 30, { { G_GROOVE, 1 }, { G_GATE, .85f }, { B_DC, 1 }, { K_LEVEL, -3.9f }, { B_LEVEL, -1.1f } } },
-        { "Hypnotic", "Wax Moon", "Honey Coil", 134, 30, { { G_GROOVE, 1 }, { G_GATE, .86f }, { B_DC, 1 }, { K_CLICK, .941f }, { K_LEVEL, -5.9f }, { B_LEVEL, -.2f } } },
+        { "Hypnotic", "Lost Coin", "Honey Coil", 140, 30, { { G_GROOVE, 1 }, { G_GATE, .84f }, { B_DC, 1 }, { K_LEVEL, -2.6f }, { B_LEVEL, -2.1f } } },
+        { "Hypnotic", "Rattle Seed", "Honey Coil", 138, 30, { { G_GROOVE, 1 }, { G_GATE, .84f }, { B_DC, 1 }, { K_LEVEL, -3.8f }, { B_LEVEL, -2.3f } } },
     };
     std::vector<Starter> all;
     for (const auto& p : list) {
