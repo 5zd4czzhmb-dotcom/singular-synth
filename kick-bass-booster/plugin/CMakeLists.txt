@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickBassBooster VERSION 0.12.0 LANGUAGES C CXX)
+project(KickBassBooster VERSION 0.13.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -35,7 +35,8 @@ add_subdirectory(../core ${CMAKE_BINARY_DIR}/core)
 if(WIN32 OR APPLE)
   set(KBB_WEB TRUE)
 else()
-  set(KBB_WEB FALSE)
+  option(KBB_LINUX_WEB "Show the page on Linux too, with WebKitGTK, to try the plugin there" OFF)
+  set(KBB_WEB ${KBB_LINUX_WEB})
 endif()
 
 # The codes below identify the instrument in saved projects: never change them.

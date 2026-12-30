@@ -164,7 +164,7 @@ function showSmart() {
 /** The measures themselves, for those who mix by hand. */
 function figures(h) {
   const t = el("table"), rows = [["", "Kick", "Bass", "Both"], ["Note", h.kick.hz ? `${h.kick.hz.toFixed(1)} Hz ${asNote(h.kick.hz)}` : "none", h.bass.hz ? `${h.bass.hz.toFixed(1)} Hz ${asNote(h.bass.hz)}` : "none", `${Math.abs(h.apart).toFixed(1)} st apart`], ["RMS", signed(h.kick.rms, "dB"), signed(h.bass.rms, "dB"), `kick ${signed(h.lead, "dB")}`], ["Peak", signed(h.kick.peak, "dB"), signed(h.bass.peak, "dB"), signed(h.peak, "dB")], ["Low end", signed(h.kick.low, "dB"), signed(h.bass.low, "dB"), `${percent(h.shared)} shared`], ["Attack", signed(h.kick.top, "dB"), signed(h.bass.top, "dB"), `kick ${signed(h.attack, "dB")}`], ["Phase", "", "", h.shared < .03 ? "no overlap" : `${signed(h.together, "dB")}, ${h.together > 1 ? "they add up" : h.together > -.5 ? "neutral" : "they cancel"}`], ["Low mids", "", "", signed(h.mud, "dB")], ["Bass notes", "", h.uneven ? `${h.uneven.toFixed(1)} dB apart` : "even", ""]];
-  rows.forEach((r, k) => { const tr = el("tr"); r.forEach((x, i) => tr.append(el(k && i ? "td" : "th", "", x))); t.append(tr); }); return [t, el("p", "hint", "Smart Mix only measures here. The strips below are yours.")];
+  rows.forEach((r, k) => { const tr = el("tr"); r.forEach((x, i) => tr.append(el(k && i ? "td" : "th", "", x))); t.append(tr); }); return [t, el("p", "hint", smart.how === "manual" ? "Smart Mix only measures here. The strips below are yours." : "This is what it hears now. Press Smart Mix and it tries corrections, then shows those that measure better.")];
 }
 /** One spot of the loop where something happens. */
 function showSpot() {

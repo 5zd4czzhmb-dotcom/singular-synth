@@ -8,7 +8,7 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 138 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
+- `Params` : la table des 160 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Les choix dont la liste peut grandir (`b_type`, `b_wave`, `g_groove`) ne sont pas automatisables.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
@@ -30,6 +30,7 @@ Chaque canal : égaliseur puis coupure, avant le partage du grave. Master, dans 
 Le moteur garde les 16384 derniers échantillons de la sortie ; `Spectrum::of` en fait 120 bandes pour l'analyseur, hors du fil audio, seulement quand la page Mix est ouverte.
 
 ## Assistant de compatibilité (`Match`)
+Depuis la 0.13 la page utilise Smart Mix ; `Match` sert encore à contrôler les paires d'usine.
 `Match::of` joue un temps du kick seul et de la basse seule avec le vrai moteur (l'autre reste actif mais muet, pour que le Booster agisse), mesure, puis essaie chaque correction et ne la propose que si la mesure s'améliore. Environ une demi-seconde de calcul : le plugin le fait dans un fil à part. Le résultat part en JSON, les phrases sont dans `web/presets.js`.
 
 ## Presets
@@ -58,3 +59,18 @@ La banque ne fait que grandir par la fin : un preset livré n'est ni retiré ni 
 `kbb_audit <style> [bpm]` mesure chaque paire : durées, collision (temps où les deux graves sont à moins de 20 dB de leur maximum), continu, repliement deux octaves plus haut, lisibilité de chaque note de basse, crête. `tools/lots.py` en tire l'index numéroté, les fiches JSON d'un lot et le tableau d'audit.
 
 `Space.h` ajoute à la basse, après sa distorsion, un peigne accordé sur la note (réinjection bornée à 0,93 et courbée), trois formants (a e i o u) et deux grains relus dans une mémoire tampon, aux mêmes places à chaque note. Les graves passent à côté (deux pôles à 110 Hz). `b_circuit` choisit le filtre : ladder ou ladder à diodes. À zéro, tout est hors du trajet : les rendus des anciens presets sont identiques bit à bit.
+
+## Entre les boutons et le son (`Scene`, 0.13)
+Les quatre macros et les deux morphings sont des paramètres ordinaires (`w_...`), automatisables. `Scene` dit ce que chaque macro déplace et vers quel son chaque morphing va ; `Scene::apply` calcule les valeurs entendues à chaque bloc, sans rien allouer et sans toucher aux boutons. À zéro, le son est exactement celui des boutons : c'est ce qui garde les anciens projets intacts. La page refait le même calcul (`heardState`) pour ses dessins, un test compare les deux. Les affectations sont dans le projet (`scene`), par identifiant de paramètre.
+
+## Smart Mix (`Listen.h`, `Smart`)
+`Listen` joue la boucle réelle avec le vrai moteur, kick seul, basse seule et ensemble, puis mesure : note, niveaux, grave partagé, attaque, phase, traîne, et ce qui se passe à chaque note (`moments`). `Smart` note le résultat selon les cibles du style (`Style.h`), essaie des corrections **sur une copie**, les écoute à nouveau, et ne garde que celles qui mesurent mieux, avec leur gain. Rien n'est changé dans le projet tant que la page n'applique pas : `smart.base` garde le son d'avant, Amount va de l'un à l'autre, chaque correction s'enlève seule, un seul Annuler reprend tout. Le calcul tourne hors du fil audio (un fil dans le plugin, un Web Worker dans la page).
+
+## Générateur (`Make`)
+Part de sons de la banque proches du style et des envies demandées, en croise deux, varie les réglages dans des limites sûres, accorde le kick et la basse, écoute chaque essai comme Smart Mix et rend les meilleurs. Les parties verrouillées ne bougent pas. Une proposition s'écoute par `audition`, sans toucher au projet, et n'est prise que par Keep.
+
+## Styles
+`Style.h` tient les profils des neuf styles : cibles de mix, tempo, grooves, envies de départ. L'identifiant interne `Hypnotic` s'affiche **Zenonesque** : les projets et presets enregistrés sous l'ancien nom restent lisibles. Un style classe les presets, il n'en cache aucun.
+
+## Fichiers de la page (0.13)
+`brain.js` (score, Smart Mix, générateur, verrous, macros, A/B, historique), `graphs.js` (poignées du kick et du filtre), `groove.js` (Groove DNA), `worker.js` (le moteur d'analyse dans son fil). `PART=smart,mix node web/tests.mjs ...` ne passe que ces parties.
