@@ -100,7 +100,7 @@ export function App() {
             <div className="corner">{gear}<button className="icon" aria-label={compact ? "Full header" : "Compact header"} title={compact ? "Full header" : "Compact header"} aria-pressed={compact} onClick={() => store.setCompact(!store.compact)}><Icon name={compact ? "expand" : "compact"} /></button></div></div></header>
           : <header className="top"><div className="bar"><Wordmark /><Meter /><History /><Transport />{gear}</div><PresetBar onOpen={() => go("preset")} /></header>}
         {wide && nav}
-        <main ref={main} data-view={tab} className={HUE[tab]}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /></main>
+        <main ref={main} data-view={tab} className={HUE[tab]}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /><i className="page-in" key={tab} aria-hidden="true" /></main>
         <Dock />{!wide && nav}
         <Toast /><Update /><MenuLayer />
         {sheet === "settings" && <Settings onClose={() => setSheet("")} onSave={() => setSheet("save")} />}{sheet === "save" && <SaveSheet onClose={() => setSheet("")} />}

@@ -34,9 +34,9 @@
 .part { border-top: 1px solid #ffffff12; } .row + .part { margin-top: 16px; } .part > div { padding: 2px 0 14px; } .part .fold-line { width: 100%; min-height: 50px; } .part .fold-line b { font-size: 15.5px; } .part .fold-line span { font-size: 14px; } .part .fold-line .ico { width: 17px; height: 17px; } .part > div .row { margin-top: 14px; }
 .fold-line { display: flex; align-items: center; gap: 9px; text-align: left; white-space: nowrap; min-width: 0; } .fold-line b { font: 600 15px var(--cond); } .fold-line .ico { color: var(--mint); } .fold-line span { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 
-/* a page, or a part of it, comes in softly */
-@keyframes arrive { from { opacity: 0; translate: 0 6px; } }
-main > .rack, main > .pod, main > .subtabs, main > .browser, .tray, .part > div, .osc-main .knob { animation: arrive .22s ease-out backwards; } main > .pod:nth-of-type(n + 2) { animation-delay: .03s; }
+/* a page comes in softly: a shade over it clears. Only the shade moves: when the panels themselves were animated, Safari and the plugin on the Mac could leave a ghost of a row in a dimmed oscillator */
+@keyframes clear { from { opacity: .9; } }
+main { position: relative; } .page-in { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; background: var(--bg); animation: clear .22s ease-out; }
 @media (prefers-reduced-motion: reduce) { main *, main > * { animation: none !important; } }
 
 /* each sound shows its own shape, in the colour of its family */
