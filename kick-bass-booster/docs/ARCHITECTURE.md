@@ -74,3 +74,6 @@ Part de sons de la banque proches du style et des envies demandées, en croise d
 
 ## Fichiers de la page (0.13)
 `brain.js` (score, Smart Mix, générateur, verrous, macros, A/B, historique), `graphs.js` (poignées du kick et du filtre), `groove.js` (Groove DNA), `worker.js` (le moteur d'analyse dans son fil). `PART=smart,mix node web/tests.mjs ...` ne passe que ces parties.
+
+## Le crâne et l'ambiance (0.14)
+`rex.js` tient tout : le shader du crâne (la mâchoire est ce qui passe sous les dents du haut, en pixels de `skull.webp`), `MOTIONS`, `MOODS` (lumière, teinte de l'os, filtre du décor, brouillard de chaque style) et les impulsions des câbles (SVG). `skull.webp` et `scene.webp` sortent de la même image, à la même place : déplacer l'un sans l'autre fait un raccord visible. `brain.js` écrit le score par `showScore`, qui le fait monter après Smart Mix.
