@@ -1,27 +1,29 @@
 // ---------------------------------------------------------------- the skull bites every note, from the keys on the page, the host or the loop
 const REX_VERTEX = "attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
-/** Works in pixels of the picture, 486 by 278. The jaw is everything under the upper teeth: it slides down, and the dark of the mouth stretches. */
+/** Works in pixels of the picture, 470 by 556. The jaw is everything under the upper teeth: it hangs from its hinges, and the dark of the mouth stretches. */
 const REX_PIXEL = `precision highp float;varying vec2 p;uniform sampler2D skull;uniform float jaw,lift,tilt,glow,flash,ring,time,seed;
 float hash(float n){return fract(sin(n*127.1+seed*3.7)*43758.5453);}
-float gum(float x){return x<55.?mix(210.,224.,x/55.):x<78.?mix(224.,182.,(x-55.)/23.):mix(182.,146.,min(1.,(x-78.)/47.));}
+float blob(vec2 v,vec2 c,vec2 r){v=(v-c)/r;return exp(-dot(v,v));}
+float gum(float x){return x<20.?316.:x<65.?mix(316.,358.,(x-20.)/45.):x<90.?mix(358.,344.,(x-65.)/25.):x<118.?mix(344.,252.,(x-90.)/28.):252.;}
 void main(){
-  vec2 q=p*vec2(486.,278.),c=vec2(243.,150.),d=q-c;
-  d/=1.+.045*lift;float s=sin(tilt),k=cos(tilt);d=vec2(k*d.x+s*d.y,k*d.y-s*d.x);
-  float r=length(q-vec2(243.,190.)),wave=exp(-pow((r-ring*420.)/26.,2.))*max(0.,1.-ring*1.3)*smoothstep(.04,.2,ring);d+=normalize(q-vec2(243.,190.)+.01)*wave*-7.;
-  vec2 u=c+d;float x=abs(u.x-243.),in_=smoothstep(152.,112.,x),up=jaw*.32*in_*(1.-smoothstep(150.,215.,u.y)*.35);
-  float edge=gum(x)-up,down=smoothstep(edge,edge+24.+jaw+75.*smoothstep(50.,85.,x),u.y)*in_;
-  u.y+=up*(1.-down)-jaw*down;
-  vec4 t=texture2D(skull,u/vec2(486.,278.));vec3 col=t.rgb;float lum=dot(col,vec3(.3,.6,.1)),dark=smoothstep(.34,.04,lum);
-  vec2 e=vec2(abs(u.x-243.),u.y);
-  float eye=exp(-dot((e-vec2(83.,76.))/vec2(17.,25.),(e-vec2(83.,76.))/vec2(17.,25.)))+.8*exp(-dot((e-vec2(44.,88.))/vec2(13.,24.),(e-vec2(44.,88.))/vec2(13.,24.)))+.35*exp(-dot((e-vec2(17.,118.))/vec2(9.,16.),(e-vec2(17.,118.))/vec2(9.,16.)));
-  float throat=exp(-dot((u-vec2(243.,232.))/vec2(52.,34.),(u-vec2(243.,232.))/vec2(52.,34.)));
-  col+=vec3(1.,.13,.09)*dark*eye*(glow*1.15+flash*.9);
-  col+=vec3(1.,.2,.08)*dark*throat*(glow*.75+flash*.5);
-  col+=vec3(1.,.3,.2)*lum*(flash*.55+glow*.12)*smoothstep(190.,40.,x);
-  col+=vec3(1.,.25,.2)*wave*.16;
+  vec2 q=p*vec2(470.,556.),c=vec2(235.,250.),d=q-c;
+  d/=1.+.03*lift;float s=sin(tilt),k=cos(tilt);d=vec2(k*d.x+s*d.y,k*d.y-s*d.x);
+  float r=length(q-vec2(235.,350.)),wave=exp(-pow((r-ring*460.)/28.,2.))*max(0.,1.-ring*1.3)*smoothstep(.04,.2,ring);d+=normalize(q-vec2(235.,350.)+.01)*wave*-6.;
+  vec2 u=c+d;float x=abs(u.x-235.),hang=smoothstep(190.,80.,x),up=max(jaw,0.)*.22,e=gum(x)-up;
+  float w=mix(84.,28.,smoothstep(10.,50.,x))+20.*smoothstep(90.,115.,x),down=smoothstep(e,e+w+abs(jaw),u.y);
+  u.y+=up*(1.-down)-jaw*hang*down*(1.-smoothstep(522.,556.,u.y));
+  vec4 t=texture2D(skull,u/vec2(470.,556.));vec3 col=t.rgb;float lum=dot(col,vec3(.3,.6,.1)),dark=smoothstep(.30,.03,lum);
+  vec2 v=vec2(abs(u.x-235.),u.y);
+  float eye=blob(v,vec2(73.,142.),vec2(19.,36.))+.75*blob(v,vec2(109.,122.),vec2(16.,34.)),core=blob(v,vec2(72.,146.),vec2(9.,17.)),spill=blob(v,vec2(88.,140.),vec2(62.,72.));
+  float throat=blob(u,vec2(235.,372.+jaw*.5),vec2(64.,52.)),teeth=blob(u,vec2(235.,350.),vec2(120.,70.));
+  float el=.34+glow*1.0+flash*.55,tl=.16+flash*.95+glow*.25;
+  col+=vec3(1.,.09,.07)*dark*eye*el+vec3(1.,.45,.28)*dark*core*el*el*.75;
+  col+=vec3(1.,.16,.07)*dark*throat*tl;
+  col+=vec3(1.,.12,.08)*lum*(spill*(glow*.55+flash*.35)+teeth*flash*.75);
+  col+=vec3(1.,.25,.2)*wave*.14;
   float a=t.a;
-  if(ring<1.4)for(int i=0;i<16;i++){float n=float(i),life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(243.+(hash(n+40.)-.5)*70.,222.)+vec2(sin(way)*190.,-cos(way)*150.)*life*(.5+hash(n+60.))+vec2(0.,70.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
-  a=max(a,0.);gl_FragColor=vec4(min(col,1.)*a,a);
+  if(ring<1.4)for(int i=0;i<16;i++){float n=float(i),life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(235.+(hash(n+40.)-.5)*80.,380.)+vec2(sin(way)*220.,-cos(way)*170.)*life*(.5+hash(n+60.))+vec2(0.,90.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
+  gl_FragColor=vec4(min(col,1.)*a,a);
 }`;
 const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
 /** The page is seen first: without a graphics card, building the shader can hold it for many seconds. */
@@ -52,12 +54,13 @@ const calmly = matchMedia("(prefers-reduced-motion: reduce)");
 function drawRex(now) {
   if (page !== "main" || !rex.awake) return; const t = (now - rex.hit) / 1000, bite = t < .035 ? t / .035 : t < .07 ? 1 : Math.exp(-(t - .07) / .075), quiet = calmly.matches ? 0 : 1;
   if (now - rex.held > 110) rex.hold *= .86; const kick = rex.bite * bite, want = Math.max(kick, rex.hold); rex.jaw += (want - rex.jaw) * (want > rex.jaw ? .75 : .5); rex.lift += (kick - rex.lift) * .55;
-  const ring = Math.min(1.2, t / .55), glow = Math.max(rex.jaw, rex.hold * 1.3), flash = rex.bite * Math.exp(-t / .09), still = rex.jaw < .004 && ring >= 1.2 && rex.hold < .004; if (still) { rex.jaw = rex.lift = rex.hold = 0; rex.awake = false; }
+  const ring = Math.min(1.2, t / .55), glow = Math.min(1, rex.hold * 1.7), flash = rex.bite * Math.exp(-t / .09), still = rex.jaw < .004 && ring >= 1.2 && rex.hold < .004; if (still) { rex.jaw = rex.lift = rex.hold = 0; rex.awake = false; }
+  $("#halo").style.opacity = Math.min(1, .7 * flash + .45 * glow).toFixed(2);
   if (!rex.gl) { $("#rex img").style.transform = `scale(${1 + (.05 * rex.lift + .03 * rex.jaw) * quiet}) rotate(${rex.lean * rex.lift * quiet}deg)`; $("#rex img").style.filter = `brightness(${1 + .5 * flash}) saturate(${1 + glow})`; return; }
   // a machine without a graphics card gets fewer points, then the plain picture that moves: the sound and the rest of the window come first
   const step = now - rex.drew; rex.drew = now; if (step < 400) rex.took += (step - rex.took) * .15; if (rex.took > 45) { rex.took = 16; rex.fine /= 2; if (rex.fine < .5) { rex.gl = null; $("#rex canvas").hidden = true; $("#rex img").style.opacity = 1; return; } }
   const gl = rex.gl, c = gl.canvas, k = Math.min(rex.fine, (devicePixelRatio || 1) * scale), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", 25 * rex.jaw * quiet); u("lift", rex.lift * quiet); u("tilt", rex.lean * .022 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("ring", quiet ? ring : 1.2); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", (32 * rex.jaw - 14) * quiet); u("lift", rex.lift * quiet); u("tilt", rex.lean * .014 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("ring", quiet ? ring : 1.2); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
 // ---------------------------------------------------------------- the keyboard of the main page

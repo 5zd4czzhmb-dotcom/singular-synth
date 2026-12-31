@@ -156,6 +156,42 @@ nav .star-page{color:#ffb3a8}
 #pattern [data-tab=groove] .knob{width:70px}#pattern [data-tab=groove]{gap:12px}
 #ftype{grid-template-columns:repeat(6,1fr)}#fills .groups.last{height:104px!important}#fills .ideas{flex:2 1 520px!important}#fsuggest{display:flex;gap:7px;align-items:center;flex:1}#fsuggest .hint{width:92px;font-size:12.5px}#fsuggest button{flex:1;text-transform:none;letter-spacing:0;min-height:44px;padding:0 8px;line-height:1.2}#fsuggest b{display:block;font-size:14px}#fsuggest small{font-size:12px;color:var(--dim)}
 #pstyle button{font-size:12.5px;padding:0 5px;letter-spacing:0}#pstyle,#pshow{gap:5px}#pshow button{font-size:12.5px;padding:0 8px}.filters{gap:7px!important;flex-wrap:wrap}.filters select{height:32px;font-size:12.5px;padding:0 4px}#pshow{flex:1 0 100%!important}#pcategory{flex:1}.filters #pkeep{font-size:12px;padding:0 10px}.what i{float:left;margin:8px 10px 0 0}#psavealso{display:flex;flex-wrap:wrap;gap:5px}#psavealso::before{content:"It also fits";font-size:12.5px;color:var(--dim);flex:1 0 100%}#psavealso button{min-height:26px;font-size:11.5px;letter-spacing:0;padding:0 8px;border-radius:13px}
+/* the main page: one skull, whole, in its lair, and everything else around it */
+#stage{isolation:isolate}
+#beast{--s:.86;position:absolute;left:0;top:111px;width:1344px;height:556px;z-index:-1;transform:scale(var(--s));transform-origin:50% 0;pointer-events:none}
+#beast i{position:absolute;inset:0}#scene{background:url(ART_SCENE) 0 0/100% 100%;-webkit-mask:linear-gradient(transparent,#000 9%,#000 80%,transparent),linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(transparent,#000 9%,#000 80%,transparent),linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
+#halo{background:radial-gradient(closest-side,transparent 38%,#d81e2866 60%,transparent);mix-blend-mode:screen;opacity:0;left:200px!important;right:200px!important;top:-40px!important;bottom:-40px!important}
+#rex{left:437px;top:0;width:470px;height:556px;margin:0}
+body:not(.phone) .trio{height:408px;justify-content:space-between}body:not(.phone) .trio>article{width:372px;padding:15px 20px 18px;gap:10px}body:not(.phone) .trio>article canvas{flex:1;height:auto;min-height:0}.trio article .strip{width:226px}
+.trio .knob svg{width:62px;height:62px}
+/* styles: a row of plates, the chosen one lit by its lamp and a bone edge */
+#styles button[aria-pressed=true]{background:linear-gradient(#3a3233,#1d1819);box-shadow:inset 0 1px 0 #8d8072,0 0 0 1px #a8977f;color:#fff}
+nav button[aria-current=page]{background:linear-gradient(#1a1718,#332b2b);box-shadow:inset 0 -3px 0 var(--bone);color:#fff}
+#play{background:linear-gradient(#3a3536,#1f1c1d);box-shadow:inset 0 1px 0 #7a6f6b,0 0 0 1px #6a5d56}#play[aria-pressed=true]{background:linear-gradient(#d8434b,#8c1d26);color:#fff;box-shadow:inset 0 1px 0 #ff9a9a,0 0 0 1px #c23a42,0 0 18px #e0353f88}
+.rail button[aria-pressed=true]{background:linear-gradient(#4a4140,#2c2626);box-shadow:inset 0 1px 0 #a39482,inset 0 0 0 1px #6f6256;text-shadow:none}
+.open{background:linear-gradient(#2e2b2c,#1a1819);box-shadow:inset 0 1px 0 #5a5253,0 0 0 1px #433b3c}.open:hover{background:linear-gradient(#3a3536,#221f20)}
+/* the altar: what is heard, and the four things that change it */
+.altar{--b:62px!important;height:110px;flex:none;justify-content:center;padding:12px 22px 14px}.altar .row{gap:14px}
+.duo{flex:1;gap:6px;justify-content:space-around}.duo .knob{width:auto;display:grid;grid-template-columns:82px 84px;column-gap:8px;align-items:center;justify-items:start}.duo .knob svg{width:82px;height:82px;grid-row:1/3;border-radius:50%}
+.duo .knob span{align-self:end;white-space:normal;line-height:1.1;font-size:13px;color:#d3c7ba}.duo .knob b{align-self:start;font-size:19px;line-height:1.25}
+.duo svg,.duo .knob{position:relative}.duo .knob::before{content:"";position:absolute;left:0;top:0;width:82px;height:82px;border-radius:50%;background:repeating-conic-gradient(from 225deg,#a8977f 0 1.6deg,transparent 1.6deg 27deg);-webkit-mask:radial-gradient(closest-side,transparent 91%,#000 92%),conic-gradient(from 224deg,#000 0 273deg,transparent 0);-webkit-mask-composite:source-in;mask:radial-gradient(closest-side,transparent 91%,#000 92%),conic-gradient(from 224deg,#000 0 273deg,transparent 0);mask-composite:intersect}
+.core{width:520px;flex:none;display:flex;flex-direction:column;gap:8px}.core .pick b{font-size:18px;line-height:1.15;padding:2px 0}.core small{display:block;font-size:12px;color:var(--dim);font-weight:500}
+.core .do{flex-direction:row;width:auto;gap:8px}.core .do button{min-height:38px;flex:none;width:132px;font-size:14.5px}.core #fit{flex:1;height:38px;width:auto}.core #fitn{width:34px;height:34px;font-size:13px}body:not(.easy) .core #fitwhy{display:none}
+.sequence{padding:11px 19px 13px;gap:6px}#sqmore{min-height:32px;font-size:12.5px;padding:0 10px}.sqbar{position:relative}.sqbar .console{height:40px}.sqbar .level{height:36px;width:28px}.sqbar .level canvas{width:26px}.sqbar #db{display:none}
+#sqextra{position:absolute;z-index:3;right:20px;top:58px;display:flex;align-items:center;gap:16px;padding:10px 16px;border-radius:6px;background:#1a1617;box-shadow:0 0 0 1px #6f6256,0 10px 26px #000}
+#main.creating .altar{display:none}
+.duo .knob::after{content:"";position:absolute;left:20.5px;top:20.5px;width:41px;height:41px;border-radius:50%;pointer-events:none;mix-blend-mode:overlay;background:conic-gradient(#fff9,#0009 14%,#fff7 30%,#000a 46%,#fff8 60%,#0009 76%,#fff6 88%,#fff9)}
+/* easy: the skull takes the page */
+.easy nav,.easy #abs{visibility:hidden}.easy:not(.phone) .trio,.easy:not(.phone) .sequence{display:none}
+.easy:not(.phone) #beast{--s:1.12;top:112px}.easy:not(.phone) #scene{-webkit-mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent),linear-gradient(#000,#000);mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent),linear-gradient(#000,#000)}
+.easy:not(.phone) .altar{border:0;border-image:none;box-shadow:none;height:auto;flex:1;padding:0;position:static;isolation:auto;justify-content:flex-end}
+.easy:not(.phone) .altar .row{justify-content:center}
+.easy:not(.phone) .core{width:800px;border:1px solid transparent;border-image:url(ART_FRAME) 78 fill/70px;box-shadow:0 8px 20px #000c;padding:18px 26px 22px;gap:12px}
+.easy .core .pick b{font-size:27px;padding:7px 0}.easy .core .pick small{font-size:14.5px}.easy .core .arrow{width:62px}.easy .core .arrow svg{width:22px;height:22px}
+.easy .core .do button{min-height:58px;font-size:19px;width:176px}.easy .core #fit{height:58px}.easy .core #fitn{width:50px;height:50px;font-size:19px}.easy .core #fit b{font-size:16px}.easy .core #fit small{font-size:13px}
+.easy:not(.phone) .duo{position:absolute;top:150px;height:500px;width:250px;flex-direction:column;align-items:center;justify-content:space-evenly}.easy:not(.phone) .duo:first-child{left:52px}.easy:not(.phone) .duo:last-child{right:52px}
+.easy:not(.phone) .duo .knob{display:flex;width:200px}.easy .duo .knob svg{width:158px;height:158px;background:radial-gradient(closest-side,#0b0809f2 88%,#0b080900)}.easy .duo .knob::before{width:158px;height:158px;left:21px}
+.easy .duo .knob::after{width:79px;height:79px;left:60.5px;top:39.5px}.easy .duo .knob span{font-size:16px;color:var(--bone);text-shadow:0 1px 3px #000,0 0 12px #000;align-self:center;margin-top:4px}.easy .duo .knob b{font-size:24px;align-self:center;text-shadow:0 1px 3px #000,0 0 12px #000}
 /* phones: one column that scrolls, no scaling */
 .phone{overflow:auto;overflow-anchor:none;-webkit-overflow-scrolling:touch}
 .phone #stage{background:#0b090a;position:relative;width:auto;height:auto;min-height:100%;transform:none!important}

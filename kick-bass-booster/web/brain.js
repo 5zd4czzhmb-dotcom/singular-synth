@@ -20,7 +20,7 @@ function setStyle(id) {
   if (names.style !== id) freshStyle(id); const p = bank("pair").find((q) => q.style === id); if (locked("kick") && locked("bass") || !p) { remember(styleLabel(id)); names.style = id; label(); refresh(); showPresets(); } else loadPreset(p); names.style = id; label(); showBrain();
 }
 function freshStyle() { made.style = ""; best.key = ""; }
-function setEasy(easy) { names.view = easy ? "easy" : "pro"; label(); showBrain(); drawn = ""; sqStale = true; showKeyboard(); showPattern(); }
+function setEasy(easy) { if (easy && page !== "main") go("main"); names.view = easy ? "easy" : "pro"; label(); showBrain(); drawn = ""; sqStale = true; showKeyboard(); showPattern(); }
 
 // ---------------------------------------------------------------- macros and morphs: the same sums as Scene.cpp, which is what sounds
 let scene = { routes: [[], [], [], []], kick: null, bass: null }; const MACROS = ["w_kick", "w_bass", "w_groove", "w_energy"];
@@ -176,7 +176,7 @@ function loopSpot() { const m = heard?.moments[smart.spot]; if (circling) { circ
 // ---------------------------------------------------------------- around the pages
 function buildBrain() {
   scene = scene.routes.some((l) => l.length) ? scene : sceneFrom(sounds.scene); for (const b of $$("[data-lock]")) b.onclick = () => lock(b.dataset.lock);
-  seg("#abs", [["A", "A"], ["B", "B"]], useAB); seg("#view", [["Easy", "easy"], ["Pro", "pro"]], (v) => setEasy(v === "easy")); $("#hopen").onclick = () => showHistory(); $("#hclose").onclick = () => showHistory(false); $("#hsave").onclick = quickSave;
+  seg("#abs", [["A", "A"], ["B", "B"]], useAB); seg("#view", [["Easy", "easy"], ["Pro", "pro"]], (v) => setEasy(v === "easy")); $("#hopen").onclick = () => showHistory(); $("#sqmore").onclick = () => { const box = $("#sqextra"); box.hidden = !box.hidden; $("#sqmore").setAttribute("aria-expanded", !box.hidden); }; $("#hclose").onclick = () => showHistory(false); $("#hsave").onclick = quickSave;
   $("#macros").onclick = () => { assigning = 0; showAssign(); }; seg("#awhich", ["Kick character", "Bass character", "Groove", "Energy"].map((n, k) => [n, k]), (k) => { assigning = k; showAssign(); }); $("#aclose").onclick = () => { assigning = -1; showAssign(); };
   $("#fit").onclick = () => go("mix"); $("#gosmart").onclick = () => { go("mix"); runSmart(); }; $("#generate").onclick = () => openCreate(!creating); $("#cclose").onclick = () => openCreate(false); $("#cgo").onclick = generate;
   seg("#cwhat", MAKES.map(([n, v]) => [n, v]), (v) => { wish.what = v; showCreate(); }); for (const [id, name] of WISHES) $("#cwish").append(new WishKnob({ id, name, unit: "%", min: id === "variation" ? 0 : -1, max: 1, def: id === "variation" ? .4 : 0, curve: 0 }, true, name).e); option($("#ctype"), -1, "Any bass"); P[index.b_type].choices.slice(0, 7).forEach((n, k) => option($("#ctype"), k, `${n} bass`)); $("#ctype").onchange = (e) => { wish.type = +e.target.value; };
