@@ -1,9 +1,13 @@
 :root {
   --bg: #0d1114; --panel-a: #252c31; --panel-b: #1a2025; --edge: #3a454b; --edge-hi: #566369; --well: #0f161a;
-  --mint: #5ff0b6; --green: #62e08a; --blue: #58b4e8; --violet: #8f84e8; --text: #e6eeec; --muted: #9babab; --warn: #ffc06a;
+  --mint: #5ff0b6; --pale: #c9ffe6; --deep: #1f4b3e; --deeper: #16302a; --halo: #5ff0b699; --haze: #5ff0b62e; --blue: #62b8f2; --violet: #a596ff; --text: #e6eeec; --muted: #9babab; --warn: #ffc06a;
   --cond: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif; --r: 9px; --gap: 12px;
   color-scheme: dark;
 }
+/* What a colour means: green makes the sound, blue moves it, violet bends it. A panel takes the colour of its role by redefining the accent. */
+.hue-snd { --mint: #5ff0b6; --pale: #c9ffe6; --deep: #1f4b3e; --deeper: #16302a; --halo: #5ff0b699; --haze: #5ff0b62e; }
+.hue-mod { --mint: #62b8f2; --pale: #d3edff; --deep: #1f4259; --deeper: #17303f; --halo: #62b8f299; --haze: #62b8f22e; }
+.hue-psy { --mint: #a596ff; --pale: #e6e0ff; --deep: #3a3168; --deeper: #292349; --halo: #a596ff99; --haze: #a596ff33; }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 500 15px/1.35 Barlow, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -44,7 +48,7 @@ main:not([data-view="osc"]) .skull { height: 74px; overflow: hidden; margin-bott
 
 .tabs { display: flex; background: #141a1e; border-top: 1px solid var(--edge); padding: 0 max(2px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(2px, env(safe-area-inset-left)); }
 .tabs button { flex: 1; min-width: 0; height: 52px; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--muted); font: 600 11.5px/1 var(--cond); letter-spacing: .02em; border-top: 2px solid transparent; margin-top: -1px; }
-.tabs [aria-current] { color: var(--mint); border-color: var(--mint); background: linear-gradient(#5ff0b61c, transparent); }
+.tabs [aria-current] { color: var(--mint); border-color: var(--mint); background: linear-gradient(var(--haze), transparent); }
 
 .dock { background: linear-gradient(#20272c, #171d21); border-top: 1px solid var(--edge); }
 .dock-tabs { display: flex; padding: 0 6px; } .dock-tabs button { flex: 1; height: 40px; color: var(--muted); font: 600 14px var(--cond); }

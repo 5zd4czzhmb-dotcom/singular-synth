@@ -4,6 +4,7 @@ import { P, idx, viewOsc, viewTable } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Icon, Pod, Row, Stepper, Toggle } from "../ui/controls";
+import { tables } from "../state/tables";
 import { TableBrowser, TablePick, type Side } from "./Tables";
 import { DropHint, WavetableEditor, slotFor, useDrop } from "./Wavetable";
 import { ridges } from "../ui/art";
@@ -45,24 +46,64 @@ function Ratio({ o }: { o: number }) {
 }
 const WavePick = ({ o }: { o: number }) => { const [wave, setWave] = useParam(`osc${o}.wave`), names = P[idx(`osc${o}.wave`)].choices!; return <div className="wave-pick" role="radiogroup" aria-label="Waveform">{WAVES.map((d, k) => <button key={k} role="radio" aria-checked={wave === k} aria-label={names[k]} title={names[k]} onClick={() => setWave(k)}><svg viewBox="0 0 24 24"><path d={d} /></svg></button>)}</div>; };
 
-function OscPod({ o }: { o: number }) {
+// ---- the parts of an oscillator that fold away while the sound does not use them
+type Part = "table" | "warp" | "fm";
+const PARTS: Record<Part, string[]> = { table: ["position", "tablemix"], warp: ["shape", "shapeamt", "fold", "pw"], fm: ["source", "sync", "fm", "pm", "am", "ring"] };
+const folds: { of: unknown; open: Record<string, boolean> } = { of: null, open: {} }; // what was opened or closed by hand, for the preset being played
+const got = (o: number, f: string) => store.get(idx(`osc${o}.${f}`));
+const moved = (o: number, ...f: string[]) => { const to = f.map((n) => idx(`osc${o}.${n}`)); return store.routes().some((r) => to.includes(r.dst)); };
+function uses(o: number, part: Part) {
+  if (part === "table") return got(o, "wave") === 6;
+  if (part === "warp") return got(o, "shape") > 0 || got(o, "fold") > 0.001 || got(o, "wave") === 4 || got(o, "wave") === 5 || moved(o, "shapeamt", "fold");
+  return ["fm", "pm", "am", "ring", "sync"].some((f) => got(o, f) > 0.001) || moved(o, "fm", "pm", "am", "ring");
+}
+function isOpen(o: number, part: Part) {
+  if (folds.of !== store.preset) { folds.of = store.preset; folds.open = {}; }
+  const k = o + part, use = got(o, "on") > 0.5 && uses(o, part);
+  if (use && part !== "table") folds.open[k] ??= true; // stays open when a knob comes back to zero under the hand
+  return folds.open[k] ?? use;
+}
+const pc = (v: number) => Math.round(v * 100) + "%";
+function summary(o: number, part: Part) {
+  if (part === "table") return got(o, "wave") === 6 ? tables.playing(o, "tableA") : "Not used";
+  if (part === "warp") { const w = got(o, "shape"); return [w > 0 && `${P[idx(`osc${o}.shape`)].choices![w]} ${pc(got(o, "shapeamt"))}`, got(o, "fold") > 0.001 && `Fold ${pc(got(o, "fold"))}`].filter(Boolean).join(", ") || "Off"; }
+  return [["fm", "FM"], ["pm", "PM"], ["am", "AM"], ["ring", "Ring"]].filter(([f]) => got(o, f) > 0.001).map(([f, n]) => `${n} ${pc(got(o, f))}`).concat(got(o, "sync") > 0.5 ? ["Sync"] : []).join(", ") || "Off";
+}
+const TITLES: Record<Part, string> = { table: "Wavetable", warp: "Warp & fold", fm: "FM, ring & sync" };
+type Folding = { open: Record<Part, boolean>; toggle: (p: Part) => void };
+function useFolds(list: number[]): Folding[] {
+  const [, again] = useState(0); useTopic("preset"); useTopic("mods"); useTopic("tables");
+  for (const o of [1, 2, 3]) for (const f of ["on", "wave", ...PARTS.warp, ...PARTS.fm]) useTopic("p" + idx(`osc${o}.${f}`));
+  return list.map((o) => ({ open: { table: isOpen(o, "table"), warp: isOpen(o, "warp"), fm: isOpen(o, "fm") }, toggle: (p) => { folds.open[o + p] = !isOpen(o, p); again((n) => n + 1); } }));
+}
+
+function OscPod({ o, fold }: { o: number; fold: Folding }) {
   const id = (f: string) => `osc${o}.${f}`, wide = useWide();
   const [wave] = useParam(id("wave")), [shape] = useParam(id("shape")), [uni] = useParam(id("unison"));
   const [draw, setDraw] = useState<{ slot: number; file?: File } | null>(null), open = (file?: File) => setDraw({ slot: slotFor(o), file }), [browse, setBrowse] = useState<Side | null>(null), edit = () => { setBrowse(null); open(); }, drop = useDrop(open), wt = wave === 6;
   const editor = draw !== null ? <WavetableEditor slot={draw.slot} file={draw.file} osc={o} onClose={() => setDraw(null)} onBrowse={() => { setDraw(null); setBrowse("tableA"); }} /> : browse && <TableBrowser osc={o} side={browse} onClose={() => setBrowse(null)} onStudio={edit} />;
-  const pick = (side: Side) => <TablePick osc={o} side={side} label={side === "tableA" ? "Table A" : "Table B"} onOpen={() => setBrowse(side)} />;
-  if (wide) return (
-    <Pod title={`Oscillator ${o}`} on={id("on")} className="osc" drop={drop.props}>
-      <DropHint show={drop.over} />
-      <div className="osc-top"><WaveView o={o} /><div className="osc-tune"><Stepper id={id("octave")} label="Oct" /><Stepper id={id("coarse")} label="Semi" /><Stepper id={id("unison")} label="Uni" /></div></div>
-      <WavePick o={o} />
-      <div className="cells7"><Knob id={id("level")} /><Knob id={id("pan")} /><Knob id={id("fine")} /><Knob id={id("detune")} idle={uni < 2} title="Needs two or more unison voices" /><Knob id={id("spread")} idle={uni < 2} title="Needs two or more unison voices" /><Knob id={id("phase")} label="Phase" /><Knob id={id("phaserand")} label="Rnd Phase" title="0%: every note starts at the same phase, for a steady sub and kick" /></div>
-      <div className="lane3"><div className={"pair" + (wt ? "" : " idle")}>{pick("tableA")}{pick("tableB")}</div><Knob id={id("position")} label="WT Pos" idle={!wt} title="Wavetable position" /><Knob id={id("tablemix")} label="A/B Morph" idle={!wt} title="Morph from table A to table B" /><button className="from-sample" title="Wavetable studio: draw, compute, layer, or cut a sample into frames. You can also drop a file anywhere on this oscillator." aria-label="Wavetable studio" onClick={edit}><Icon name="draw" />Studio</button></div>
-      <div className="lane3"><div className="pair"><Choice id={id("shape")} label="Warp" /></div><Knob id={id("shapeamt")} label="Warp Amt" idle={shape === 0} /><Knob id={id("fold")} label="Fold" /><Knob id={id("pw")} label="Width" idle={wave !== 4 && wave !== 5} title="Pulse width" /></div>
-      <div className="lane3 fm"><div className="pair"><Choice id={id("source")} label="FM from" /><Toggle id={id("sync")} label="Sync" /></div><Ratio o={o} /><Knob id={id("fm")} label="FM Depth" /><Knob id={id("pm")} label="PM" /><Knob id={id("am")} label="AM" /><Knob id={id("ring")} label="Ring" /></div>
-      {editor}
-    </Pod>
-  );
+  const pick = (side: Side) => <TablePick osc={o} side={side} label={side === "tableA" ? "Table A" : "Table B"} short={wide} onOpen={() => setBrowse(side)} />;
+  const pulse = wave === 4 || wave === 5, voices = uni > 1 || moved(o, "detune", "spread");
+  const unison = voices && <><Knob id={id("detune")} idle={uni < 2} title="Needs two or more unison voices" /><Knob id={id("spread")} idle={uni < 2} title="Needs two or more unison voices" /></>;
+  /** the line that opens a part, and closes it again */
+  const line = (p: Part) => <button className="fold-line" aria-expanded={fold.open[p]} aria-label={`${TITLES[p]} of oscillator ${o}`} onClick={() => fold.toggle(p)}><Icon name={fold.open[p] ? "up" : "down"} /><b>{TITLES[p]}</b>{!fold.open[p] && <span>{summary(o, p)}</span>}</button>;
+  if (wide) {
+    const studio = <button className="from-sample" title="Wavetable studio: draw, compute, layer, or cut a sample into frames. You can also drop a file anywhere on this oscillator." aria-label="Wavetable studio" onClick={edit}><Icon name="draw" />Studio</button>;
+    return (
+      <Pod title={`Oscillator ${o}`} on={id("on")} className="osc" drop={drop.props}>
+        <DropHint show={drop.over} />
+        <div className="osc-top"><WaveView o={o} /><div className="osc-tune"><Stepper id={id("octave")} label="Octave" /><Stepper id={id("coarse")} label="Semitones" /><Stepper id={id("unison")} label="Unison" /></div></div>
+        <WavePick o={o} />
+        <div className="osc-main"><Knob id={id("level")} /><Knob id={id("pan")} /><Knob id={id("fine")} />{unison}<Knob id={id("phase")} label="Phase" /><Knob id={id("phaserand")} label={voices ? "Rnd Ph." : "Rnd Phase"} title="Random phase. 0%: every note starts at the same phase, for a steady sub and kick" /></div>
+        <div className="parts">
+          {fold.open.table ? <div className="tray wt-tray"><div>{line("table")}{pick("tableA")}{pick("tableB")}</div><Knob id={id("position")} label="WT Pos" idle={!wt} title="Wavetable position" /><Knob id={id("tablemix")} label="A/B Morph" idle={!wt} title="Morph from table A to table B" />{studio}</div> : <div className="folded">{line("table")}{studio}</div>}
+          {fold.open.warp ? <div className="tray"><div>{line("warp")}<Choice id={id("shape")} label="Warp" /></div>{shape > 0 && <Knob id={id("shapeamt")} label="Amount" />}<Knob id={id("fold")} label="Fold" />{pulse && <Knob id={id("pw")} label="Width" title="Pulse width" />}</div> : <div className="folded">{line("warp")}</div>}
+          {fold.open.fm ? <div className="tray fm"><div>{line("fm")}<Choice id={id("source")} label="FM from" /><Toggle id={id("sync")} label="Sync" /></div><Ratio o={o} /><Knob id={id("fm")} label="FM Depth" /><Knob id={id("pm")} label="PM" /><Knob id={id("am")} label="AM" /><Knob id={id("ring")} label="Ring" /></div> : <div className="folded">{line("fm")}</div>}
+        </div>
+        {editor}
+      </Pod>
+    );
+  }
   return (
     <Pod title={`Oscillator ${o}`} on={id("on")} className="osc" drop={drop.props}>
       <DropHint show={drop.over} />
@@ -74,14 +115,12 @@ function OscPod({ o }: { o: number }) {
       </div>}
       <div className="two"><button className="soft import" onClick={() => setBrowse("tableA")}><Icon name="open" />Wavetables</button><button className="soft import" onClick={edit}><Icon name="draw" />Studio & samples</button></div>
       {editor}
+      <Row><Knob id={id("level")} size="l" /><Knob id={id("pan")} size="l" /><Knob id={id("fine")} size="l" /></Row>
       <Row className="steppers"><Stepper id={id("octave")} /><Stepper id={id("coarse")} /><Stepper id={id("unison")} /></Row>
-      <Row><Knob id={id("level")} size="l" /><Knob id={id("pan")} /><Knob id={id("fine")} /><Knob id={id("pw")} label="Pulse W." /></Row>
-      <Row><Knob id={id("detune")} /><Knob id={id("spread")} /><Knob id={id("phase")} /><Knob id={id("phaserand")} label="Rnd Phase" /></Row>
-      <h3>Shape the wave</h3>
-      <Row><Choice id={id("shape")} label="Warp" /><Knob id={id("shapeamt")} label="Amount" /><Knob id={id("fold")} label="Wavefold" /></Row>
-      <h3>Modulate with another source</h3>
-      <Row><Choice id={id("source")} label="Source" /><Ratio o={o} /><Toggle id={id("sync")} /></Row>
-      <Row><Knob id={id("fm")} label="FM Depth" /><Knob id={id("pm")} /><Knob id={id("am")} /><Knob id={id("ring")} /></Row>
+      <Row>{unison}<Knob id={id("phase")} /><Knob id={id("phaserand")} label="Rnd Phase" /></Row>
+      <div className="part">{line("warp")}{fold.open.warp && <div><Row><Choice id={id("shape")} label="Warp" />{shape > 0 && <Knob id={id("shapeamt")} label="Amount" />}<Knob id={id("fold")} label="Wavefold" />{pulse && <Knob id={id("pw")} label="Pulse W." />}</Row></div>}</div>
+      <div className="part">{line("fm")}{fold.open.fm && <div><Row><Choice id={id("source")} label="Source" /><Ratio o={o} /><Toggle id={id("sync")} /></Row>
+        <Row><Knob id={id("fm")} label="FM Depth" /><Knob id={id("pm")} /><Knob id={id("am")} /><Knob id={id("ring")} /></Row></div>}</div>
     </Pod>
   );
 }
@@ -93,9 +132,11 @@ const TunePod = () => <Pod title="Voice"><Row><Knob id="voice.pitch" /><Knob id=
 export function OscView() {
   const wide = useWide(), [sel, setSel] = useState(1);
   for (const o of [1, 2, 3]) useTopic("p" + idx(`osc${o}.on`));
-  if (wide) return <div className="rack osc-rack"><OscPod o={1} /><OscPod o={2} /><OscPod o={3} /><div className="column"><SubPod /><NoisePod /><TunePod /></div></div>;
+  // the three oscillators share their heights, so that the same knob stays on the same line
+  const fold = useFolds([1, 2, 3]), most = Math.max(...fold.map((f) => +f.open.table + +f.open.warp + +f.open.fm));
+  if (wide) return <div className={"rack osc-rack open" + most}>{[1, 2, 3].map((o) => <OscPod key={o} o={o} fold={fold[o - 1]} />)}<div className="column"><SubPod /><NoisePod /><TunePod /></div></div>;
   return <>
     <div className="subtabs" role="tablist">{["Osc 1", "Osc 2", "Osc 3", "Sub & noise"].map((n, k) => <button key={n} role="tab" aria-selected={sel === k + 1} onClick={() => setSel(k + 1)}>{k < 3 && <i className={store.get(idx(`osc${k + 1}.on`)) > 0.5 ? "lit" : ""} />}{n}</button>)}</div>
-    {sel <= 3 ? <OscPod key={sel} o={sel} /> : <><SubPod /><NoisePod /><VoicePod /></>}
+    {sel <= 3 ? <OscPod key={sel} o={sel} fold={fold[sel - 1]} /> : <><SubPod /><NoisePod /><VoicePod /></>}
   </>;
 }

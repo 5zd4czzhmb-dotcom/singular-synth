@@ -56,7 +56,7 @@ function Trace() {
   const past = useRef<[number, number][]>([]), [on] = useParam("psy.on");
   const ref = useCanvas((c, w, h) => {
     grid(c, w, h, 8, 3); const p = past.current; if (on > 0.5 && audio.running && audio.meta(9) > 0) p.push([audio.meta(9), audio.meta(10)]); while (p.length > 420) p.shift();
-    [COLORS.alt, COLORS.osc].forEach((color, k) => { c.beginPath(); p.forEach((v, i) => c[i ? "lineTo" : "moveTo"](w - (p.length - i) * (w / 420), h - 5 - clamp((v[1 - k] - 0.25) / 0.65, 0, 1) * (h - 10))); c.strokeStyle = on > 0.5 ? color : "#41504f"; c.lineWidth = 1.8; c.shadowColor = color; c.shadowBlur = on > 0.5 ? 6 : 0; c.stroke(); c.shadowBlur = 0; });
+    [COLORS.psy2, COLORS.psy].forEach((color, k) => { c.beginPath(); p.forEach((v, i) => c[i ? "lineTo" : "moveTo"](w - (p.length - i) * (w / 420), h - 5 - clamp((v[1 - k] - 0.25) / 0.65, 0, 1) * (h - 10))); c.strokeStyle = on > 0.5 ? color : "#41504f"; c.lineWidth = 1.8; c.shadowColor = color; c.shadowBlur = on > 0.5 ? 6 : 0; c.stroke(); c.shadowBlur = 0; });
   }, true, [on]);
   return <canvas ref={ref} className="well trace" role="img" aria-label="Filter movement, left and right" />;
 }
@@ -88,7 +88,7 @@ function Editor({ kind, tool }: { kind: Kind; tool: Tool }) {
   const top = 18, pad = 8;
   const ref = useCanvas((c, w, h) => {
     const step = cellsPerStep(), beats = LENGTHS[store.get(idx("warp.length"))], perBeat = CELLS / beats, cw = w / CELLS, H = h - top - pad, y = (v: number) => (time ? top + (Math.min(v, range) / range) * H : top + (1 - v) * H);
-    const on = store.get(idx("warp.on")) > 0.5 && store.get(idx(time ? "warp.timeon" : "warp.volumeon")) > 0.5, col = !on ? "#5b7672" : time ? COLORS.alt : COLORS.osc, l0 = store.get(idx("warp.loopstart")), l1 = store.get(idx("warp.loopend"));
+    const on = store.get(idx("warp.on")) > 0.5 && store.get(idx(time ? "warp.timeon" : "warp.volumeon")) > 0.5, col = !on ? "#5b7672" : time ? COLORS.psy : COLORS.psy2, l0 = store.get(idx("warp.loopstart")), l1 = store.get(idx("warp.loopend"));
     c.font = "600 11px Barlow, sans-serif"; c.textAlign = "left";
     for (let k = 0; k < CELLS; k += step) { const b = k % (perBeat * 4) === 0 ? 0.1 : k % perBeat === 0 ? 0.07 : 0.025; c.fillStyle = `rgba(140,190,180,${b})`; c.fillRect(k * cw + 0.75, top, step * cw - 1.5, H); }
     for (let k = 0; k <= 4; k++) { c.strokeStyle = "rgba(140,190,180,.12)"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, top + (k / 4) * H); c.lineTo(w, top + (k / 4) * H); c.stroke(); }
