@@ -3,6 +3,7 @@
 #include "SoundLibrary.h"
 #include "SoundMaker.h"
 #include "Updater.h"
+#include "Focus.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 /** Shows web/index.html in the system's web view and exchanges messages with it (see the end of web/app.js). Never touches the audio thread. */
@@ -21,5 +22,6 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { sendUpdate(); }
     void sendUpdate(); juce::SharedResourcePointer<Updater> updater;      // one for all the windows of the host
     VortexProcessor& processor; std::unique_ptr<juce::WebBrowserComponent> web; juce::HyperlinkButton help; std::unique_ptr<juce::FileChooser> chooser; bool ready = false;
+    HostKeyboard keyboard; bool seen = true; int waited = 0; std::vector<char> lastSnap; void sendSnap();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VortexEditor)
 };

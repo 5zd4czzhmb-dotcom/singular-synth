@@ -1,6 +1,5 @@
 #include "Editor.h"
 #include "BinaryData.h"
-#include "Focus.h"
 using namespace vortex;
 using juce::String; using juce::var;
 static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
@@ -21,7 +20,7 @@ VortexEditor::VortexEditor (VortexProcessor& p) : AudioProcessorEditor (p), proc
     else { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffeceae4)); addAndMakeVisible (help); }
     int w = processor.editorWidth, h = processor.editorHeight;       // read first: setting the limits already calls resized()
     if (w == 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userArea : juce::Rectangle<int> (1440, 900); const float k = juce::jmin (1.f, .94f * (float) area.getWidth() / 1344.f, .86f * (float) area.getHeight() / 756.f); w = juce::roundToInt (1344 * k); h = juce::roundToInt (756 * k); }
-    setResizable (true, true); getConstrainer()->setFixedAspectRatio (16.0 / 9.0); setResizeLimits (960, 540, 2880, 1620); setSize (w, juce::roundToInt (w * 9.f / 16.f)); startTimerHz (40); updater->addChangeListener (this);
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio (16.0 / 9.0); setResizeLimits (960, 540, 2880, 1620); setSize (w, juce::roundToInt (w * 9.f / 16.f)); startTimerHz (30); updater->addChangeListener (this);
 }
 VortexEditor::~VortexEditor() { stopTimer(); updater->removeChangeListener (this); processor.endGestures(); const var off (object ({ { "t", "alloff" } })); processor.event (off); }
 void VortexEditor::resized() { processor.editorWidth = getWidth(); processor.editorHeight = getHeight(); if (web) web->setBounds (getLocalBounds()); else help.setBounds (getLocalBounds().withSizeKeepingCentre (520, 34).translated (0, 60)); }
@@ -66,7 +65,9 @@ void VortexEditor::receive (const var& m) {
     }
     else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendInit(); processor.samples.takeChanged(); sendSample(); sendLibrary(); sendUpdate(); updater->check(); }
     else if (t == "update") updater->install();
-    else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
+    else if (t == "focus") { keyboard.setTyping (false); keyboard.giveBack(); }
+    else if (t == "typing") keyboard.setTyping (m["on"]);
+    else if (t == "seen") seen = true;
     else if (t == "load") { const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return; std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.loadPreset (v, m["name"].toString()); }
     else if (t == "menu") {                                         // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
         if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (m["i"])) if (auto menu = c->getContextMenuForParameter (h)) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
@@ -105,9 +106,18 @@ void VortexEditor::sound (const String& t, const var& m) {
     sendInit(); sendLibrary();
 }
 void VortexEditor::timerCallback() {
+    if (auto* peer = getPeer()) keyboard.watch (peer->getNativeHandle());
     if (! web || ! ready) return; if (processor.takeFullRefresh()) { processor.takeChangesForUi(); sendInit(); return; }
     if (processor.samples.takeChanged()) { if (const auto e = processor.samples.takeError(); e.isNotEmpty()) web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "error" }, { "text", e } })); else sendSample(); }
     if (const auto changed = processor.takeChangesForUi(); ! changed.empty()) { juce::Array<var> l; for (int i : changed) { l.add (i); l.add ((double) processor.value (i)); } web->emitEventIfBrowserIsVisible ("host", object ({ { "t", "changes" }, { "list", l } })); }
-    const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + Engine::kScope + 1> f {}; f.back() = processor.phrasePlace(); e.meters (f.data()); const int at = e.scopePos(); for (int i = 0; i < Engine::kScope; ++i) f[(size_t) (Engine::kMeters + i)] = e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed);
-    web->emitEventIfBrowserIsVisible ("snap", object ({ { "d", juce::Base64::toBase64 (f.data(), sizeof f) } }));
+    sendSnap();
+}
+/** The live picture: meters, then the last samples in 16 bits. One at a time: a window that is slow to draw, or a busy host, must never have old pictures waiting in line. Nothing is sent while nothing changes. */
+void VortexEditor::sendSnap() {
+    if (! seen && ++waited < 30) return; if (! isShowing()) return;
+    const auto& e = processor.audioEngine(); std::array<float, Engine::kMeters + 1> f {}; e.meters (f.data()); f.back() = processor.phrasePlace(); std::array<std::int16_t, Engine::kScope> x; const int at = e.scopePos(); bool quiet = true;
+    for (int i = 0; i < Engine::kScope; ++i) { const auto v = (std::int16_t) juce::roundToInt (32767 * juce::jlimit (-1.f, 1.f, e.scope()[(at + i) % Engine::kScope].load (std::memory_order_relaxed))); x[(size_t) i] = v; quiet = quiet && v == 0; }
+    if (f[0] < 1e-5f) f[0] = 0; if (f[1] < 1e-5f) f[1] = 0; std::vector<char> now (sizeof f + sizeof x); std::memcpy (now.data(), f.data(), sizeof f); std::memcpy (now.data() + sizeof f, x.data(), sizeof x);
+    if (quiet && now == lastSnap) return; lastSnap.swap (now); seen = false; waited = 0;
+    web->emitEventIfBrowserIsVisible ("snap", object ({ { "m", juce::Base64::toBase64 (f.data(), sizeof f) }, { "s", juce::Base64::toBase64 (x.data(), sizeof x) } }));
 }

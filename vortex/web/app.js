@@ -46,7 +46,8 @@ const tip = (i) => TIPS[P[i].id.replace(/^op\d_/, "")] || (/^lfo\d_/.test(P[i].i
 
 // ---------------------------------------------------------------- the engine: native or WebAssembly
 let ctx = null, send = null, queue = [], display = null, starting = null;
-const post = (m) => { if (native) native.emitEvent("msg", m); else if (send) send(m); else if (m.t === "on" || m.t === "off" || m.t === "riff" || m.t === "song") queue.push(m); };
+const moved = new Map(); let movedAt = 0; const flush = () => { clearTimeout(movedAt); movedAt = 0; moved.forEach((v, i) => native.emitEvent("msg", { t: "p", i, v })); moved.clear(); };       // a knob that turns: its last value, at most 60 times a second
+const post = (m) => { if (native) { if (m.t === "p") { moved.set(m.i, m.v); movedAt ||= setTimeout(flush, 16); return; } if (moved.size) flush(); native.emitEvent("msg", m); } else if (send) send(m); else if (m.t === "on" || m.t === "off" || m.t === "riff" || m.t === "song") queue.push(m); };
 const bytes = () => { const s = atob($("#wasm").textContent.trim()), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
 function start() {                                               // from a touch or a click: iOS needs it
   if (native) return; if (ctx && ctx.state !== "running") ctx.resume().catch(() => {}); if (starting) return starting;
@@ -216,13 +217,16 @@ function gauge(c, v) {                                           // needle of a 
   const a = -Math.PI / 2 + (v - 0.5) * 1.9; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2)); g.strokeStyle = "#17120c"; g.lineWidth = 1.7; g.stroke(); g.beginPath(); g.arc(cx, cy, w * 0.11, 0, 7); g.fillStyle = "#1a1815"; g.fill();
 }
 const loud = (x) => clamp(1 + (20 * Math.log10(x + 1e-6)) / 54, 0, 1);
-function frame() {
-  requestAnimationFrame(frame); const d = display, level = d ? Math.max(d[0], d[1]) : 0, tab = document.body.dataset.tab; tick++; if (d && tick % 2 === 0) { analyse(d); shootFilm(); }
-  if (tab === "lab") drawRoll(d); if (d) follow(d); if (tick % 2 === 0) { if (tab === "main") drawDial(d, level); else if (tab === "modulation") drawFilter(); else if (tab === "spectral") drawFilm(); else if (tab === "lfo") drawLfos(); followLinks(d); drawSteps(tab); }
+let drawn = 0, awake = 0, lastDisplay = null; const rouse = (ms = 1200) => { awake = Math.max(awake, performance.now() + ms); };
+for (const n of ["pointerdown", "pointermove", "pointerup", "keydown", "wheel", "resize"]) addEventListener(n, () => rouse(), { capture: true, passive: true });
+/** At most 30 pictures a second, whatever the screen, and none when nothing moves: the host needs the processor more than we do. */
+function frame(now) {
+  requestAnimationFrame(frame); if (now - drawn < 29) return; if (display !== lastDisplay) { lastDisplay = display; rouse(); if (native) native.emitEvent("msg", { t: "seen" }); } if (performance.now() > awake) return; drawn = now; const d = display, level = d ? Math.max(d[0], d[1]) : 0, tab = document.body.dataset.tab; tick += 2; if (d) { analyse(d); shootFilm(); }
+  if (tab === "lab") drawRoll(d); if (d) follow(d); if (tab === "main") drawDial(d, level); else if (tab === "modulation") drawFilter(); else if (tab === "spectral") drawFilm(); else if (tab === "lfo") drawLfos(); followLinks(d); drawSteps(tab);
   drawPlayhead(d ? d[10] : -1); if (!d) return;
   for (let k = 0; k < 2; k++) { const v = loud(d[k]), n = needle[k] + (v - needle[k]) * (v > needle[k] ? 0.35 : 0.12); if (Math.abs(n - needle[k]) > 0.0008) { needle[k] = n; gauge($("#gauge" + k), n); } }
   $("#limit").classList.toggle("on", d[3] > 0.01); const v = `${d[2]} voice${d[2] === 1 ? "" : "s"}`; if ($("#count").textContent !== v) $("#count").textContent = v;
-  for (let k = 0; k < OPS; k++) if (Math.abs(env[k] - d[4 + k]) > 0.004 || (d[4 + k] === 0 && env[k])) { env[k] = d[4 + k]; cards[k].meter.style.transform = `scaleX(${env[k]})`; document.querySelectorAll(`.wire.on[data-k="${k}"]`).forEach((w) => (w.style.strokeOpacity = 0.4 + 0.6 * env[k])); document.querySelectorAll(`[data-lamp="${k}"]`).forEach((l) => l.style.setProperty("--v", env[k].toFixed(2))); }
+  for (let k = 0; k < OPS; k++) if (Math.abs(env[k] - d[4 + k]) > 0.004 || (d[4 + k] === 0 && env[k])) { env[k] = d[4 + k]; cards[k].meter.style.transform = `scaleX(${env[k]})`; if (tab === "main" || tab === "synth") { document.querySelectorAll(`.wire.on[data-k="${k}"]`).forEach((w) => (w.style.strokeOpacity = 0.4 + 0.6 * env[k])); document.querySelectorAll(`[data-lamp="${k}"]`).forEach((l) => l.style.setProperty("--v", env[k].toFixed(2))); } }
 }
 
 // ---------------------------------------------------------------- sample page
@@ -354,8 +358,13 @@ function riff(on) {
 function boot(d) { P = d.params; ALGOS = d.algos; PRESETS = d.presets; ACTIONS = d.actions; ROLES = d.roles; MOODS = d.moods; SCALES = d.scales; PATTERNS = d.patterns; ROUTES = d.routes; MACRO = d.macro; SOURCES = d.sources; AREAS = d.areas; RECIPES = d.recipes; CHARACTERS = d.characters; links = Array.from({ length: LINKS }, () => [0, -1, 0]); routes = ROUTES.map((x) => [...x]); build(); }
 if (native) {
   native.addEventListener("host", (m) => { if (m.t === "init") { const first = !P.length; if (first) { boot(JSON.parse(m.table)); useTools(m.tools); useHistory(m.history); } useLab(m.phrase, m.morph); if (songOn !== !!m.songOn) { songOn = !!m.songOn; sings.forEach((f) => f()); } if (m.rate) nativeRate = m.rate; const track = opening && !first; opening = false; if (track) beforeChange(); loadAll(m.state, m.name, m.dirty, false, m); if (track) afterChange(); } else if (m.t === "made") gotMade(m.patch); else if (m.t === "phrase") gotSong(m); else if (m.t === "resampled") gotTake(m); else if (m.t === "blended") gotBlend(m.patch); else if (m.t === "sample") gotSample(m); else if (m.t === "peaks") gotPeaks(m); else if (m.t === "error") { opening = false; notice(m.text); } else if (m.t === "update") showUpdate(m); else if (m.t === "library") gotLibrary(m); else if (m.t === "changes") { for (let k = 0; k < m.list.length; k += 2) set(m.list[k], m.list[k + 1], true); if (!dirty) { dirty = true; title(); } } });
-  native.addEventListener("snap", (m) => { const s = atob(m.d), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); display = new Float32Array(b.buffer); });
-  addEventListener("pointerup", (e) => { if (!/INPUT|SELECT|OPTION/.test(e.target.tagName)) native.emitEvent("msg", { t: "focus" }); }); native.emitEvent("msg", { t: "ready" });
+  const raw = (t) => { const s = atob(t), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
+  native.addEventListener("snap", (m) => { const f = new Float32Array(raw(m.m)), x = new Int16Array(raw(m.s)), d = new Float32Array(LIVE + x.length + 1); d.set(f.subarray(0, LIVE)); for (let i = 0; i < x.length; i++) d[LIVE + i] = x[i] / 32767; d[LIVE + x.length] = f[LIVE]; display = d; });
+  native.addEventListener("host", () => rouse());
+  // the computer keyboard belongs to the host, except while a text is typed here
+  const text = (e) => !!e?.matches?.("input:not([type=range]):not([type=checkbox]):not([type=file]),textarea"), free = () => { if (!text(document.activeElement)) native.emitEvent("msg", { t: "focus" }); };
+  addEventListener("pointerdown", (e) => { const a = document.activeElement; if (text(a) && e.target !== a) a.blur(); }, true); addEventListener("focusin", (e) => { if (text(e.target)) native.emitEvent("msg", { t: "typing", on: true }); }); addEventListener("focusout", () => setTimeout(free)); addEventListener("change", () => setTimeout(free));
+  addEventListener("pointerup", (e) => { if (e.target.tagName !== "SELECT") setTimeout(free); }); addEventListener("keydown", free, true); native.emitEvent("msg", { t: "ready" });
 } else {
   boot(JSON.parse($("#table").textContent)); useTools(memory.get("vortex-create", null)); useLab(memory.get("vortex-phrase", null), memory.get("vortex-morph", null)); try { const k = JSON.parse(localStorage.getItem("vortex")); if (k?.o) loadAll(P.map((p, i) => { const v = k.o[p.id]; return isFinite(v) ? clamp(v, p.min, p.max) : p.def; }), k.name, k.dirty, false, { steps: (k.steps || []).filter((x) => x?.length >= 7), routes: k.macros?.length === 64 ? k.macros.map(([p, d]) => [id[p] ?? -1, d]) : ROUTES, links: linksIn(k.matrix) }); else choose(0); if (val[id.smp_on]) { loadDemo(); if (k?.sample && k.sample !== "Demo") notice(`« ${k.sample} » n'est pas gardé par le navigateur : recharge-le. Le sample de démonstration le remplace.`); } } catch { choose(0); } useHistory(null);
   document.addEventListener("visibilitychange", () => { if (document.hidden) { if (songOn) playSong(false); post({ t: "alloff" }); if (riffOn) riff(false); } });

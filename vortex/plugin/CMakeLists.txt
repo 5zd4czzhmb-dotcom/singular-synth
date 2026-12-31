@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Vortex VERSION 0.11.1 LANGUAGES C CXX)
+project(Vortex VERSION 0.11.2 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -57,6 +57,13 @@ if(APPLE)
   target_sources(vortex_install_test PRIVATE tests/install_test.cpp source/Updater.cpp)
   target_compile_definitions(vortex_install_test PRIVATE JucePlugin_VersionString="0.0.1" NEW_VERSION="${PROJECT_VERSION}" BUNDLE_ID="audio.vortex.synth" BUNDLE_NAME="VORTEX.vst3" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
   target_link_libraries(vortex_install_test PRIVATE juce::juce_events juce::juce_cryptography juce::juce_recommended_config_flags)
+endif()
+
+# Mac: the interface in the system's web view, who gets the keyboard, what it costs
+if(APPLE)
+  add_executable(vortex_window_test tests/window_test.mm source/Focus.mm)
+  set_source_files_properties(tests/window_test.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
+  target_link_libraries(vortex_window_test PRIVATE vortex_core "-framework AppKit" "-framework WebKit" "-framework QuartzCore")
 endif()
 
 # Loads the finished .vst3 the way a host does

@@ -62,6 +62,11 @@ jobs:
         run: $(find ../b/plugin -name "vortex_update_test*" -type f \( -name "*.exe" -o -perm -u+x \) | head -1)
       - name: Loaded like a DAW does
         run: '"$T" "$V"'
+      - name: Keyboard left to the host, cost of the window
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build ../b/plugin --config Release --parallel 4 --target vortex_window_test
+          W=$(find ../b/plugin -name vortex_window_test -type f -perm -u+x | head -1); "$W" ../b/web/plugin.html; "$W" ../b/web/plugin.html 3
       - name: Window, with a picture
         run: |
           "$T" "$V" 20 & test=$!; sleep 17
