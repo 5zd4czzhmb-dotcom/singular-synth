@@ -26,7 +26,7 @@ struct Voice {
 };
 bool needsDip (int i) {                                      // choices that would click if they changed under a sounding note
     if (i < P_ALGO) { const int f = i % op::Count; return f == op::On || f == op::Wave || f == op::Mode; }
-    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE || i == P_SPC || i == P_SPCSIZE || i == P_FXORDER || (i >= P_CRUSHCLEAN && i <= P_PLACE_LAST);
+    return i == P_ALGO || i == P_SUBWAVE || i == P_SUBOCT || i == P_FTYPE || i == P_QUALITY || i == P_SON || i == P_SREV || i == P_SLOOP || i == P_SROUTE || i == P_SPC || i == P_SPCSIZE || i == P_FXORDER || i == P_SHRED || (i >= P_CRUSHCLEAN && i <= P_PLACE_LAST);
 }
 }
 
@@ -101,10 +101,11 @@ struct Engine::Impl {
     bool ownVoice() const { if (choice (P_KICK) != NoKick && choice (P_PLAY) == Mono) return true; return choice (P_SON) && audio() != nullptr && (choice (P_PLAY) == Mono || choice (P_SMODE) == Slices); }
     void swapSample() { if (! pending) return; pending = false; retired = sample; sample = next; next = nullptr; for (auto& v : voices) v.reading = false; if (sample) setSlices (sample->slices.data(), (int) sample->slices.size()); playhead = -1; }
     void setSlices (const int* s, int n) { const auto* a = audio(); const int frames = a ? a->frames : 0; sliceCount = 1; slices[0] = 0; for (int i = 0; i < n && sliceCount < kMaxSlices; ++i) if (s[i] > slices[(size_t) sliceCount - 1] && s[i] < frames) slices[(size_t) sliceCount++] = s[i]; }
+    bool fromNote() const { return choice (P_MSTART) == WithNote || choice (P_SHRED); }
     void on (int note, float vel) {
         if (note < 0 || note > 127) return; if (vel <= 0) { off (note); return; }
         if (const int kicks = (int) target[P_KICK]; kicks != NoKick) { if (kicks == OnKeys && note < 24) { strikeKick (0); return; } const double at = mutation.position(); if (at - lowSince > 4 || at < lowSince) { lowestBefore = lowest; lowest = -1; lowSince = at; } if (lowest < 0 || note < lowest) lowest = note; }
-        if (! sounding()) { spectral.firstNote(); settle(); mutation.firstNote (choice (P_MSTART) == WithNote); } else if (choice (P_MSTART) == WithNote) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
+        if (! sounding()) { spectral.firstNote(); settle(); mutation.firstNote (fromNote()); } else if (fromNote()) { bool down = false; for (auto& v : voices) down |= v.active() && (v.held || v.sustained); if (! down) mutation.firstNote (true); }
         const float from = lastPitch; lastPitch = (float) note;
         if (choice (P_PLAY) != Poly) {
             for (int i = 0; i < stackSize; ++i) if (stack[(size_t) i] == note) { std::copy (stack.begin() + i + 1, stack.begin() + stackSize, stack.begin() + i); --stackSize; break; }
@@ -316,7 +317,7 @@ struct Engine::Impl {
         // level, and the fade of a stolen voice
         const float f0 = v.fade; if (v.fadeStep < 0) v.fade = std::max (0.f, v.fade + v.fadeStep * (float) n);
         for (int i = 0; i < m; ++i) { const float g = velAmp * (f0 + (v.fade - f0) * (float) (i + 1) * inv); bufL[(size_t) i] += g * L[(size_t) i]; bufR[(size_t) i] += g * R[(size_t) i]; }
-        v.fresh = false; const bool waits = choice (P_MRETRIG) && choice (P_MON) && (v.held || v.sustained) && v.fadeStep >= 0;       // a held note stays for the next step
+        v.fresh = false; const bool waits = ((choice (P_MRETRIG) && choice (P_MON)) || choice (P_SHRED)) && (v.held || v.sustained) && v.fadeStep >= 0;       // a held note stays for the next step
         if (v.fade <= 0 || ! (alive || waits)) v = Voice {};
     }
 
@@ -338,7 +339,8 @@ struct Engine::Impl {
         const float quick = 1 - std::exp (-dt / .0012f); if (commonLinks > 0) lay (voiceLinks, voiceLinks + commonLinks, read (last), push, was, false, quick);
         const int stages = choice (P_QUALITY), os = 1 << stages, m = n * os; std::fill_n (bufL.begin(), m, 0.f); std::fill_n (bufR.begin(), m, 0.f);
         int mask = 0; for (int o = 0; o < kOps; ++o) if (choice (opParam (o, op::On))) mask |= 1 << o;
-        const Mutation::Settings cutting { choice (P_MON) > 0, p (P_MMIX), p (P_MAMT), p (P_MCHANCE), p (P_MCHAOS), choice (P_MLEN), choice (P_MRATE), p (P_MSWING), p (P_MHUMAN), p (P_MSMOOTH), p (P_MLOW), p (P_MDECAY), p (P_MRISE), p (P_MWIDTH), p (P_MSHIFT), p (P_MRES), p (P_MSWEEP), choice (P_MNOTES) > 0, choice (P_MRETRIG) > 0, p (P_BLO), p (P_BHI) };
+        const bool shreds = choice (P_SHRED) > 0; Mutation::Settings cutting { shreds || choice (P_MON) > 0, p (P_MMIX), p (P_MAMT), p (P_MCHANCE), p (P_MCHAOS), choice (P_MLEN), choice (P_MRATE), p (P_MSWING), p (P_MHUMAN), p (P_MSMOOTH), p (P_MLOW), p (P_MDECAY), p (P_MRISE), p (P_MWIDTH), p (P_MSHIFT), p (P_MRES), p (P_MSWEEP), shreds || choice (P_MNOTES) > 0, shreds || choice (P_MRETRIG) > 0, p (P_BLO), p (P_BHI) };
+        if (shreds) { const auto lane = [&] (int i, bool shaped) { return Shred::Lane { p (i), kShredLengths[choice (i + 1)], shaped ? choice (i + 2) : 0, choice (i + (shaped ? 3 : 2)) }; }; cutting.shred = { true, choice (P_SHKEEP) > 0, p (P_SHCUT), p (P_SHMOVE), choice (P_SHNUMBER), 1 << choice (P_SHBARS), choice (P_SHTAKE), p (P_SHNOTES), p (P_MSWING), p (P_MHUMAN), lane (P_SHTONE, true), lane (P_SHFM, true), lane (P_SHBAND, false) }; }
         const auto live = mutation.begin (n, cutting); stepFm += (1 - std::exp (-dt / .0015f)) * (live.fm - stepFm); if (std::abs (stepFm - live.fm) < 1e-4f) stepFm = live.fm; stepPitch = live.pitch; if (live.fired) again();
         int alive = 0; float env[kOps] {}; uint64_t newest = 0;
         for (auto& v : voices) if (v.active()) { if (v.age > newest) newest = v.age; }
@@ -420,7 +422,7 @@ void Engine::allNotesOff() { d->allOff(); }
 void Engine::panic() { d->reset(); if (d->pending && d->retired == nullptr) d->swapSample(); }
 void Engine::render (float* L, float* R, int n) { while (n > 0) { const int k = std::min (n, kChunk); d->chunk (L, R, k); L += k; R += k; n -= k; } }
 int Engine::activeVoices() const { return d->count; }
-void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; o[5 + kOps] = d->mutation.shownStep; o[6 + kOps] = d->mutation.shownAction; for (size_t i = 0; i < d->shown.size(); ++i) o[(size_t) kSound + i] = d->shown[i]; }
+void Engine::meters (float* o) const { o[0] = d->peakL; o[1] = d->peakR; o[2] = (float) d->count.load(); o[3] = d->limit; for (int i = 0; i < kOps; ++i) o[4 + i] = d->light[(size_t) i]; o[4 + kOps] = d->playhead; o[5 + kOps] = d->mutation.shownStep; o[6 + kOps] = d->mutation.shownAction; for (size_t i = 0; i < d->shown.size(); ++i) o[(size_t) kSound + i] = d->shown[i]; const auto& s = d->mutation.shred; const bool on = d->raw[P_SHRED] > 0; o[kShown] = on ? s.shownPlace.load() : -1.f; o[kShown + 1] = s.shownNumber; o[kShown + 2] = on ? s.shownTone.load() : 0.f; o[kShown + 3] = on ? s.shownFm.load() : 0.f; o[kShown + 4] = s.shownCount; for (int i = 0; i < kShredSlices; ++i) o[kShown + 5 + i] = s.shown[(size_t) i]; }
 const std::atomic<float>* Engine::scope() const { return d->scope.data(); }
 int Engine::scopePos() const { return d->scopePos; }
 }

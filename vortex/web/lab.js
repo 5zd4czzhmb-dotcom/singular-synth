@@ -69,7 +69,7 @@ async function resample(then) {
 }
 async function gotTake(m) {
   const t = taking; if (!t) return; clearTimeout(t.timer); if (!m || !m.patch) { taking = null; sings.forEach((f) => f()); return notice(m?.text || "L'enregistrement n'a pas abouti. Réessaie."); }
-  beforeChange(); versions[now] = { ...shot(), sample: t.was.sample }; travelling = true; try { if (m.audio) { const [l, r, rate] = m.audio, k = m.bars * 16; await install(m.title, l, r, rate, Array.from({ length: k }, (_, i) => Math.floor((l.length * i) / k))); } else { smp.key = m.key; smp.frames ||= 1; } takes.add(smp.key); tools.kin = { ...tools.kin, [t.name]: t.family }; setSong(m); openFlat(m.patch, t.name, false); } finally { travelling = false; } afterChange(); toolsChanged(); taking = null; sings.forEach((f) => f());
+  beforeChange(); versions[now] = { ...shot(), sample: t.was.sample }; travelling = true; try { if (m.audio) { const [l, r, rate] = m.audio, k = m.bars * 16; await install(m.title, l, r, rate, Array.from({ length: k }, (_, i) => Math.floor((l.length * i) / k))); } else { smp.key = m.key; smp.frames ||= 1; } takes.add(smp.key); tools.kin = { ...tools.kin, [t.name]: t.family }; setSong(m); openFlat(m.patch, t.name, false); if (shredOn()) set(id.shred_on, 0); } finally { travelling = false; } afterChange(); toolsChanged(); taking = null; sings.forEach((f) => f());
   if (t.then) await create(t.then); else notice("Enregistré : le même son, maintenant en tranches. Mutate, Vary ou un motif de Mutation le transforment."); if (!songOn) playSong(true);
 }
 

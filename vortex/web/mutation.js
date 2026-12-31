@@ -70,10 +70,11 @@ function bindSteps(c, range, full) {
 }
 /** called for each picture of the sound: keeps the level of every sixteenth of the step being played */
 function follow(d) {
-  const s = d[11]; if (!(s >= 0)) { playing = -1; return; } const i = Math.floor(s), t = trace[i], k = Math.min(15, Math.floor((s - i) * 16)); let m = 0; for (let j = LIVE + 1500; j < LIVE + 2048; j++) m = Math.max(m, Math.abs(d[j]));
+  const s = d[11]; if (!(s >= 0)) { playing = -1; return; } const i = Math.floor(s), t = trace[i], k = Math.min(15, Math.floor((s - i) * 16)); let m = 0; for (let j = LIVE + 1500; j < LIVE + 2048; j++) m = Math.max(m, Math.abs(d[j])); if (shredOn()) followShred(d, m);
   if (Math.floor(playing) !== i) { t.peak.fill(0); t.last = 0; } for (let j = Math.min(t.last, k); j <= k; j++) t.peak[j] = Math.max(j === k ? t.peak[j] : 0, m); t.last = k; t.did = d[12]; playing = s;
 }
 function drawSteps(tab) {
+  if (shredOn()) return drawShred(tab);
   if (tab === "mutation") { if (bank >= banks()) bank = 0; const r = [bank * perBank(), Math.min(stepCount(), (bank + 1) * perBank())]; paintSteps($("#q-steps"), r[0], r[1], true); const f = Math.floor(playing / perBank()); document.querySelectorAll("#q-banks button").forEach((b, k) => { b.hidden = k >= banks() || banks() < 2; b.setAttribute("aria-pressed", k === bank); b.classList.toggle("live", playing >= 0 && f === k); }); }
   else if (tab === "main") { const n = stepCount(), per = Math.min(n, small.matches ? 16 : 32), at = playing >= 0 ? Math.floor(playing / per) * per : 0; stripAt = Math.min(at, n - per); paintSteps($("#strip-steps"), stripAt, stripAt + per, false); }
 }
@@ -88,11 +89,11 @@ function buildMutation() {
   ACTIONS.forEach((a, k) => { const b = press("", HINTS[k] + (k ? ". Touche les pas pour la poser" : ""), () => { brush = k; mark(); }); b.append(icon(k), el("span", "", a.name)); brushes.append(b); }); const mark = () => { brushes.childNodes.forEach((b, k) => b.setAttribute("aria-pressed", k === brush)); }; mark();
   FIELDS.forEach(([n], k) => { const b = press(n, LANES[n], () => { lane = k; label(); }); values.append(b); }); const label = () => values.childNodes.forEach((b, k) => b.setAttribute("aria-pressed", k === lane)); label();
   tools.append(values, press("Undo", "Annule la dernière modification du motif", undo, "q-undo"), press("Copy", "Copie les pas choisis (touche leurs numéros), ou toute la partie visible", copySteps, "q-copy"), press("Paste", "Colle à partir du pas choisi", pasteSteps, "q-paste"), press("Double", "Double la longueur en répétant le motif", doubleSteps, "q-double"), press("‹", "Décale le motif d'un pas vers la gauche", () => turnSteps(-1), "q-left"), press("›", "Décale le motif d'un pas vers la droite", () => turnSteps(1), "q-right"), press("Clear", "Efface les pas choisis, ou tout", clearSteps, "q-clear"));
-  knobs.id = "q-knobs"; knobs.append(...[["mut_mix"], ["mut_amount"], ["mut_chance"], ["mut_chaos", 0, "hot"], ["mut_swing"], ["mut_human"], ["mut_smooth"], ["mut_res"], ["mut_sweep"], ["band_low", "Low / mid"], ["band_high", "Mid / high"], ["mut_low", "Keep bass"], ["mut_decay", "Rep. fade"], ["mut_rise", "Rep. pitch"], ["mut_shift", 0, "mod"], ["mut_width"]].map(([n, l, c]) => knob(I(n), l || null, { cls: c || "" })));
+  knobs.id = "q-knobs"; knobs.append(...[["mut_mix"], ["mut_amount"], ["mut_chance"], ["mut_chaos", 0, "hot"], ["mut_swing"], ["mut_human"], ["mut_smooth"], ["mut_res"], ["mut_sweep", 0, "unshred"], ["band_low", "Low / mid"], ["band_high", "Mid / high"], ["mut_low", "Keep bass"], ["mut_decay", "Rep. fade"], ["mut_rise", "Rep. pitch"], ["mut_shift", 0, "mod"], ["mut_width"]].map(([n, l, c]) => knob(I(n), l || null, { cls: c || "" })));
   page.append(bar, brushes, grid, tools, knobs); bindSteps(grid, () => [bank * perBank(), Math.min(stepCount(), (bank + 1) * perBank())], true); $("#q-undo").disabled = $("#q-paste").disabled = true;
   // the short version, under the main page
   const strip = $("#strip"), line = el("div", "bar"), mini = el("canvas"); mini.id = "strip-steps"; mini.setAttribute("role", "img"); mini.setAttribute("aria-label", "Pas du séquenceur"); line.append(el("h2", "", "Glitch sequencer"), toggle(I("mut_on"), "On", true), patternList(), press("Random", "Invente un nouveau motif", randomPattern, "strip-random"), longButton("strip-long"), go("mutation")); strip.append(line, mini); bindSteps(mini, () => [stripAt, stripAt + Math.min(stepCount(), small.matches ? 16 : 32)], false);
-  watchers[I("mut_len")].push(patternName); patternName();
+  watchers[I("mut_len")].push(patternName); patternName(); buildShred();
 }
 
 // ---------------------------------------------------------------- macros
@@ -129,4 +130,4 @@ function drawSkull(g, w, h, d, level) {
   if (glow > 0.01) { g.globalCompositeOperation = "lighter"; for (const [x, y, q, m] of [[358, 258, 46, 1], [570, 255, 44, 1], [463, 488, 64, 0.8]]) { const X = (x / 932) * w, Y = (y / 750) * h, Q = (q / 932) * w; g.save(); g.beginPath(); g.arc(X, Y, Q, 0, 7); g.clip(); g.globalAlpha = Math.min(1, glow * m); for (let n = 0; n < 2; n++) g.drawImage(art, (X - Q) * k, (Y - Q) * k, 2 * Q * k, 2 * Q * k, X - Q, Y - Q, 2 * Q, 2 * Q); const z = g.createRadialGradient(X, Y, 0, X, Y, Q); z.addColorStop(0, "#a685d8"); z.addColorStop(0.5, "#6b4c9055"); z.addColorStop(1, "#0000"); g.globalAlpha = Math.min(0.45, glow * 0.45 * m); g.fillStyle = z; g.fillRect(X - Q, Y - Q, 2 * Q, 2 * Q); g.restore(); } }
   g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
 }
-const LFO_AT = 13, PUSH_AT = 22, LIVE = 38;                                                 // where the picture of the sound starts in what the engine sends
+const LFO_AT = 13, PUSH_AT = 22, LIVE = 171;                                                 // where the picture of the sound starts in what the engine sends

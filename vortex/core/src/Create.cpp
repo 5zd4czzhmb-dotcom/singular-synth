@@ -192,7 +192,7 @@ void level (Patch& p, const Heard& h, float aim, const Locks& k) { if (! k.holds
 Heard Creator::listen (const Patch& given, bool bass, const SampleRef* sample) {
     static constexpr double rate = 44100; static constexpr int step = 3480, steps = 20, tail = 20000, latency = 2200;      // a sixteenth at 190 BPM
     Heard h; const bool sampled = given.values[P_SON] > 0; if (sampled && sample == nullptr) { if (! demo) { const auto s = demoSample(); demo.reset (new SampleRef { s, gridSlices (s->frames, 8) }); } sample = demo.get(); }
-    auto v = given.values; v[P_VOLUME] = -24; v[P_QUALITY] = 0; v[P_KICK] = NoKick; v[P_MORPH] = 0; if (! engine) engine = std::make_unique<Engine>(); auto& e = *engine;       // low enough for the limiter to stay out of it
+    auto v = given.values; v[P_VOLUME] = -24; v[P_QUALITY] = 0; v[P_KICK] = NoKick; v[P_MORPH] = 0; v[P_SHRED] = 0; if (! engine) engine = std::make_unique<Engine>(); auto& e = *engine;       // low enough for the limiter to stay out of it
     e.panic(); e.loadState (v.data()); e.prepare (rate); e.setSample (sampled ? sample : nullptr); e.takeRetired(); for (int i = 0; i < kSteps; ++i) e.setStep (i, given.steps[(size_t) i]); for (int i = 0; i < kRoutes; ++i) e.setRoute (i, given.routes[(size_t) i]); for (int i = 0; i < kLinks; ++i) e.setLink (i, given.links[(size_t) i]);
     const bool held = v[P_MON] > 0 && (v[P_MRETRIG] > 0 || v[P_MNOTES] > 0), slices = sampled && (int) v[P_SMODE] == Slices && v[opParam (0, op::On)] == 0; const int root = bass ? 29 : slices ? (int) v[P_SROOT] : 53, lag = std::min (latency, e.latencySamples()); static constexpr int riff[16] { 0, 0, 12, -1, 3, 0, -1, 7, 0, 24, 12, 1, -1, 10, 12, 15 };
     const int total = step * steps + tail + latency; l.assign ((size_t) total, 0); r.assign ((size_t) total, 0); int last = -1; const auto render = [&] (int from, int n) { while (n > 0) { const int k = std::min (n, 512); e.render (l.data() + from, r.data() + from, k); from += k; n -= k; } };
@@ -306,7 +306,7 @@ Recording record (const Patch& p, const MorphSound* morph, const SampleRef* samp
 }
 Patch replay (const Patch& before, float gain, int root) {
     auto p = Patch::init(); const auto set = [&] (int i, float x) { p.values[(size_t) i] = sanitise (i, x); }; p.routes = before.routes; for (int i = 0; i < P_COUNT; ++i) if (areaOf (i) == NoArea) p.values[(size_t) i] = before.values[(size_t) i];
-    for (int o = 0; o < kOps; ++o) set (opParam (o, op::On), 0); set (P_FTYPE, FOff); set (P_SON, 1); set (P_SMODE, Slices); set (P_SROOT, (float) root); set (P_SLEVEL, 1); set (P_SA, .0002f); set (P_SR, .006f); set (P_VELAMP, 0); set (P_PLAY, Poly); set (P_VOICES, 7); set (P_VOLUME, 20 * std::log10 (1 / std::max (gain, .5f))); set (P_MORPH, 0); return p;
+    for (int o = 0; o < kOps; ++o) set (opParam (o, op::On), 0); set (P_FTYPE, FOff); set (P_SON, 1); set (P_SMODE, Slices); set (P_SROOT, (float) root); set (P_SLEVEL, 1); set (P_SA, .0002f); set (P_SR, .006f); set (P_VELAMP, 0); set (P_PLAY, Poly); set (P_VOICES, 7); set (P_VOLUME, 20 * std::log10 (1 / std::max (gain, .5f))); set (P_MORPH, 0); set (P_SHRED, 0); return p;       // the cuts are in the recording
 }
 Patch blend (const Patch& a, const MorphSound& b, float amount) {
     const auto e = std::make_unique<Engine>(); auto v = a.values; v[P_MORPH] = sanitise (P_MORPH, amount); e->loadState (v.data()); for (int i = 0; i < kSteps; ++i) e->setStep (i, a.steps[(size_t) i]); for (int i = 0; i < kLinks; ++i) e->setLink (i, a.links[(size_t) i]);

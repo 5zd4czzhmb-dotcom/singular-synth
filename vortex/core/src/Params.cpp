@@ -148,6 +148,13 @@ static std::vector<ParamInfo> build() {
     list (P_KICK, "kick_on", "KICK", "Play", { "Off", "On beats", "Low keys" }, NoKick); list (P_KNOTE, "kick_note", "KICK", "Note", { "Follow bass", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#" }, 0); list (P_KLENGTH, "kick_length", "KICK", "Length", { "1/32", "1/16", "1/16.", "1/8", "1/8." }, 1);
     set (P_KDROP, "kick_drop", "KICK", "Drop", 12, 72, 42, Linear, "st"); set (P_KTIME, "kick_time", "KICK", "Fall", .003f, .06f, .014f, Log, "s"); set (P_KCLICK, "kick_click", "KICK", "Click", 0, 1, .35f, Linear, "%"); set (P_KDRIVE, "kick_drive", "KICK", "Drive", 0, 1, .25f, Linear, "%"); set (P_KLEVEL, "kick_level", "KICK", "Level", 0, 1, .85f, Linear, "%"); set (P_KDUCK, "kick_duck", "KICK", "Make room", 0, 1, 1, Linear, "%");
     set (P_MORPH, "morph", "MORPH", "Morph", 0, 1, 0, Linear, "%");
+    {
+        const auto count = [] (int n) { std::vector<std::string> v; for (int i = 1; i <= n; ++i) v.push_back (std::to_string (i)); return v; }; std::vector<std::string> lengths; for (int n : kShredLengths) lengths.push_back (std::to_string (n)); const std::vector<std::string> shapes { "Mixed", "Hold", "Glide", "Fall", "Rise", "Bounce" };
+        const auto lane = [&] (int i, const char* id, const char* name, float def, int length, bool shaped) { const std::string d = std::string ("shred_") + id, n = name; set (i, d, "SHRED", n, 0, 1, def, Linear, "%"); list (i + 1, d + "_len", "SHRED", n + " Length", lengths, length); if (shaped) list (i + 2, d + "_shape", "SHRED", n + " Curve", shapes, 0); list (i + (shaped ? 3 : 2), d + "_take", "SHRED", n + " Take", count (100), 0); };
+        list (P_SHRED, "shred_on", "SHRED", "On", { "Off", "On" }, 0); set (P_SHCUT, "shred_cut", "SHRED", "Cut", 0, 1, .5f, Linear, "%"); set (P_SHMOVE, "shred_move", "SHRED", "Frequencies", 0, 1, .6f, Linear, "%"); list (P_SHKEEP, "shred_keep", "SHRED", "Keep", { "Off", "On" }, 0); list (P_SHNUMBER, "shred_number", "SHRED", "Passage", count (1000), 0);
+        list (P_SHBARS, "shred_bars", "SHRED", "Passage Length", { "1 bar", "2 bars", "4 bars" }, 1); list (P_SHTAKE, "shred_cut_take", "SHRED", "Cut Take", count (100), 0); set (P_SHNOTES, "shred_notes", "SHRED", "Notes", 0, 1, .3f, Linear, "%");
+        lane (P_SHTONE, "filter", "Filter", 1, 2, true); lane (P_SHFM, "fm", "FM", .8f, 4, true); lane (P_SHBAND, "bands", "Bands", .5f, 7, false);      // 5, 7 and 11 sixteenths: they take long to meet again
+    }
     return t;
 }
 const std::vector<ParamInfo>& paramTable() { static const auto t = build(); return t; }

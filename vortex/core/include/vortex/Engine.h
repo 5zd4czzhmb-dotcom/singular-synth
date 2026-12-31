@@ -13,7 +13,7 @@ struct MorphSound { std::array<float, P_COUNT> values {}; std::array<Step, kStep
 
 class Engine {
 public:
-    static constexpr int kMaxVoices = 16, kScope = 2048, kSound = 7 + kOps, kMeters = kSound + 2 * kLfos + 1 + kLinks;   // left, right, voices, limiter, the envelope of each operator, where the last note reads the sample (0 to 1, or -1), the step being played plus how far into it (-1: off), what it does; then the place in the turn of each LFO, its value, the modulation envelope and what each line of the matrix adds
+    static constexpr int kMaxVoices = 16, kScope = 2048, kSound = 7 + kOps, kShown = kSound + 2 * kLfos + 1 + kLinks, kMeters = kShown + 5 + kShredSlices;   // left, right, voices, limiter, the envelope of each operator, where the last note reads the sample (0 to 1, or -1), the step being played plus how far into it (-1: off), what it does; then the place in the turn of each LFO, its value, the modulation envelope and what each line of the matrix adds; then Shred: its place in the passage (-1: off), the number of the passage, the tone, the FM, how many pieces, and each piece packed in one number
     Engine(); ~Engine();
     void prepare (double sampleRate);
     int latencySamples() const;                                // the spectral engine adds its window; it changes with P_SPC and P_SPCSIZE

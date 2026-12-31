@@ -6,7 +6,7 @@
 #include <vector>
 
 namespace vortex {
-constexpr int kSteps = 128, kStepFields = 10, kMacros = 8, kRoutes = 64;     // eight places for each macro
+constexpr int kSteps = 128, kStepFields = 10, kMacros = 8, kRoutes = 64, kShredSlices = 128;     // eight places for each macro
 
 /** What a step does to the sound. The numbers are saved in projects: never change one, add at the end. */
 enum Action { Thru, Stutter, Roll, Reverse, TapeStop, Scratch, MicroLoop, Grains, Shuffle, Shift, kActions };

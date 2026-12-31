@@ -126,7 +126,7 @@ void VortexProcessor::setStateInformation (const void* data, int size) {
     fullRefresh = true;
 }
 bool VortexProcessor::openPatch (const juce::var& v) {
-    if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return false; std::array<float, P_COUNT> mine; for (int i = 0; i < P_COUNT; ++i) mine[(size_t) i] = value (i); applyPatch (v); dirty = false; for (int i = 0; i < P_COUNT; ++i) if (ofPlayer (i)) store (i, i == P_MORPH ? 0 : mine[(size_t) i]);      // the kick belongs to the track, not to the sound
+    if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return false; std::array<float, P_COUNT> mine; for (int i = 0; i < P_COUNT; ++i) mine[(size_t) i] = value (i); applyPatch (v); dirty = false; const bool brings = value (P_SHRED) > 0; for (int i = 0; i < P_COUNT; ++i) if (ofPlayer (i) && ! (brings && ofShred (i))) store (i, i == P_MORPH ? 0 : mine[(size_t) i]);      // the kick belongs to the track, not to the sound
      for (int i = 0; i < P_COUNT; ++i) hostParams[(size_t) i]->sendValueChangedMessageToListeners (toNorm (i, value (i)));
     if (v.hasProperty ("sample")) samples.fromVar (v["sample"]); else if (value (P_SON) > 0 && samples.toVar().isVoid()) samples.loadDemo();
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); fullRefresh = true; return true;

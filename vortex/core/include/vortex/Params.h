@@ -37,6 +37,8 @@ enum Param {
     P_VOWMIX, P_VOWEL, P_VOWSIZE, P_VOWSHARP, P_VOWENV, P_CURVE, P_CURVE_LAST = P_CURVE + kOps - 1, P_FCURVE, P_PCURVE, P_SCURVE, P_MCURVE, P_CRUSHCLEAN, P_COMBCLEAN, P_PLACE, P_PLACE_LAST = P_PLACE + 7,
     // version 0.11: the kick that follows the bass, the way to a second sound. They belong to the player: a preset does not touch them
     P_KICK, P_KNOTE, P_KLENGTH, P_KDROP, P_KTIME, P_KCLICK, P_KDRIVE, P_KLEVEL, P_KDUCK, P_MORPH,
+    // version 0.12: Shred, one long note cut at random while its frequencies move
+    P_SHRED, P_SHCUT, P_SHMOVE, P_SHKEEP, P_SHNUMBER, P_SHBARS, P_SHTAKE, P_SHNOTES, P_SHTONE, P_SHTONELEN, P_SHTONESHAPE, P_SHTONETAKE, P_SHFM, P_SHFMLEN, P_SHFMSHAPE, P_SHFMTAKE, P_SHBAND, P_SHBANDLEN, P_SHBANDTAKE, P_SHRED_LAST = P_SHBANDTAKE,
     P_COUNT
 };
 constexpr int opParam (int o, int field) { return o * op::Count + field; }
@@ -57,7 +59,9 @@ int findParam (const std::string& id);               // -1: unknown
 enum PlayMode { Poly, Mono, Legato };
 enum FilterType { FOff, LP12, LP24, BP, HP, Notch };
 enum EnvCurve { Exp, Lin, LogCurve, SCurve };           // how a stage of an envelope travels
-constexpr bool ofPlayer (int i) { return i >= P_KICK && i <= P_MORPH; }
+constexpr bool ofPlayer (int i) { return i >= P_KICK && i <= P_SHRED_LAST; }
+constexpr bool ofShred (int i) { return i >= P_SHRED && i <= P_SHRED_LAST; }     // stays from one sound to the next, but a sound saved with it brings its own
+constexpr int kShredLengths[] { 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 16 };          // in sixteenths
 enum KickMode { NoKick, OnBeats, OnKeys };
 enum SampleMode { Keys, Slices, OneShot };
 enum LoopMode { NoLoop, Forward, PingPong };

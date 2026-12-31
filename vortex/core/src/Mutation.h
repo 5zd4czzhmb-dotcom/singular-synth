@@ -3,6 +3,7 @@
 // Runs after the voices, at the output rate. Nothing is allocated after prepare().
 #include "Dsp.h"
 #include "vortex/Pattern.h"
+#include "Shred.h"
 #include <atomic>
 
 namespace vortex {
@@ -43,7 +44,7 @@ struct Mutation {
         double at = 0; for (int k = 0; k < 4; ++k) { static constexpr double ms[4] { 2.13, 4.71, 8.93, 13.37 }; delay[(size_t) k] = std::max (1, (int) (ms[k] * .001 * sr)); at += delay[(size_t) k]; } (void) at; for (auto& w : wide) w.assign (8192, 0.f); while ((double) wide[0].size() < .015 * sr) for (auto& w : wide) w.assign (w.size() * 2, 0.f);
         reset();
     }
-    void reset() { for (auto& h : hist) std::fill (h.begin(), h.end(), 0.f); for (auto& w : wide) std::fill (w.begin(), w.end(), 0.f); now = 0; live = {}; jumped = true; whole = {}; widePos = 0; cur = old = {}; fade = 1; wet = 0; cut = true; low[0] = low[1] = {}; shifter.reset(); shiftIn = 0; beat = origin = 0; asleep = true; shownStep = -1; shownAction = 0; quiet = 0; }
+    void reset() { for (auto& h : hist) std::fill (h.begin(), h.end(), 0.f); for (auto& w : wide) std::fill (w.begin(), w.end(), 0.f); now = 0; live = {}; jumped = true; whole = {}; widePos = 0; cur = old = {}; fade = 1; wet = 0; cut = true; low[0] = low[1] = {}; shifter.reset(); shiftIn = 0; beat = origin = 0; asleep = true; shownStep = -1; shownAction = 0; quiet = 0; shred.reset(); shredding = false; }
     double position() const { return beat; }
     double tempo() const { return bpm; }
     void transport (double tempo, double ppq, bool rolling) {
@@ -54,11 +55,19 @@ struct Mutation {
     /** A note after silence. */
     void firstNote (bool withNote) { if (withNote || ! playing) { origin = beat; jump(); } else if (origin != 0) { origin = 0; jump(); } }
 
-    struct Settings { bool on; float mix, amount, chance, chaos; int length, rate; float swing, human, smooth, low, decay, rise, width, shift; float reso = .4f, sweep = 0; bool notes = false, again = false; float lo = 180, hi = 2500; };
+    struct Settings { bool on; float mix, amount, chance, chaos; int length, rate; float swing, human, smooth, low, decay, rise, width, shift; float reso = .4f, sweep = 0; bool notes = false, again = false; float lo = 180, hi = 2500; Shred::Settings shred {}; };
+    Shred shred;
 
     /** What the step about to be played asks of the voices. Called before them, for the n samples to come. */
     struct Live { bool on = false, fired = false; float fm = 0, pitch = 0; };
     Live begin (int n, const Settings& s) {
+        if (s.shred.on != shredding) { shredding = s.shred.on; shred.reset(); jump(); }
+        if (shredding) {
+            live.fired = false; const double at = beat - origin + (n - .01) * bpm / 60 / rate; live.fm = passes ? Shred::fmAt (at, s.shred, origin) * std::min (s.amount, 1.f) : 0;
+            if (live.on && ! jumped && at >= shred.now.from && at < shred.now.to) return live;                         // knobs turned in the middle of a piece wait for the next one
+            const auto was = shred.now; shred.now = shred.find (at, s.shred, origin); if (! jumped && shred.now.from < was.to - 1e-6) shred.now.from = was.to;
+            live.on = true; jumped = false; const auto& st = shred.now.step; passes = chance() < s.chance; live.pitch = passes ? st.pitch : 0; live.fired = ! passes || st.volume > 0 || st.band != AllBands; return live;
+        }
         const int count = 16 << s.length; bool any = s.again; for (int i = 0; i < count && ! any; ++i) any = steps[(size_t) i].fm != 0 || (s.notes && steps[(size_t) i].pitch != 0);
         if (! s.on || ! any) { live = {}; return live; }
         live.fired = false; const double size = stepSize (s), at = beat - origin + (n - .01) * bpm / 60 / rate; const auto k = locate (at, size, s); if (live.on && ! jumped && k == ahead) return live;
@@ -69,14 +78,16 @@ struct Mutation {
     void run (float* L, float* R, int n, const Settings& s) {
         const double perSample = bpm / 60 / rate, size = stepSize (s); const int count = 16 << s.length;
         bool work = s.chaos > .001f, banded = false; for (int i = 0; i < count; ++i) { auto st = steps[(size_t) i]; if (s.notes) st.pitch = 0; work |= ! st.plain(); banded |= st.band != AllBands; }
+        work |= shredding; banded |= shredding;
         const bool sequence = s.on && work, extra = s.on && (std::abs (s.shift) > .05f || s.width > .001f || shiftIn > 0); const float target = sequence ? s.mix : 0;
         if (! sequence && wet <= 0 && ! extra) { for (int i = 0; i < n; ++i) write (L[i], R[i]); beat += n * perSample; asleep = true; shownStep = s.on ? place (size, s, count) : -1.f; shownAction = 0; return; }
         if (asleep) { asleep = false; cut = true; cur = old = {}; fade = 1; low[0] = low[1] = {}; whole = {}; } if (size != lastSize || count != lastCount) { lastSize = size; lastCount = count; cut = true; }
         const float slew = 1 / (float) (.005 * rate); const bool split = s.low > 20.5f; const auto coef = Svf::Coef::make (std::clamp (s.low, 20.f, (float) rate * .2f), 0, (float) rate); const float kq = 1.41421356f, a1 = 1 / (1 + coef.g * (coef.g + kq)); bandCoef = Split::Coef::make (s.lo, s.hi, (float) rate);
         for (int i = 0; i < n; ++i) {
             const Pair in { L[i], R[i] }; Pair bass; if (split) { bass = { low[0].run (in.l, coef.g, kq, a1).lp, low[1].run (in.r, coef.g, kq, a1).lp }; } const Pair top { in.l - bass.l, in.r - bass.r }; write (top.l, top.r); if (banded) whole.run (top, bandCoef);
-            const double at = beat - origin; if (cut || at >= nextAt) next (at, size, count, s, perSample); beat += perSample;
+            const double at = beat - origin; if (cut || at >= nextAt) { if (shredding) nextPiece (at, s, perSample); else next (at, size, count, s, perSample); } beat += perSample;
             Pair y = shape (cur, s); if (fade < 1) { const Pair o = shape (old, s); y = { o.l + fade * (y.l - o.l), o.r + fade * (y.r - o.r) }; fade = std::min (1.f, fade + fadeStep); }
+            if (shredding) shred.filter (y.l, y.r, at, s.shred, origin, s.reso, rate);
             wet += std::clamp (target - wet, -slew, slew); y = { top.l + wet * (y.l - top.l), top.r + wet * (y.r - top.r) };
             if (extra) {
                 const float want = std::abs (s.shift) > .05f ? 1.f : 0.f; shiftIn += std::clamp (want - shiftIn, -slew, slew); if (shiftIn > 0) { const Pair z = shifter.run (y, s.shift, rate); const float g = shiftIn * s.mix; y = { y.l + g * (z.l - y.l), y.r + g * (z.r - y.r) }; }
@@ -84,7 +95,7 @@ struct Mutation {
             }
             L[i] = y.l + bass.l; R[i] = y.r + bass.r; if (std::abs (L[i]) < 1e-15f) L[i] = 0; if (std::abs (R[i]) < 1e-15f) R[i] = 0;
         }
-        shownStep = (float) index + (float) std::min (.999, (double) cur.t / cur.length); shownAction = sequence ? (float) cur.action : 0.f;
+        shownStep = (float) index + (float) std::min (.999, (double) cur.t / cur.length); shownAction = sequence ? (float) cur.action : 0.f; if (shredding) shred.show (std::max (0., beat - origin - .5 * perSample), s.shred, origin);
     }
 
 private:
@@ -104,16 +115,23 @@ private:
     }
     static double stepSize (const Settings& s) { static constexpr double beats[] { 1, .5, 1. / 3, .25, 1. / 6, .125 }; return beats[(size_t) std::clamp (s.rate, 0, 5)]; }
     void jump() { cut = jumped = true; }
-    Live live; bool jumped = true, passes = true; int64_t ahead = 0; Split whole; Split::Coef bandCoef {};
+    Live live; bool jumped = true, passes = true, shredding = false; int64_t ahead = 0; Split whole; Split::Coef bandCoef {};
     static double border (int64_t k, double size, const Settings& s) { return size * ((double) k + ((k & 1) ? .5 * s.swing : 0) + (s.human > .001f ? .22 * s.human * hash (k, 1) : 0)); }
     static int64_t locate (double at, double size, const Settings& s) { auto k = (int64_t) std::floor (at / size); if (at < border (k, size, s) - 1e-9) --k; else if (at >= border (k + 1, size, s) - 1e-9) ++k; return k; }
     float place (double size, const Settings& s, int count) const { const double at = beat - origin; const auto k = locate (at, size, s); const double a = border (k, size, s), b = border (k + 1, size, s); return (float) (((k % count) + count) % count) + (float) std::clamp ((at - a) / (b - a), 0., .999); }
 
     void next (double at, double size, int count, const Settings& s, double perSample) {
         const auto k = locate (at, size, s); nextAt = border (k + 1, size, s); if (! cut && k == stepNo) return;            // the song went back by a hair
-        const double from = border (k, size, s); stepNo = k; index = (int) (((k % count) + count) % count); auto st = steps[(size_t) index]; const float amount = s.amount;
+        const double from = border (k, size, s); stepNo = k; index = (int) (((k % count) + count) % count); auto st = steps[(size_t) index];
         if (live.on && k == ahead ? ! passes : chance() >= (float) st.chance * .01f * s.chance) st = {};                                                     // this time the step lets the sound through
-        if (s.notes) st.pitch = 0;                                                                                         // the voices play it
+        strike (st, k, at, from, s, perSample);
+    }
+    void nextPiece (double at, const Settings& s, double perSample) {
+        const auto& p = shred.now; nextAt = p.to; if (! cut && p.id == stepNo && at < p.from + 1e-9) return; stepNo = p.id; index = p.index; strike (passes ? p.step : Step {}, p.id, at, p.from, s, perSample);
+    }
+    /** Starts playing a step that lasts from `from` to nextAt. */
+    void strike (Step st, int64_t k, double at, double from, const Settings& s, double perSample) {
+        const float amount = s.amount; if (s.notes) st.pitch = 0;                                                         // the voices play it
         if (s.chaos > .001f && chance() < s.chaos * s.chaos * .3f + s.chaos * .5f) { st.action = (std::int8_t) (1 + (int) (chance() * ((float) kActions - 1.001f))); st.amount = (std::int8_t) (20 + 75 * chance()); static constexpr int leaps[] { 0, 0, 0, 0, 12, -12, 7, -5 }; if (st.pitch == 0) st.pitch = (std::int8_t) leaps[(int) (chance() * 7.99f)]; if (chance() < .15f * s.chaos) st.gate = 45; }
         old = cur; Head h; h.action = st.action; h.length = std::max (32., (nextAt - from) / perSample); h.t = std::clamp ((int64_t) ((at - from) / perSample), (int64_t) 0, (int64_t) h.length); h.start = now - h.t; h.amount = std::clamp ((float) st.amount * .01f * amount, 0.f, 1.f); h.ratio = std::exp2 ((float) st.pitch / 12.f);
         if (h.amount <= 0) h.action = Thru; h.gain = (float) st.volume * .01f; h.gain *= h.gain; if (s.human > .001f) h.gain *= 1 - .45f * s.human * hash (k, 2); const float pan = (float) st.pan * .01f; h.left = std::min (1.f, 1 - pan); h.right = std::min (1.f, 1 + pan); h.gate = (float) st.gate * .01f; h.open = h.gate > 0 ? 1.f : 0.f; h.tone = (float) st.tone * .01f; static constexpr int masks[kBands] { 7, 1, 2, 4, 3, 6, 5 }; h.mask = masks[(size_t) st.band];
