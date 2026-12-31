@@ -11,6 +11,11 @@ lair = ref.crop((0, 200, 1344, 756)); lit = Image.new("L", lair.size, 0); ImageD
 skull = ref.crop((437, 200, 907, 756)).resize((940, 1112), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2.2, 70, 2)); w, h = skull.size; fade = Image.new("L", (w, h), 0); ImageDraw.Draw(fade).ellipse((-20, -60, w + 20, h + 40), fill=255); side = Image.new("L", (w, h), 0); ImageDraw.Draw(side).rectangle((44, 14, w - 45, h - 40), fill=255)
 skull.putalpha(ImageChops.multiply(fade, side).filter(ImageFilter.GaussianBlur(17))); skull.save(here / "skull.webp", quality=84, method=6)
 
+# fog, for the styles that have some: white, as thick as the noise says
+random.seed(9); fog = Image.new("L", (672, 278), 0)
+for size, part in ((5, .5), (11, .28), (25, .15), (60, .07)): layer = Image.new("L", (size, max(2, size // 3))); layer.putdata([random.randrange(256) for _ in range(layer.width * layer.height)]); fog = ImageChops.add(fog, layer.resize(fog.size, Image.BICUBIC).point(lambda v, part=part: int(v * part)))
+fog = fog.point(lambda v: max(0, min(255, int((v - 96) * 2.6)))); mist = Image.new("RGBA", fog.size, "white"); mist.putalpha(fog); mist.save(here / "fog.webp", quality=50, method=6)
+
 # the bone frame of the KICK panel, emptied: stretched around every panel with border-image
 frame = main.crop((12, 137, 426, 531)); w, h = frame.size; random.seed(4); d = ImageDraw.Draw(frame)
 plate = Image.new("RGB", (w, h)); px = plate.load()

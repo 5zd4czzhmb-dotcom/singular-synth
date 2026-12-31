@@ -140,10 +140,10 @@ const shown = [0, 0, 0, 0];
 function frame() {
   requestAnimationFrame(frame); if (!P.length) return;
   if (dirtyPictures.kick || dirtyPictures.bass) picture(); watchHearing(); watchFilter(); watchBest();
-  settleMeters(); drawRex(performance.now()); shown.forEach((_, i) => { shown[i] = level[i]; });
+  settleMeters(); drawRex(performance.now()); climbing(performance.now()); shown.forEach((_, i) => { shown[i] = level[i]; });
   const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" || page === "bass" ? meters[4] : 0, mixKey(), scale, gripping?.k, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { rankStyle = styleNow(); showPresets(); } if (to === "mix") showSmart(); if (to !== "main" && creating && listening) stopListening(); }
+function go(to) { if (names.view === "easy" && !EASY_PAGES.includes(to)) setEasy(false); if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { rankStyle = styleNow(); showPresets(); } if (to === "mix") showSmart(); if (to !== "main" && creating && listening) stopListening(); }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
 function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }

@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- the skull bites every note, from the keys on the page, the host or the loop
 const REX_VERTEX = "attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
 /** Works in pixels of the picture, 470 by 556. The jaw is everything under the upper teeth: it hangs from its hinges, and the dark of the mouth stretches. */
-const REX_PIXEL = `precision highp float;varying vec2 p;uniform sampler2D skull;uniform float jaw,lift,tilt,glow,flash,ring,time,seed;
+const REX_PIXEL = `precision highp float;varying vec2 p;uniform sampler2D skull;uniform float jaw,lift,tilt,glow,flash,ring,time,seed,wild;uniform vec3 light,tint;
 float hash(float n){return fract(sin(n*127.1+seed*3.7)*43758.5453);}
 float blob(vec2 v,vec2 c,vec2 r){v=(v-c)/r;return exp(-dot(v,v));}
 float gum(float x){return x<20.?316.:x<65.?mix(316.,358.,(x-20.)/45.):x<90.?mix(358.,344.,(x-65.)/25.):x<118.?mix(344.,252.,(x-90.)/28.):252.;}
@@ -12,20 +12,20 @@ void main(){
   vec2 u=c+d;float x=abs(u.x-235.),hang=smoothstep(190.,80.,x),up=max(jaw,0.)*.22,e=gum(x)-up;
   float w=mix(84.,28.,smoothstep(10.,50.,x))+20.*smoothstep(90.,115.,x),down=smoothstep(e,e+w+abs(jaw),u.y);
   u.y+=up*(1.-down)-jaw*hang*down*(1.-smoothstep(522.,556.,u.y));
-  vec4 t=texture2D(skull,u/vec2(470.,556.));vec3 col=t.rgb;float lum=dot(col,vec3(.3,.6,.1)),dark=smoothstep(.30,.03,lum);
+  vec4 t=texture2D(skull,u/vec2(470.,556.));vec3 col=t.rgb*tint;float lum=dot(col,vec3(.3,.6,.1)),dark=smoothstep(.30,.03,lum);
   vec2 v=vec2(abs(u.x-235.),u.y);
   float eye=blob(v,vec2(73.,142.),vec2(19.,36.))+.75*blob(v,vec2(109.,122.),vec2(16.,34.)),core=blob(v,vec2(72.,146.),vec2(9.,17.)),spill=blob(v,vec2(88.,140.),vec2(62.,72.));
   float throat=blob(u,vec2(235.,372.+jaw*.5),vec2(64.,52.)),teeth=blob(u,vec2(235.,350.),vec2(120.,70.));
-  float el=.34+glow*1.0+flash*.55,tl=.16+flash*.95+glow*.25;
-  col+=vec3(1.,.09,.07)*dark*eye*el+vec3(1.,.45,.28)*dark*core*el*el*.75;
-  col+=vec3(1.,.16,.07)*dark*throat*tl;
-  col+=vec3(1.,.12,.08)*lum*(spill*(glow*.55+flash*.35)+teeth*flash*.75);
+  float power=.55+.9*wild,el=(.34+glow*1.0+flash*.55)*power,tl=(.16+flash*.95+glow*.25)*power;
+  col+=light*dark*eye*el+mix(light,vec3(1.,.8,.5),.5)*dark*core*el*el*.75;
+  col+=(light+vec3(0.,.07,0.))*dark*throat*tl;
+  col+=(light+.03)*lum*(spill*(glow*.55+flash*.35)+teeth*flash*.75);
   col+=vec3(1.,.25,.2)*wave*.14;
   float a=t.a;
-  if(ring<1.4)for(int i=0;i<16;i++){float n=float(i),life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(235.+(hash(n+40.)-.5)*80.,380.)+vec2(sin(way)*220.,-cos(way)*170.)*life*(.5+hash(n+60.))+vec2(0.,90.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
+  if(ring<1.4)for(int i=0;i<30;i++){float n=float(i);if(n>6.+24.*wild)break;float life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(235.+(hash(n+40.)-.5)*80.,380.)+vec2(sin(way)*220.,-cos(way)*170.)*life*(.5+hash(n+60.))*(.75+.5*wild)+vec2(0.,90.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
   gl_FragColor=vec4(min(col,1.)*a,a);
 }`;
-const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
+const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], struck: -1e9, look: "", own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
 /** The page is seen first: without a graphics card, building the shader can hold it for many seconds. */
 function buildRex() { const go = () => setTimeout(() => requestAnimationFrame(() => setTimeout(wakeRex, 60)), 0); $("#rex img").decode().then(go, go); }
 function wakeRex() {
@@ -38,12 +38,12 @@ function wakeRex() {
   const start = (prog) => {
     gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    rex.at = Object.fromEntries(["jaw", "lift", "tilt", "glow", "flash", "ring", "time", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)])); rex.gl = gl; rex.awake = true; img.style.opacity = 0;
+    rex.at = Object.fromEntries(["jaw", "lift", "tilt", "glow", "flash", "ring", "time", "seed", "wild", "light", "tint"].map((n) => [n, gl.getUniformLocation(prog, n)])); rex.gl = gl; rex.awake = true; img.style.opacity = 0;
   };
   c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); rex.gl = null; img.style.opacity = 1; }); c.addEventListener("webglcontextrestored", make); make();
 }
 /** A note starts: a kick opens the jaws wide and snaps them shut, a bass holds them half open as long as it sounds. */
-function rexNote(kick, force = 1) { rex.count++; rex.awake = true; const now = performance.now(); if (kick) { rex.hit = now; rex.bite = force; rex.lean = -rex.lean; } else { rex.held = now; rex.hold = Math.max(rex.hold, .55 * force); } }
+function rexNote(kick, force = 1) { rex.count++; rex.awake = true; const now = performance.now(); if (kick) { rex.hit = now; rex.bite = force; rex.lean = -rex.lean; } else { rex.struck = now; rex.held = now; rex.hold = Math.max(rex.hold, .55 * force); } }
 /** Notes that do not come from this page are seen in the levels of the engine. */
 function rexMeters(kick, bass) {
   const now = performance.now(), was = rex.last; rex.last = [kick, bass]; if (now - rex.own < 140) return;
@@ -51,16 +51,35 @@ function rexMeters(kick, bass) {
   if (bass > .04 && bass > was[1] * 1.15 && now - rex.held > 50) rexNote(false, Math.min(1, .5 + bass * .7)); else if (bass > was[1] * .8 && bass > .04) rex.held = now;
 }
 const calmly = matchMedia("(prefers-reduced-motion: reduce)");
+/** How much the skull moves: all of it, a little, or not at all. The computer's own wish for less motion counts until the player chooses. */
+const MOTIONS = { full: "The skull moves with every note.", calm: "The skull moves gently, without flashes.", still: "The skull stays still." }, motionNow = () => names.motion in MOTIONS ? names.motion : calmly.matches ? "calm" : "full";
+function showMotion() { const b = $("#motion"), way = motionNow(), text = `Animation: ${way}. ${MOTIONS[way]}`; b.dataset.way = way; b.title = text; b.setAttribute("aria-label", text); }
+function buildMotion() { $("#motion").onclick = () => { const all = Object.keys(MOTIONS); names.motion = all[(all.indexOf(motionNow()) + 1) % 3]; label(); showMotion(); say(`Animation: ${names.motion}. ${MOTIONS[names.motion]}`); }; showMotion(); }
+/** The light and the air of each style. light: eyes and throat. tint: on the bone. scene: a filter on the place behind. fog: its colour and how thick it is. */
+const MOODS = {
+  Progressive: { light: [1, .26, .06], tint: [1.05, .99, .9], scene: "sepia(.25) saturate(1.1) brightness(1.08)", fog: ["#b5653a", .16] },
+  Twilight: { light: [1, .06, .17], tint: [1, .94, 1.02], scene: "hue-rotate(-14deg) saturate(1.15)", fog: ["#6b2f42", .3] },
+  Forest: { light: [1, .2, .05], tint: [.95, 1, .87], scene: "sepia(.35) hue-rotate(22deg) saturate(.95)", fog: ["#8b9a78", .55] },
+  Darkpsy: { light: [.9, .03, .03], tint: [.86, .8, .8], scene: "brightness(.66) saturate(1.25)", fog: ["#4a0a10", .5] },
+  "Hi-Tech": { light: [1, .2, .2], tint: [.95, .99, 1.07], scene: "saturate(.4) contrast(1.15) brightness(1.05)", fog: ["#8b9096", .14] },
+  Psycore: { light: [1, .06, .02], tint: [1.12, .9, .86], scene: "saturate(1.9) brightness(1.3) contrast(1.12)", fog: ["#b3131c", .5] },
+  Hypnotic: { light: [.95, .15, .2], tint: [.86, .96, 1.1], scene: "saturate(.3) hue-rotate(-20deg) brightness(.95)", fog: ["#8fa3b8", .42] },
+  Classic: { light: [1, .36, .08], tint: [1.1, 1.01, .84], scene: "sepia(.45) brightness(1.1)", fog: ["#c08a4a", .22] },
+  Experimental: { light: [1, .04, .3], tint: [1, .95, 1.06], scene: "hue-rotate(-32deg) saturate(1.2)", fog: ["#7a4468", .4] },
+}, moodNow = () => MOODS[styleNow()] || MOODS.Darkpsy;
+function showMood() { const m = moodNow(), beast = $("#beast"); if (beast.dataset.mood === styleNow()) return; beast.dataset.mood = styleNow(); $("#scene").style.filter = m.scene; beast.style.setProperty("--fog", m.fog[0]); beast.style.setProperty("--thick", m.fog[1]); beast.style.setProperty("--light", `rgb(${m.light.map((v) => Math.round(255 * v)).join()})`); }
+/** Each note runs along its cables into the skull: the kick from the left, the bass from the right. */
+function pulses(now, way) { for (const [side, since] of [["kick", now - rex.hit], ["bass", now - rex.struck]]) { const p = since / 190, on = way === "full" && p >= 0 && p < 1; for (const e of $$(`#cables .${side} .pulse`)) { e.style.opacity = on ? Math.min(1, 3 * (1 - p)) : 0; if (on) e.style.strokeDashoffset = 22 - 122 * p; } } }
 function drawRex(now) {
-  if (page !== "main" || !rex.awake) return; const t = (now - rex.hit) / 1000, bite = t < .035 ? t / .035 : t < .07 ? 1 : Math.exp(-(t - .07) / .075), quiet = calmly.matches ? 0 : 1;
+  const look = `${styleNow()}|${motionNow()}|${get("w_energy")}`; if (look !== rex.look) { rex.look = look; rex.awake = true; } if (page !== "main" || !rex.awake) return; if (motionNow() === "still") { rex.hold = rex.bite = rex.jaw = 0; } const t = (now - rex.hit) / 1000, bite = t < .035 ? t / .035 : t < .07 ? 1 : Math.exp(-(t - .07) / .075), way = motionNow(), quiet = way === "full" ? 1 : way === "calm" ? .35 : 0, wild = .5 + .5 * get("w_energy");
   if (now - rex.held > 110) rex.hold *= .86; const kick = rex.bite * bite, want = Math.max(kick, rex.hold); rex.jaw += (want - rex.jaw) * (want > rex.jaw ? .75 : .5); rex.lift += (kick - rex.lift) * .55;
-  const ring = Math.min(1.2, t / .55), glow = Math.min(1, rex.hold * 1.7), flash = rex.bite * Math.exp(-t / .09), still = rex.jaw < .004 && ring >= 1.2 && rex.hold < .004; if (still) { rex.jaw = rex.lift = rex.hold = 0; rex.awake = false; }
-  $("#halo").style.opacity = Math.min(1, .7 * flash + .45 * glow).toFixed(2);
+  const ring = Math.min(1.2, t / .55), glow = Math.min(1, rex.hold * 1.7) * (way === "full" ? 1 : .55), flash = rex.bite * Math.exp(-t / .09) * (way === "full" ? 1 : .25), still = rex.jaw < .004 && ring >= 1.2 && now - rex.struck > 200 && rex.hold < .004; if (still) { rex.jaw = rex.lift = rex.hold = 0; rex.awake = false; }
+  $("#halo").style.opacity = Math.min(1, (.7 * flash + .45 * glow) * (.6 + .8 * wild)).toFixed(2); pulses(now, way);
   if (!rex.gl) { $("#rex img").style.transform = `scale(${1 + (.05 * rex.lift + .03 * rex.jaw) * quiet}) rotate(${rex.lean * rex.lift * quiet}deg)`; $("#rex img").style.filter = `brightness(${1 + .5 * flash}) saturate(${1 + glow})`; return; }
   // a machine without a graphics card gets fewer points, then the plain picture that moves: the sound and the rest of the window come first
   const step = now - rex.drew; rex.drew = now; if (step < 400) rex.took += (step - rex.took) * .15; if (rex.took > 45) { rex.took = 16; rex.fine /= 2; if (rex.fine < .5) { rex.gl = null; $("#rex canvas").hidden = true; $("#rex img").style.opacity = 1; return; } }
   const gl = rex.gl, c = gl.canvas, k = Math.min(rex.fine, (devicePixelRatio || 1) * scale), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", (32 * rex.jaw - 14) * quiet); u("lift", rex.lift * quiet); u("tilt", rex.lean * .014 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("ring", quiet ? ring : 1.2); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", (32 + 12 * (wild - .5)) * rex.jaw * quiet - 14); u("lift", rex.lift * quiet); u("tilt", rex.lean * .014 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("wild", wild); { const m = moodNow(); gl.uniform3fv(rex.at.light, m.light); gl.uniform3fv(rex.at.tint, m.tint); } u("ring", quiet === 1 ? ring : 1.5); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
 // ---------------------------------------------------------------- the keyboard of the main page
