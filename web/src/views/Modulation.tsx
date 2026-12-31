@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { audio } from "../engine/audio";
 import { P, idx, table, toNorm, toReal } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Icon, Pod, Row, Toggle } from "../ui/controls";
-import { COLORS, useCanvas, useWide } from "../ui/frame";
+import { COLORS, onFrame, useCanvas, useWide } from "../ui/frame";
 import { menuAt } from "../ui/menu";
 import { SequencerPage } from "./Sequencer";
 
@@ -33,7 +33,7 @@ export function EnvPod({ e, title }: { e: number; title?: string }) {
     if (grab.current === 2) store.set(r, toReal(r, (x - p.x3 - 6) / (W[3] * w)));
   };
   return (
-    <Pod title={title ?? `Env ${e} · ${ENV_USE[e - 1]}`} className="env">
+    <Pod title={title ?? `Env ${e} · ${ENV_USE[e - 1]}`} className="env hue-mod">
       <canvas ref={ref} className="env-view" aria-hidden="true" {...menuAt((x) => (x < 0.27 ? a : x < 0.5 ? d : x < 0.72 ? s : r))} onPointerDown={(ev) => { const b = ev.currentTarget.getBoundingClientRect(), p = pts(b.width, b.height), x = ev.clientX - b.left, near = [Math.abs(x - p.x1), Math.abs(x - p.x2), Math.abs(x - p.x4)]; grab.current = near.indexOf(Math.min(...near)); if (near[0] < 14 && near[1] < 14 && ev.clientY - b.top > 40) grab.current = 1; store.begin(); ev.currentTarget.setPointerCapture(ev.pointerId); move(ev); }} onPointerMove={move} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />
       <Row>{["attack", "decay", "sustain", "release", "curve"].map((n) => <Knob key={n} id={`env${e}.${n}`} size="s" />)}{e === 3 && <Knob id="voice.pitchenv" label="Pitch Amt" size="s" />}</Row>
     </Pod>
@@ -86,12 +86,13 @@ function LfoPod({ l }: { l: number }) {
 
 /** A modulation source: tap to arm then turn any knob, or drag it straight onto a knob. */
 export function Source({ k, label }: { k: number; label?: string }) {
-  useTopic("armed");
+  useTopic("armed"); useTopic("mods"); const lamp = useRef<HTMLElement>(null), used = store.routes().some((r) => r.src === k);
+  useEffect(() => { if (!used) return; let was = -1; return onFrame(() => { const v = audio.meta(2) > 0 || k <= 4 ? Math.round(Math.min(1, Math.abs(audio.source(k))) * 20) / 20 : 0; if (v !== was) { was = v; lamp.current?.style.setProperty("--v", String(v)); } }); }, [k, used]);
   const ghost = useRef<HTMLDivElement | null>(null), from = useRef<[number, number]>([0, 0]);
   const over = (x: number, y: number) => (document.elementsFromPoint(x, y).find((n) => (n as HTMLElement).dataset?.param) as HTMLElement | undefined) ?? null;
   const clear = () => { ghost.current?.remove(); ghost.current = null; document.querySelectorAll(".drop").forEach((n) => n.classList.remove("drop")); document.body.classList.remove("assigning"); };
   return (
-    <button className="source" aria-pressed={store.armed === k} title="Tap, then turn a knob, or drag onto a knob"
+    <button className={"source" + (used ? " used" : "")} aria-pressed={store.armed === k} title="Tap, then turn a knob, or drag onto a knob"
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = [e.clientX, e.clientY]; }}
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -101,7 +102,7 @@ export function Source({ k, label }: { k: number; label?: string }) {
       onPointerUp={(e) => {
         if (ghost.current) { const t = over(e.clientX, e.clientY); clear(); if (t) { const i = +t.dataset.param!; store.edit(() => store.route(k, i, 0.25)); store.say(`${table.sources[k]} → ${P[i].group} ${P[i].name}. Set the depth in the matrix.`); } }
         else store.arm(k);
-      }} onPointerCancel={clear} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); store.arm(k); } }}>{label ?? table.sources[k]}</button>
+      }} onPointerCancel={clear} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); store.arm(k); } }}><i ref={lamp} />{label ?? table.sources[k]}</button>
   );
 }
 

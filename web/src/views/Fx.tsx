@@ -54,7 +54,7 @@ function Card({ f, pos, sel }: { f: number; pos: number; sel?: boolean }) {
   return (
     <section className={"pod fx" + (on > 0.5 ? "" : " off") + (sel ? " sel" : "")} data-fx={pos}>
       <header><span className="num">{pos + 1}</span><h2>{LABEL[f]}</h2><div className="actions"><button className="icon small" aria-label={`Move ${LABEL[f]} earlier`} disabled={pos === 0} onClick={() => reorder(pos, pos - 1)}><Icon name="prev" /></button><button className="icon small" aria-label={`Move ${LABEL[f]} later`} disabled={pos === 11} onClick={() => reorder(pos, pos + 1)}><Icon name="next" /></button><button className="led" role="switch" aria-checked={on > 0.5} aria-label={`${LABEL[f]} on`} onClick={() => setOn(on > 0.5 ? 0 : 1)}><i /></button></div></header>
-      {wide ? <div className="fx-body"><div><Display f={f} /><Extra f={f} /></div><div className={"fx-knobs n" + (knobs.length > 4 ? 5 : knobs.length)}>{knobs}</div></div>
+      {wide ? <div className="fx-body"><div><Display f={f} /><Extra f={f} /></div><div className={"fx-knobs n" + (knobs.length > 5 ? Math.ceil(knobs.length / 2) : knobs.length)}>{knobs}</div></div>
         : <><Display f={f} /><Extra f={f} /><Row className="knobs">{knobs}</Row></>}
     </section>
   );

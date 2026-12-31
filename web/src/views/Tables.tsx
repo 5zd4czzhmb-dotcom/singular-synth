@@ -62,8 +62,8 @@ export function TableBrowser({ osc, side: first, onClose, onStudio }: { osc: num
 }
 
 /** The table of an oscillator: tap to browse, arrows to step through the category. */
-export function TablePick({ osc, side, label, onOpen }: { osc: number; side: Side; label: string; onOpen: () => void }) {
+export function TablePick({ osc, side, label, short, onOpen }: { osc: number; side: Side; label: string; short?: boolean; onOpen: () => void }) {
   useTopic("tables"); useTopic("wt"); const p = idx(`osc${osc}.${side}`); useTopic("p" + p); useEffect(() => { tables.open(); }, []);
   const name = tables.playing(osc, side), step = (d: number) => { const all = tables.all(), at = all.findIndex((i) => i.name === name), l = at < 0 ? all : all.filter((i) => i.category === all[at].category), k = l.findIndex((i) => i.name === name); if (l.length) { tables.use(l[(k + d + l.length) % l.length], osc, side); listen(); } };
-  return <div className="table-pick" data-p={p}><span>{label}</span><div><button aria-label={`${label}: previous wavetable`} onClick={() => step(-1)}><Icon name="prev" /></button><button className="table-name" onClick={onOpen} aria-label={`${label}: ${name}, open the wavetable browser`}>{name}</button><button aria-label={`${label}: next wavetable`} onClick={() => step(1)}><Icon name="next" /></button></div></div>;
+  return <div className="table-pick" data-p={p}><span>{short ? label.slice(-1) : label}</span><div><button aria-label={`${label}: previous wavetable`} onClick={() => step(-1)}><Icon name="prev" /></button><button className="table-name" onClick={onOpen} aria-label={`${label}: ${name}, open the wavetable browser`}>{name}</button><button aria-label={`${label}: next wavetable`} onClick={() => step(1)}><Icon name="next" /></button></div></div>;
 }

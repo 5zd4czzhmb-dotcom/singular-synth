@@ -68,23 +68,23 @@ export function useDrag(i: number, opts: { pixels?: number; snap?: number[] } = 
 export function Knob({ id, label, size = "m", snap, idle, title }: { id: string; label?: string; size?: "s" | "m" | "l" | "xl"; snap?: number[]; idle?: boolean; title?: string }) {
   const i = idx(id), p = P[i];
   useTopic("p" + i); useTopic("armed"); useTopic("mods");
-  const root = useRef<HTMLDivElement>(null), dot = useRef<SVGCircleElement>(null);
+  const root = useRef<HTMLDivElement>(null), dot = useRef<SVGCircleElement>(null), ring = useRef<SVGPathElement>(null);
   const drag = useDrag(i, { snap });
   const v = store.get(i), n = toNorm(i, v), zero = p.min === -p.max ? toNorm(i, 0) : 0;
   const routes = p.mod ? store.routes().filter((r) => r.dst === i) : [];
   const armedRoute = store.armed ? routes.find((r) => r.src === store.armed) : undefined;
   const angle = START + SWEEP * n;
 
-  // live value: follows LFOs, envelopes, macros
+  // live value: the ring runs from the setting to where LFOs, envelopes and macros hold the parameter right now
   useEffect(() => {
     if (!p.mod) return;
-    let shown = false;
+    let shown = false, was = "";
     return onFrame(() => {
       const el = dot.current; if (!el) return;
       const live = audio.live(i), base = toNorm(i, store.get(i));
       const on = live !== null && Math.abs(live - base) > 0.004 && audio.meta(2) + (/^fx|^master/.test(p.id) ? 1 : 0) > 0;
-      if (on) { const [x, y] = polar(START + SWEEP * live!, 45.5); el.setAttribute("cx", x.toFixed(1)); el.setAttribute("cy", y.toFixed(1)); }
-      if (on !== shown) { shown = on; el.style.opacity = on ? "1" : "0"; }
+      if (on) { const [x, y] = polar(START + SWEEP * live!, 45.5); el.setAttribute("cx", x.toFixed(1)); el.setAttribute("cy", y.toFixed(1)); const d = arc(base, live!, 46.5); if (d !== was) ring.current!.setAttribute("d", (was = d)); }
+      if (on !== shown) { shown = on; el.style.opacity = ring.current!.style.opacity = on ? "1" : "0"; }
     });
   }, [i]);
 
@@ -108,6 +108,7 @@ export function Knob({ id, label, size = "m", snap, idle, title }: { id: string;
           <path className="track" d={arc(0, 1, 40)} />
           <path className="amount" d={arc(zero, n, 40)} />
           {routes.map((r) => <path key={r.k} className="mod-range" d={arc(Math.max(0, Math.min(1, n - (r.src <= 4 || (r.src >= 9 && r.src <= 14) ? r.amt : 0))), Math.max(0, Math.min(1, n + r.amt)), 46.5)} />)}
+          <path ref={ring} className="mod-live" style={{ opacity: 0 }} />
           <circle className="seed" cx="50" cy="50" r="30" />
           <g transform={`rotate(${angle} 50 50)`}><path className="needle" d="M63 50 L77.5 50" /><circle className="spark" cx="76" cy="50" r="2.6" /></g>
           <circle ref={dot} className="live" r="3.4" style={{ opacity: 0 }} />

@@ -2,6 +2,7 @@ import { alive, aliveDefaults } from "./ui/alive";
 import { useEffect, useRef, useState } from "react";
 import { audio, plugin } from "./engine/audio";
 import { idx } from "./engine/core";
+import { tintOf } from "./state/shapes";
 import { store, useParam, useTopic } from "./state/store";
 import { Banner, Meter, Scope, Skull, Spectrum, Terrain, Wordmark } from "./ui/art";
 import { Choice, Icon, Pod, Row, Segments, Sheet, Toggle, useMedia } from "./ui/controls";
@@ -19,11 +20,13 @@ import { PsycheView, STAGES } from "./views/Psyche";
 import { PresetsView, SaveSheet } from "./views/Presets";
 
 const TABS = [["osc", "OSC", OscView], ["filter", "FILTER", FilterView], ["mod", "MODULATION", ModView], ["fx", "FX", FxView], ["psy", "PSYCHEDELIC", PsycheView], ["atmos", "ATMOSPHERIC", AtmosView], ["preset", "PRESETS", PresetsView], ["master", "MASTER", MasterView]] as const;
+/** the role of a tab gives its colour, see styles/base.css */
+const HUE: Record<string, string> = { mod: "hue-mod", psy: "hue-psy" };
 const SHORT: Record<string, string> = { mod: "MOD", psy: "PSYCHE", atmos: "ATMOS", preset: "PRESET" };
 
 function PresetBar({ onOpen }: { onOpen: () => void }) {
   useTopic("preset"); const p = store.preset;
-  return <div className="preset-bar"><button className="icon" aria-label="Previous preset" onClick={() => store.step(-1)}><Icon name="prev" /></button><button className="preset-name" onClick={onOpen} aria-label={`Preset ${p.name}, open the library`}><b>{p.name}{store.dirty && <i aria-label="edited"> •</i>}</b><span>{p.category}</span></button><button className="icon" aria-label="Next preset" onClick={() => store.step(1)}><Icon name="next" /></button><button className="init" title="Init preset: one saw wave, everything else off" aria-label="Init preset" onClick={() => store.init_()}>Init</button></div>;
+  return <div className="preset-bar"><button className="icon" aria-label="Previous preset" onClick={() => store.step(-1)}><Icon name="prev" /></button><button className="preset-name" onClick={onOpen} aria-label={`Preset ${p.name}, open the library`}><b>{p.name}{store.dirty && <i aria-label="edited"> •</i>}</b><span style={p.name === "Init" ? undefined : { color: tintOf(p) }}>{p.category}</span></button><button className="icon" aria-label="Next preset" onClick={() => store.step(1)}><Icon name="next" /></button><button className="init" title="Init preset: one saw wave, everything else off" aria-label="Init preset" onClick={() => store.init_()}>Init</button></div>;
 }
 function Tempo() {
   useTopic("transport"); const [text, setText] = useState<string | null>(null), taps = useRef<number[]>([]);
@@ -85,7 +88,7 @@ export function App() {
   }, []);
   useTopic("armed"); useTopic("ui");
   const compact = wide && store.compact;
-  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span>{id === "psy" && <StageLight />}{id === "atmos" && <AirLight />}</button>)}</nav>;
+  const nav = <nav className="tabs" aria-label="Sections">{TABS.map(([id, name]) => <button key={id} className={HUE[id]} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}><Icon name={id} /><span>{wide ? name : SHORT[id] ?? name}</span>{id === "psy" && <StageLight />}{id === "atmos" && <AirLight />}</button>)}</nav>;
   const gear = <button className="icon" aria-label="Settings" onClick={() => setSheet("settings")}><Icon name="gear" /></button>;
   const tools = <div className="tools-row"><Transport /><Tempo /><History /><button className="icon" aria-label="Save preset" onClick={() => setSheet("save")}><Icon name="save" /></button></div>;
   return (
@@ -97,7 +100,7 @@ export function App() {
             <div className="corner">{gear}<button className="icon" aria-label={compact ? "Full header" : "Compact header"} title={compact ? "Full header" : "Compact header"} aria-pressed={compact} onClick={() => store.setCompact(!store.compact)}><Icon name={compact ? "expand" : "compact"} /></button></div></div></header>
           : <header className="top"><div className="bar"><Wordmark /><Meter /><History /><Transport />{gear}</div><PresetBar onOpen={() => go("preset")} /></header>}
         {wide && nav}
-        <main ref={main} data-view={tab}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /></main>
+        <main ref={main} data-view={tab} className={HUE[tab]}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /></main>
         <Dock />{!wide && nav}
         <Toast /><Update /><MenuLayer />
         {sheet === "settings" && <Settings onClose={() => setSheet("")} onSave={() => setSheet("save")} />}{sheet === "save" && <SaveSheet onClose={() => setSheet("")} />}

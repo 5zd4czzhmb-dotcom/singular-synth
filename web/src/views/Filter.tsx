@@ -7,7 +7,7 @@ import { Choice, Pod, Row, Segments } from "../ui/controls";
 import { COLORS, useCanvas, useWide } from "../ui/frame";
 import { EnvPod } from "./Modulation";
 
-const N = 160, TINT = [COLORS.filter, COLORS.alt];
+const N = 160, TINT = [COLORS.filter, COLORS.filter2];
 const xOf = (hz: number) => Math.log(hz / 20) / Math.log(1000);
 function Response() {
   const memo = useRef(["", ""]), curves = useRef([new Float32Array(N), new Float32Array(N)]), spec = useRef(new Uint8Array(2048)), drag = useRef(0);
