@@ -98,7 +98,7 @@ export function App() {
           <div className="left"><PresetBar onOpen={() => go("preset")} />{tools}</div>
           <div className="right"><div className="brand"><Wordmark rich /><span>Forest &amp; Darkpsy synthesizer</span><Meter /></div><Knob id="master.volume" label="Volume" />
             <div className="corner">{gear}<button className="icon" aria-label={compact ? "Full header" : "Compact header"} title={compact ? "Full header" : "Compact header"} aria-pressed={compact} onClick={() => store.setCompact(!store.compact)}><Icon name={compact ? "expand" : "compact"} /></button></div></div></header>
-          : <header className="top"><div className="bar"><Wordmark /><Meter /><History /><Transport />{gear}</div><PresetBar onOpen={() => go("preset")} /></header>}
+          : <header className="top"><div className="bar"><Wordmark rich /><Meter /><History /><Transport />{gear}</div><PresetBar onOpen={() => go("preset")} /></header>}
         {wide && nav}
         <main ref={main} data-view={tab} className={HUE[tab]}>{!wide && <Skull />}{!wide && tab === "osc" && <Visualiser />}<View /><i className="page-in" key={tab} aria-hidden="true" /></main>
         <Dock />{!wide && nav}
