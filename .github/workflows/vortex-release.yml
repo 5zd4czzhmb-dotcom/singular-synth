@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.12.0
-      RUN: 53068390864
+      VERSION: 0.13.0
+      RUN: 53142991521
       MACRUN: ""   # the run whose Mac plugin is published, of the same code; empty: RUN has it
       MACOS: macos-26-intel   # the end of the artifact name in MACRUN; empty: macOS
     steps:
