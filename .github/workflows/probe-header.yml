@@ -14,9 +14,8 @@ jobs:
       - run: |
           mkdir -p out; P="$PWD/web/dist-single/index.html"
           shot() { echo "== $1"; probe/run "$P" out/$1.png direct "js:$2" & p=$!; ( sleep 80; kill $p 2>/dev/null ) & wait $p || true; sleep 5; }
-          for t in 0; do shot tab$t "document.querySelectorAll('.tabs button')[$t].click()"; done
-          shot compact "document.querySelector('[aria-label=\"Compact header\"]').click()"
-          shot play "document.querySelector('.transport').click()"
+          shot mod "document.querySelectorAll('.tabs button')[2].click()"
+          shot squint "document.querySelector('[data-note=\\\"40\\\"]').click();setInterval(()=>{dispatchEvent(new KeyboardEvent('keyup',{key:'a',code:'KeyA',bubbles:true}));setTimeout(()=>dispatchEvent(new KeyboardEvent('keydown',{key:'a',code:'KeyA',bubbles:true})),150)},2900)"
           ls -l out
       - run: |
           cd out; git init -q; git checkout -q -b probe-pictures-${{ matrix.os }}; git add .; git -c user.name=probe -c user.email=noreply@github.com commit -qm "Pictures [skip ci]"
