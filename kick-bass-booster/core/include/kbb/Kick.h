@@ -7,7 +7,7 @@ namespace kbb {
 
 /** Everything about one hit that is decided when it starts. Times in seconds. */
 struct KickShape {
-    float start = 2200, end = 49, sweep = .07f, curve = .5f;
+    float start = 2200, end = 49, sweep = .07f, curve = .5f, round = 0;
     float attack = .0003f, decay = .18f, sustain = .35f, sub = .2f, tail = .19f, release = .035f;
     float punch = .4f, click = .2f, harmonics = 0, texture = 0, phase = 0, velocity = 1;
     bool hasSub = true, hasBody = true; float subLength = 1, subPhase = 0, clickTime = .0016f, clickTone = 1800, clickDrive = 0, noiseTime = 2, metal = 0; int clickType = 0;      // the layers

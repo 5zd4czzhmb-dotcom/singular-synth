@@ -6,7 +6,7 @@ namespace kbb {
 
 KickShape KickShape::from (const float* p, float velocity, float semitones) {
     KickShape s; const float tune = std::exp2 (semitones / 12);
-    s.start = p[K_START] * tune; s.end = p[K_END] * tune; s.sweep = p[K_SWEEP] / 1000; s.curve = p[K_CURVE];
+    s.start = p[K_START] * tune; s.end = p[K_END] * tune; s.sweep = p[K_SWEEP] / 1000; s.curve = p[K_CURVE]; s.round = p[K_ROUND];
     s.attack = p[K_ATTACK] / 1000; s.decay = p[K_DECAY] / 1000; s.sustain = p[K_SUSTAIN]; s.sub = p[K_SUB]; s.tail = p[K_TAIL] / 1000; s.release = p[K_RELEASE] / 1000;
     s.punch = p[K_PUNCH]; s.click = p[K_CLICK]; s.harmonics = p[K_HARM]; s.texture = p[K_TEXTURE]; s.phase = p[K_PHASE] / 360; s.velocity = velocity;
     s.hasSub = p[KL_SUB] < .5f; s.hasBody = p[KL_BODY] < .5f; if (p[KL_CLICK] > .5f) s.click = 0; if (p[KL_NOISE] > .5f) s.texture = 0;
@@ -17,7 +17,9 @@ KickShape KickShape::from (const float* p, float velocity, float semitones) {
 float KickShape::pitchAt (float t) const {
     // falls evenly in octaves when curve is 0, faster and faster at the beginning as it grows; the end pitch is reached exactly at `sweep`
     const float x = std::min (1.f, t / sweep), left = std::pow (1 - x, 1 + 7 * curve);
-    return end * std::pow (start / end, left);
+    const float f = end * std::pow (start / end, left); if (round <= 0) return f;
+    // the fall of the kicks measured in real tracks: the pitch goes as one over the time, so that it turns as many times in each octave on its way down
+    return f * std::pow (start / (1 + x * (start / end - 1)) / f, round);
 }
 float KickShape::ampAt (float t) const {
     const auto held = [this] (float at) {

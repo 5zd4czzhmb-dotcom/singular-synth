@@ -14,6 +14,7 @@ const std::vector<ParamInfo>& paramTable() {
         { "k_end",     "KICK", "End Pitch",   "Hz", 25, 120, 49, exponential },
         { "k_sweep",   "KICK", "Sweep Time",  "ms", 5, 400, 70, exponential },
         { "k_curve",   "KICK", "Pitch Curve", "%", 0, 1, .5f },
+        { "k_round",   "KICK", "Roundness",   "%", 0, 1, 0 },
         { "k_attack",  "KICK", "Attack",      "ms", .1f, 20, .3f, exponential },
         { "k_decay",   "KICK", "Decay",       "ms", 5, 800, 180, exponential },
         { "k_sustain", "KICK", "Sustain",     "%", 0, 1, .35f },
@@ -317,6 +318,8 @@ std::string describeJson() {
     s += ",\"styles\":["; for (size_t k = 0; k < styleTable().size(); ++k) { const auto& t = styleTable()[k]; std::snprintf (num, sizeof num, ",\"slow\":%g,\"fast\":%g}", (double) t.slow, (double) t.fast); s += (k ? ",{\"id\":" : "{\"id\":") + quoted (t.id) + ",\"label\":" + quoted (t.label) + ",\"about\":" + quoted (t.about) + num; }
     s += "],\"scene\":["; { const auto list = Scene::standard().write(); for (size_t k = 0; k < list.size(); ++k) { std::snprintf (num, sizeof num, "%s%g", k ? "," : "", list[k]); s += num; } } s += "]";
     s += ",\"deprecated\":["; for (size_t k = 0; k < keptButReplaced().size(); ++k) s += (k ? "," : "") + quoted (keptButReplaced()[k]);
+    // the sounds added by the latest version: the banks only grow at their end, so the place of the first one says it all
+    s += "],\"fresh\":["; { constexpr size_t since[] { 261, 291 }; bool first = true; for (const bool kick : { true, false }) { const auto& bank = kick ? kickSounds() : bassSounds(); for (size_t k = since[kick ? 0 : 1]; k < bank.size(); ++k) { s += (first ? "" : ",") + quoted (bank[k].name); first = false; } } }
     return s + "]}";
 }
 
