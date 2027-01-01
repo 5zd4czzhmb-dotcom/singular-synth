@@ -1,9 +1,10 @@
 name: probe-header
 on: { push: { branches: [probe-header] } }
+concurrency: { group: probe, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-15-intel, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -12,7 +13,7 @@ jobs:
       - run: clang -fobjc-arc -undefined dynamic_lookup -framework Cocoa -framework WebKit probe/probe.m -o probe/run
       - run: |
           mkdir -p out; P="$PWD/web/dist-single/index.html"
-          for m in direct late; do for c in none $(ls probe/*.css 2>/dev/null); do n=$m-$(basename $c .css); echo "== $n"; if [ $c = none ]; then probe/run "$P" out/$n.png $m; else probe/run "$P" out/$n.png $m $c; fi & p=$!; ( sleep 60; kill $p 2>/dev/null ) & wait $p || true; done; done
+          for m in direct; do for c in none $(ls probe/*.css 2>/dev/null); do n=$m-$(basename $c .css); echo "== $n"; if [ $c = none ]; then probe/run "$P" out/$n.png $m; else probe/run "$P" out/$n.png $m $c; fi & p=$!; ( sleep 80; kill $p 2>/dev/null ) & wait $p || true; sleep 6; done; done
           ls -l out
       - run: |
           cd out; git init -q; git checkout -q -b probe-pictures-${{ matrix.os }}; git add .; git -c user.name=probe -c user.email=noreply@github.com commit -qm "Pictures [skip ci]"

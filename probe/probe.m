@@ -23,7 +23,7 @@ int main(int argc, char **argv) { @autoreleasepool {
   CGVirtualDisplay *v = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:d];
   CGVirtualDisplaySettings *s = [NSClassFromString(@"CGVirtualDisplaySettings") new]; s.hiDPI = 1;
   s.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:1600 height:1000 refreshRate:60]];
-  printf("applied %d id %u\n", [v applySettings:s], v.displayID); spin(3);
+  printf("applied %d id %u\n", [v applySettings:s], v.displayID); for (int k = 0; k < 30; k++) { spin(1); BOOL ok = NO; for (NSScreen *x in NSScreen.screens) if (x.backingScaleFactor > 1.5) ok = YES; if (ok) break; if (k % 6 == 5) [v applySettings:s]; }
   NSScreen *screen = nil; for (NSScreen *x in NSScreen.screens) { printf("screen %s %.0fx%.0f x%.0f\n", x.localizedName.UTF8String, x.frame.size.width, x.frame.size.height, x.backingScaleFactor); if (x.backingScaleFactor > 1.5) screen = x; }
   BOOL late = !strcmp(argv[3], "late"); NSRect r = NSMakeRect(0, 0, 1082, 676);
   WKWebViewConfiguration *c = [WKWebViewConfiguration new];
