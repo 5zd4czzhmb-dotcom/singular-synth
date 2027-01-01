@@ -47,7 +47,7 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
    #endif
     { help.setButtonText ("Install Microsoft Edge WebView2"); help.setURL (juce::URL ("https://developer.microsoft.com/microsoft-edge/webview2/#download")); help.setColour (juce::HyperlinkButton::textColourId, juce::Colour (0xffe9dfcd)); addAndMakeVisible (help); }
     int w = processor.editorWidth;                              // read first: setting the limits already calls resized()
-    if (w <= 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userBounds.toFloat() : juce::Rectangle<float> (1440, 900); w = juce::roundToInt (kWidth * juce::jmin (1.f, .94f * area.getWidth() / kWidth, .86f * area.getHeight() / kHeight)); }
+    if (w <= 0) { const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); const auto area = d != nullptr ? d->userBounds.toFloat() : juce::Rectangle<float> (1440, 900); w = juce::jmax (960, juce::roundToInt (kWidth * juce::jmin (1.f, .94f * area.getWidth() / kWidth, .86f * area.getHeight() / kHeight))); }   // never under the smallest size allowed below
     else if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) w = juce::jmax (960, juce::jmin (w, juce::roundToInt (d->logicalBounds.getHeight() * kWidth / kHeight)));      // the window of a project made before 0.11 was less tall
     setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight); setResizeLimits (960, 640, 2688, 1792); setSize (w, w * kHeight / kWidth); startTimerHz (40); updater->addChangeListener (this);
 }

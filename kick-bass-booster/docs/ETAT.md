@@ -48,7 +48,7 @@ Les sons ont été réglés par mesure, pas à l'oreille.
 
 ## Limites connues
 - La version navigateur exporte les quatre WAV dans un zip ; le plugin enregistre un WAV à la fois.
-- macOS : compilé et essayé sur une machine Intel de GitHub (son, fenêtre, pluginval). Jamais essayé sur Apple Silicon ni dans un logiciel de musique, et la mise à jour intégrée n'a pas été essayée dans FL Studio.
+- macOS : compilé et essayé sur des machines de GitHub, Intel et Apple Silicon (son, fenêtre ; pluginval sur Intel). Jamais essayé dans un logiciel de musique, et la mise à jour intégrée n'a pas été essayée dans FL Studio ni sur Apple Silicon.
 - La fenêtre n'a pas d'interface sous Linux, qui ne sert qu'aux tests.
 - Plugin ni signé ni notarié.
 - Essai dans FL Studio lui-même : à faire à la main (liste dans INSTALLATION.md).
