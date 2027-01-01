@@ -31,6 +31,9 @@ jobs:
         include:
           - { os: windows-latest, name: Windows, args: "-G Ninja" }
           - { os: macos-latest, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          # the same plugin for both kinds of Mac, built on another machine: GitHub often has no free Apple Silicon one. One that succeeds is enough
+          - { os: macos-26-intel, name: macOS, kind: macos-26-intel, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          - { os: macos-15-intel, name: macOS, kind: macos-15-intel, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +77,7 @@ jobs:
           wait $test
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "window-${{ matrix.name }}", path: vortex/window.png, if-no-files-found: ignore }
+        with: { name: "window-${{ matrix.kind || matrix.name }}", path: vortex/window.png, if-no-files-found: ignore }
       - name: pluginval, strictness 8
         run: |
           curl -fsSLo pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_${{ matrix.name }}.zip
@@ -84,4 +87,4 @@ jobs:
           mkdir out; cp -R "$V" out/; cp docs/INSTALLATION.md out/
           if [ "$RUNNER_OS" = macOS ]; then codesign --force --deep -s - out/VORTEX.vst3; lipo -archs out/VORTEX.vst3/Contents/MacOS/VORTEX; (cd out && ditto -c -k . ../VORTEX-macOS.zip); else (cd out && "/c/Program Files/7-Zip/7z.exe" a -tzip ../VORTEX-Windows.zip . >/dev/null); fi
       - uses: actions/upload-artifact@v4
-        with: { name: "VORTEX-${{ matrix.name }}", path: "vortex/VORTEX-*.zip" }
+        with: { name: "VORTEX-${{ matrix.kind || matrix.name }}", path: "vortex/VORTEX-*.zip" }
