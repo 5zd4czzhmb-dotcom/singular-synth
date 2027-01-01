@@ -13,7 +13,6 @@ public:
     float getDefaultValue() const override { return toNormalised (index, info (index).def); }
     bool isDiscrete() const override { return info (index).curve == Curve::choice; }
     int getNumSteps() const override { return isDiscrete() ? (int) (info (index).max - info (index).min) + 1 : juce::AudioProcessor::getDefaultNumParameterSteps(); }
-    bool isAutomatable() const override { return info (index).automatable; }
     juce::String getText (float n, int max) const override { return text (formatValue (index, toReal (index, n))).substring (0, max > 0 ? max : 64); }
     float getValueForText (const juce::String& t) const override {
         const auto& p = info (index); if (isDiscrete()) for (float v = p.min; v <= p.max; ++v) if (t.trim().equalsIgnoreCase (text (formatValue (index, v)))) return toNormalised (index, v);

@@ -144,7 +144,9 @@ void KbbEditor::receive (const var& m) {
     else if (t == "file") { const int slot = m["slot"]; juce::MemoryOutputStream d; if ((slot == 0 || slot == 1) && juce::Base64::convertFromBase64 (d, m["data"].toString())) processor.samples.loadMemory (slot, d.getMemoryBlock(), m["name"].toString().substring (0, 120)); }
     else if (t == "remove") { const int slot = m["slot"]; if (slot == 0 || slot == 1) processor.samples.clear (slot); }
     else if (t == "menu") {                                     // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
-        if (auto* c = getHostContext()) if (auto* h = processor.hostParameter (m["i"])) if (auto menu = c->getContextMenuForParameter (h)) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] });
+        const int i = m["i"]; const auto* h = processor.hostParameter (i); if (h == nullptr) return; std::unique_ptr<juce::HostProvidedContextMenu> menu;
+        if (auto* c = getHostContext()) menu = c->getContextMenuForParameter (h);
+        if (menu != nullptr) menu->showNativeMenu ({ (int) m["x"], (int) m["y"] }); else send (object ({ { "t", "nomenu" }, { "i", i } }));
     }
     else if (t == "focus") { if (auto* peer = getPeer()) giveKeyboardToHost (peer->getNativeHandle()); }
     else if (t == "ready") { ready = true; processor.takeFullRefresh(); processor.takeChangesForUi(); sendAll(); sendLibrary(); sendUpdate(); updater->check(); }

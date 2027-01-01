@@ -41,7 +41,6 @@ struct ParamInfo {
     float min, max, def;
     Curve curve = Curve::linear;
     std::vector<std::string_view> choices {};
-    bool automatable = true;                                        // lists that will grow are not: a new choice would shift old automation clips
 };
 
 const std::vector<ParamInfo>& paramTable();
