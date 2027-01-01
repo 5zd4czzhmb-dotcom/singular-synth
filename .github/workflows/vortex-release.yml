@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.13.0
-      RUN: 53142991521
+      VERSION: 0.13.1
+      RUN: 53159339232
       MACRUN: ""   # the run whose Mac plugin is published, of the same code; empty: RUN has it
-      MACOS: macos-26-intel   # the end of the artifact name in MACRUN; empty: macOS
+      MACOS: macos-15-intel   # the end of the artifact name in MACRUN; empty: macOS
     steps:
       - run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n VORTEX-Windows -D in; unzip -l in/VORTEX-Windows.zip
