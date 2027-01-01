@@ -98,8 +98,8 @@ function showChoices() {
   for (const b of $$("[data-toggle]")) { if (b.dataset.toggle.startsWith("kl_")) continue; const p = P[index[b.dataset.toggle]], v = get(p.id); b.textContent = b.dataset.name || p.choices[1]; b.setAttribute("aria-pressed", v === 1); }
   for (const e of $$("[data-for]")) e.hidden = !e.dataset.for.split(/[ ,]/).includes(String(get("b_type")));
   $$(".sample").forEach((e) => { const s = samples[+e.dataset.slot]; $(".file", e).textContent = s ? `${s.name}, ${s.seconds.toFixed(2)} s` : "Import a file, or drop it here"; $(".remove", e).hidden = !s; $(".import", e).textContent = s ? "Replace" : "Import"; });
-  showGraphs(); showPattern(); $("#kickName").textContent = names.kick; $("#bassName").textContent = names.bass;
-  const pairs = bank("pair"), now = nowIn("pair"); $("#pairName").textContent = now?.mine ? now.name : `${names.kick} + ${names.bass}`; $("#pairStyle").textContent = now ? `${styleLabel(now.style)}, pair ${pairs.indexOf(now) + 1} of ${pairs.length}` : "Your own pair";
+  showGraphs(); showPattern(); $("#kickName").textContent = names.kick; $("#bassName").textContent = names.bass; $("#kickFrom").textContent = placeOf("kick"); $("#bassFrom").textContent = placeOf("bass");
+  const now = nowIn("pair"); $("#pairName").textContent = now?.mine ? now.name : `${names.kick} + ${names.bass}`; $("#pairStyle").textContent = placeOf("pair");
 }
 const label = () => post({ t: "names", names });
 function refresh() { dirtyPictures = { kick: true, bass: true }; knobs.forEach((k) => k.show()); showChoices(); showBrain(); }
@@ -158,7 +158,7 @@ function frame() {
   settleMeters(); drawRex(performance.now()); climbing(performance.now()); shown.forEach((_, i) => { shown[i] = level[i]; });
   const key = [page, pictures.serial, page === "main" ? meters[4] + shown[2] : page === "pattern" || page === "fills" || page === "bass" ? meters[4] : 0, mixKey(), scale, gripping?.k, state.join()].join("|"); if (key !== drawn) { drawn = key; draw(); }
 }
-function go(to) { if (names.view === "easy" && !EASY_PAGES.includes(to)) setEasy(false); if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") { rankStyle = styleNow(); showPresets(); } if (to === "mix") showSmart(); if (to !== "main" && creating && listening) stopListening(); }
+function go(to) { if (names.view === "easy" && !EASY_PAGES.includes(to)) setEasy(false); if (to !== "fills") stopTrial(); if (to !== "presets") stopListening(); if ((to === "mix") !== watching) { watching = to === "mix"; scan.spectrum = scan.peaks = null; post({ t: "watch", on: watching }); } page = to; rex.awake = true; for (const s of $$(".page")) s.classList.toggle("on", s.id === to); for (const b of $$("nav button")) b.dataset.page === to ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); drawn = ""; scrollTo(0, 0); if (to === "presets") openLibrary(); if (to === "mix") showSmart(); if (to !== "main" && creating && listening) stopListening(); }
 function tempo(v) { bpm = Math.min(300, Math.max(60, v || 145)); $("#bpm").value = native ? bpm.toFixed(1) : +bpm.toFixed(2); post({ t: "tempo", bpm }); dirtyPictures.bass = true; }
 function play(on) { if (!on && listening) { startedByListening = false; stopListening(); } if (!on && trial) { startedByTrial = false; stopTrial(); } playing = on; post({ t: "play", on }); showPlay(); }
 function showPlay() { $("#play").textContent = playing ? "Stop" : "Play"; $("#play").setAttribute("aria-pressed", playing); }
@@ -175,6 +175,7 @@ function build(table, values) {
 }
 $("#turnover").onclick = () => { const on = $("#color").classList.toggle("over"); $("#turnover").setAttribute("aria-pressed", on); };
 for (const b of $$("[data-page]")) b.onclick = () => go(b.dataset.page);
+for (const b of $$("[data-browse]")) b.onclick = () => browse(b.dataset.browse);
 for (const b of $$("[data-pick]")) b.onclick = () => pick(b.dataset.pick, +b.dataset.by);
 for (const b of $$("[data-hit]")) b.onclick = () => hit(b.dataset.hit);
 $("#undo").onclick = () => travel(past, future); $("#redo").onclick = () => travel(future, past); $("#play").onclick = () => play(!playing); $("#bpm").onchange = (e) => tempo(+e.target.value); addEventListener("resize", () => { fit(); rex.awake = true; if (P.length) showKeyboard(); }); fit(); go("main");
