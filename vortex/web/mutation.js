@@ -114,20 +114,4 @@ function buildMacros() {
   const head = el("div", "head"); head.append(el("h2", "", "Macros"), names, press("Default", "Remet les liaisons d'origine de cette macro", () => { for (let j = 0; j < 8; j++) setRoute(macroShown * 8 + j, ...ROUTES[macroShown * 8 + j]); }, "macro-default")); const left = el("div", "macro-left"); left.append(dial, note); page.append(head, left, table); drawRoutes();
 }
 
-// ---------------------------------------------------------------- the skull follows the sequencer
-let art = null, glow = 0;
-function drawSkull(g, w, h, d, level) {
-  if (!art) { art = new Image(); art.src = getComputedStyle($("#rig")).getPropertyValue("--dial").trim().replace(/^url\(["']?/, "").replace(/["']?\)$/, ""); } if (!art.complete || !art.naturalWidth) return; const k = art.naturalWidth / w, cx = w * 0.4975, cy = h * 0.5013, r = w * 0.272, act = playing >= 0 && level > 0.004 ? d[12] : 0;
-  glow += (Math.min(1, level * 1.6) - glow) * (level * 1.6 > glow ? 0.5 : 0.12); g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip();
-  if (act && !still.matches) {
-    const i = Math.floor(playing), f = playing - i, s = steps[i], a = Math.max(0.25, s[5] / 100), rnd = (n) => { const x = Math.sin(n * 127.1 + i * 311.7) * 43758.5453; return x - Math.floor(x) - 0.5; }, bands = act === 7 ? 18 : 11, size = (2 * r) / bands, hit = Math.floor(f * (2 + a * 7)), fall = 1 - f;
-    for (let n = 0; n < bands; n++) { const y = cy - r + n * size; let from = y, dx = 0;
-      if (act === 1) dx = (hit % 2 ? 1 : -1) * 22 * a * (rnd(n >> 1) > 0 ? 1 : -0.4) * (hit ? 1 : 0); else if (act === 2) dx = rnd(n + Math.floor(f * f * 14) * 17) * 60 * a * f; else if (act === 3) dx = (n % 2 ? 1 : -1) * 26 * a * fall; else if (act === 4) from = y - (y - cy + r) * 0.3 * a * f * f; else if (act === 5) dx = Math.sin(n * 0.7 + f * 6.3 * (1 + a * 2)) * 24 * a; else if (act === 6) dx = rnd(n * 7 + tick) * 12 * a; else if (act === 7) dx = rnd(n + Math.floor(f * 4) * 31) * 70 * a; else if (act === 8) from = cy - r + ((n + 3 + Math.floor((rnd(1) + 0.5) * 5)) % bands) * size; else dx = Math.sin(n * 1.9 + tick * 0.3) * 9 * a;
-      g.drawImage(art, (cx - r) * k, from * k, 2 * r * k, size * k, cx - r + dx, y, 2 * r, size + 0.6); }
-    if (act === 9) { g.globalAlpha = 0.35; g.globalCompositeOperation = "lighter"; g.drawImage(art, (cx - r) * k, (cy - r) * k, 2 * r * k, 2 * r * k, cx - r + 10 * a, cy - r - 4, 2 * r, 2 * r); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
-  }
-  // the spirals in its sockets and in its throat light up with the level: the picture itself, brighter
-  if (glow > 0.01) { g.globalCompositeOperation = "lighter"; for (const [x, y, q, m] of [[358, 258, 46, 1], [570, 255, 44, 1], [463, 488, 64, 0.8]]) { const X = (x / 932) * w, Y = (y / 750) * h, Q = (q / 932) * w; g.save(); g.beginPath(); g.arc(X, Y, Q, 0, 7); g.clip(); g.globalAlpha = Math.min(1, glow * m); for (let n = 0; n < 2; n++) g.drawImage(art, (X - Q) * k, (Y - Q) * k, 2 * Q * k, 2 * Q * k, X - Q, Y - Q, 2 * Q, 2 * Q); const z = g.createRadialGradient(X, Y, 0, X, Y, Q); z.addColorStop(0, "#a685d8"); z.addColorStop(0.5, "#6b4c9055"); z.addColorStop(1, "#0000"); g.globalAlpha = Math.min(0.45, glow * 0.45 * m); g.fillStyle = z; g.fillRect(X - Q, Y - Q, 2 * Q, 2 * Q); g.restore(); } }
-  g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
-}
 const LFO_AT = 13, PUSH_AT = 22, LIVE = 171;                                                 // where the picture of the sound starts in what the engine sends

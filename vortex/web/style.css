@@ -2,7 +2,6 @@
 @font-face{font-family:Barlow;font-weight:600;src:url(FONT600) format("woff2")}
 /* Everything is measured on Theo's reference picture, 1344 x 756: the rig is laid out at that size, then scaled to the window. */
 :root{color-scheme:dark;--black:#0b0b0a;--panel:#232220;--edge:#3d3a33;--dim:#a39b8a;--steel:#cfc6b2;--white:#efe8d8;--violet:#9f7ccb;--rust:#d0644c;--gold:#f0bd84}
-#rig{--dial:url(DIAL)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}body{margin:0;background:#080807;color:var(--steel);font:500 14px/1.2 Barlow,"Arial Narrow",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #rig{position:absolute;left:0;top:0;width:1344px;height:756px;transform-origin:0 0;background:#141311 url(RIG) 0 0/1344px 756px}
@@ -57,7 +56,7 @@ h2{margin:0;font-size:17px;font-weight:600;color:var(--white);text-transform:upp
 @media(min-width:900px) and (min-height:471px){body[data-tab=main] #macros{display:none!important}body[data-tab=main] #strip{display:flex}}
 .p-filter .screen,.mini .env{position:absolute;left:12px;top:37px;width:404px;height:88px;max-width:none}.p-filter .line,.mini .line{position:absolute;left:10px;top:129px;width:408px}.p-filter .knob svg,.mini .knob svg{width:44px}
 .p-mod .well{position:absolute;left:12px;top:37px;width:404px;height:164px}.matrix{width:100%;height:100%;display:block}.matrix text{font-size:12.5px;fill:var(--steel);text-anchor:middle}.matrix .from{text-anchor:end}.matrix .amount{text-anchor:start;font-size:11.5px;fill:#a39b8a;paint-order:stroke;stroke:#0f0f0e;stroke-width:4px}.rail{stroke:#3b372f;stroke-width:1}.hole{fill:#3b372f}.cross{cursor:ns-resize;outline:none}.cross circle:nth-of-type(2){fill:#0f0f0e;stroke:#8d8676;stroke-width:1.3}.cross.on circle:nth-of-type(2){stroke:#efdcae}.cross.on .amount{fill:var(--white)}.core{fill:var(--rust)}.cross:focus-visible circle:nth-of-type(2){stroke:#fff}
-#skull{position:absolute;left:440px;top:75px;width:466px;height:375px;pointer-events:none}#scope{width:100%;height:100%;display:block}
+#skull{position:absolute;left:440px;top:75px;width:466px;height:375px;pointer-events:none}#scope,#bone{position:absolute;inset:0;width:100%;height:100%;display:block}
 #synth{position:absolute;left:22px;top:112px;width:1300px;height:534px;display:grid;grid-template-columns:400px 1fr;grid-template-rows:290px 1fr;gap:8px}#synth>.panel,#tone>.panel{padding:8px 12px 9px}#tone{grid-column:1/-1;display:grid;grid-template-columns:2.9fr 9.4fr 5.4fr 3.9fr 5.4fr 7.6fr;gap:8px}#tone .panel{justify-content:flex-start}#tone .row{margin-block:auto}#fm h2{margin-bottom:0}
 body:not([data-tab=main]) main::before{content:"";position:absolute;left:14px;top:106px;width:1316px;height:545px;background:#0c0b0ad8}
 #sample,#library{position:absolute;left:22px;top:112px;width:1300px;height:534px}
