@@ -12,11 +12,14 @@ import { Flow } from "./Flow";
 import { COLORS, onFrame, reducedMotion, stage, useCanvas } from "./frame";
 
 const LETTERS = ["M34 4H9a5 5 0 00-5 5v4a5 5 0 005 5h20a5 5 0 015 5v4a5 5 0 01-5 5H4", "M46 4v28", "M58 32V8l26 20V4", "M126 4H101a5 5 0 00-5 5v18a5 5 0 005 5h20a5 5 0 005-5v-8h-13", "M138 4v23a5 5 0 005 5h20a5 5 0 005-5V4", "M180 4v23a5 5 0 005 5h22", "M214 32L229 5l15 27M237 32h-12", "M256 32V4h24a5 5 0 015 5v5a5 5 0 01-5 5h-24M271 19l14 13"];
-export const Wordmark = () => <svg className="wordmark" viewBox="0 0 290 36" role="img" aria-label="SINGULAR">{LETTERS.map((d) => <path key={d} d={d} />)}</svg>;
+/** `rich`: for the desktop header, letters of brushed light with a soft halo; drawn as lines, so sharp at any size. */
+export const Wordmark = ({ rich }: { rich?: boolean }) => <svg className={"wordmark" + (rich ? " rich" : "")} viewBox="0 0 290 36" role="img" aria-label="SINGULAR">
+  {rich && <><defs><linearGradient id="name" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="34"><stop offset="0" stopColor="#ffffff" /><stop offset=".46" stopColor="#d9efe6" /><stop offset=".54" stopColor="#8fe9c3" /><stop offset="1" stopColor="#3fc995" /></linearGradient></defs>{[13, 8].map((w) => LETTERS.map((d) => <path key={w + d} className="halo" strokeWidth={w} d={d} />))}</>}
+  {LETTERS.map((d) => <path key={d} d={d} />)}</svg>;
 
 // Where the moving jaw sits in each picture, in percent, and how it moves, in its own pixels: still at the hinge, whole from `rigid` down (from art-src/jaw.py)
 const JAWS = {
-  banner: { src: jawBanner, x: 41.379, y: 59.583, w: 17.118, h: 40.417, px: [139, 97], hinge: 3.3, rigid: 40.3, max: 15.4 },
+  banner: { src: jawBanner, x: 41.606, y: 60.099, w: 16.715, h: 39.409, px: [229, 160], hinge: 3.5, rigid: 66, max: 26 },
   phone: { src: jawPhone, x: 40.363, y: 68.391, w: 19.37, h: 31.609, px: [203, 110], hinge: 3.7, rigid: 55.3, max: 24.7 },
 };
 const ROOM = 1.24; // the canvas goes on below the chin
@@ -49,13 +52,35 @@ function useGlow() {
     return onAlive((t) => { const s = alive.set, on = s.on && s.skull, e = s.eyes * 1.4, breath = still || !on ? 0 : 0.5 + 0.5 * Math.sin(t / 900);
       put("--glow", Math.min(1, 0.16 + (on ? alive.light * e + alive.high * 0.25 * e + 0.07 * breath : 0)).toFixed(2));
       put("--deco", (on ? Math.min(0.85, (alive.low * 0.55 + alive.high * 0.35 + alive.light * 0.15) * e) : 0).toFixed(2));
-      put("--hue", (on ? Math.round(s.colour * (alive.low * 46 - alive.high * 30 + 10 * Math.sin(t / 2300) * alive.light)) : 0) + "deg"); }); }, []);
+      put("--hue", (on ? Math.round(s.colour * (alive.low * 46 - alive.high * 30 + 10 * Math.sin(t / 2300) * alive.light)) : 0) + ""); }); }, []);
   return ref;
 }
 const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
 export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
+/** Spores drifting in front of the roots: slow in silence, livelier and brighter with the sound. */
+function Spores() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = ref.current!, c = el.getContext("2d")!, still = reducedMotion(); let k = 0, last = 0, clean = true;
+    const dot = (rgb: string) => { const s = document.createElement("canvas"); s.width = s.height = 64; const x = s.getContext("2d")!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, `rgba(235,255,246,1)`); g.addColorStop(0.16, `rgba(${rgb},.9)`); g.addColorStop(0.45, `rgba(${rgb},.18)`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return s; };
+    const dots = ["95,240,182", "90,205,235", "70,225,140"].map(dot), all = Array.from({ length: 54 }, (_, i) => { const z = Math.random() ** 2; return { x: Math.random(), y: Math.random(), z, r: 2 + 7 * z, v: (i % 2 ? 1 : -1) * (0.35 + 0.65 * z), p: Math.random() * 6.3, s: dots[i % 3] }; });
+    const fit = () => { k = Math.min(3, (devicePixelRatio || 1) * stage.scale); el.width = Math.round(el.clientWidth * k); el.height = Math.round(el.clientHeight * k); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); addEventListener("stage", fit);
+    const stop = onAlive((t) => {
+      if (t - last < 30) return; const dt = Math.min(0.1, (t - last) / 1000), s = alive.set; last = t;
+      if (!s.on || !s.skull || still) { if (!clean) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, el.width, el.height); clean = true; } return; }
+      const w = el.clientWidth, h = el.clientHeight, go = 7 + 46 * alive.light; clean = false; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
+      for (const o of all) {
+        o.x = (o.x + (o.v * go * dt) / w + 1) % 1; o.y = (o.y - ((1.2 + 5 * o.z) * (0.5 + alive.light) * dt) / h + 1) % 1; const y = o.y * h + 5 * Math.sin(t / 2600 + o.p), x = o.x * w, near = Math.min(1, Math.abs(x - w / 2) / 95); // none over the face
+        c.globalAlpha = near * Math.sin(Math.PI * o.y) * (0.35 + 0.25 * Math.sin(t / 1100 + o.p * 3) + 0.4 * alive.light); const r = o.r * (1 + 0.35 * alive.low); c.drawImage(o.s, x - r, y - r, 2 * r, 2 * r);
+      }
+    });
+    return () => { stop(); ro.disconnect(); removeEventListener("stage", fit); };
+  }, []);
+  return <canvas ref={ref} className="spores" />;
+}
 /** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
-export const Banner = () => <div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div>;
+export const Banner = () => <><div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><Spores /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div><i className="shade" /></>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {

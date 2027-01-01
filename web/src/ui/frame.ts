@@ -6,8 +6,8 @@ const loop = (t: number) => { id = requestAnimationFrame(loop); jobs.forEach((j)
 export function onFrame(f: (t: number) => void) { jobs.add(f); if (!id) id = requestAnimationFrame(loop); return () => { jobs.delete(f); if (!jobs.size) { cancelAnimationFrame(id); id = 0; } }; }
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// ---- the desktop rack is laid out on at least 1440 x 900 units, then scaled as a whole: nothing is ever cut, whatever the window size
-const RACK = [1440, 900];
+// ---- the desktop rack is laid out on at least 1440 x 940 units, then scaled as a whole: nothing is ever cut, whatever the window size
+const RACK = [1440, 940];
 export const stage = { scale: 1 };
 export const Wide = createContext(false);
 export const useWide = () => useContext(Wide);
