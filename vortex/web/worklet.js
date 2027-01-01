@@ -25,7 +25,7 @@ class VortexCore {
       case "route": x.vx_route(m.i, m.param, m.depth); break;
       case "link": x.vx_link(m.i, m.source, m.param, m.via); break;
       case "slices": new Int32Array(x.memory.buffer, x.vx_ints(), m.slices.length).set(m.slices); x.vx_slices(m.slices.length); break;
-      case "phrase": new Int32Array(x.memory.buffer, x.vx_notes(), m.notes.length).set(m.notes); x.vx_phrase(m.notes.length / 4, m.bars); break;   // four numbers a note
+      case "phrase": new Int32Array(x.memory.buffer, x.vx_notes(), m.notes.length).set(m.notes); x.vx_phrase(m.notes.length / 4, m.bars); [[1, m.away || [], m.awayBars || 2], [2, m.back || [], 1]].forEach(([k, l, b]) => { new Int32Array(x.memory.buffer, x.vx_notes(), l.length).set(l); x.vx_part_set(k, l.length / 4, b); }); x.vx_play_parts(m.show || 0); break;   // four numbers a note
       case "song": if (m.on && this.riff) this.message({ t: "riff" }); this.bpm = m.bpm || this.bpm; this.song = m.on ? 2 : Math.min(this.song || 0, 1); x.vx_phrase_play(m.on ? 1 : 0); break;
       case "morph": if (m.patch) new Float32Array(x.memory.buffer, x.vx_patch(), m.patch.length).set(m.patch); x.vx_morph(m.patch ? 1 : 0); break;
       case "riff": if (m.notes && this.song) this.message({ t: "song", on: false }); if (this.riff?.last >= 0) x.vx_off(this.riff.last); if (m.notes) { this.riff = { ...m, step: 0, at: 0, last: -1 }; } else { this.riff = null; x.vx_transport(this.bpm, 0, 0); } this.bpm = m.bpm || this.bpm; break;   // notes: [note, velocity, length in steps] or 0

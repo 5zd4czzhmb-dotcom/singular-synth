@@ -32,7 +32,8 @@ constexpr int kCharacters = 7; const Character& character (int);
 struct Change { float amount = .35f; int character = 0; float speed = 0, complexity = .4f, density = .5f; };      // speed: -1 slower, 1 faster; the others from 0 to 1
 
 /** What a sound does when it plays a short riff at 190 BPM (or one long note, when its pattern is made for that). Levels in dB, as they would be at volume 0. */
-struct Heard { float rms = -120, peak = -120, attack = 0, tail = -120, centre = 0, air = 0, empty = 1, move = 0; bool finite = true; };
+struct BassMap;
+struct Heard { float rms = -120, peak = -120, attack = 0, tail = -120, centre = 0, air = 0, empty = 1, move = 0, low = 0, tuned = 1; bool finite = true; };      // low, tuned: only when a bass is given; its share under 140 Hz, and the share of its middle that falls on notes of the scale
 
 // ---- resampling: the sound plays its phrase, is recorded, and comes back as slices ready to be cut again
 struct Recording { std::vector<float> left, right; double rate = 48000; float gain = 1; };      // gain: what was applied so that it fits
@@ -49,9 +50,9 @@ Phrase inOrder (int bars, int root);
 class Creator {
 public:
     /** The sample is the one the sound will play with; null: none was imported, the demo sample stands in. */
-    Patch generate (const Patch& now, int recipe, std::uint32_t seed, const Locks& = {}, const SampleRef* = nullptr);
+    Patch generate (const Patch& now, int recipe, std::uint32_t seed, const Locks& = {}, const SampleRef* = nullptr, const BassMap* = nullptr);
     Patch mutate (const Patch& now, const Change&, std::uint32_t seed, const Locks& = {}, bool bass = false, const SampleRef* = nullptr);
-    Heard listen (const Patch&, bool bass, const SampleRef* = nullptr);
+    Heard listen (const Patch&, bool bass, const SampleRef* = nullptr, const BassMap* = nullptr);
 private:
     std::unique_ptr<Engine> engine; std::unique_ptr<SampleRef> demo; std::vector<float> l, r;
 };

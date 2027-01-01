@@ -17,7 +17,7 @@ private:
     void sendLibrary(); void sound (const juce::String& what, const juce::var&); SoundLibrary library; SoundMaker maker;
     void timerCallback() override;
     void receive (const juce::var&);
-    void sendInit(); void midi (const juce::String& name, bool drag);
+    void sendInit(); void midi (const juce::String& name, bool drag, bool whole); void heard (const juce::String& text, const juce::String& from); void sendBass();
     void sendSample();
     void changeListenerCallback (juce::ChangeBroadcaster*) override { sendUpdate(); }
     void sendUpdate(); juce::SharedResourcePointer<Updater> updater;      // one for all the windows of the host

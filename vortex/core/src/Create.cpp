@@ -1,4 +1,5 @@
 #include "vortex/Create.h"
+#include "vortex/Bass.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -189,19 +190,20 @@ void level (Patch& p, const Heard& h, float aim, const Locks& k) { if (! k.holds
 }
 
 // ---------------------------------------------------------------- listening
-Heard Creator::listen (const Patch& given, bool bass, const SampleRef* sample) {
+Heard Creator::listen (const Patch& given, bool bass, const SampleRef* sample, const BassMap* song) {
     static constexpr double rate = 44100; static constexpr int step = 3480, steps = 20, tail = 20000, latency = 2200;      // a sixteenth at 190 BPM
     Heard h; const bool sampled = given.values[P_SON] > 0; if (sampled && sample == nullptr) { if (! demo) { const auto s = demoSample(); demo.reset (new SampleRef { s, gridSlices (s->frames, 8) }); } sample = demo.get(); }
     auto v = given.values; v[P_VOLUME] = -24; v[P_QUALITY] = 0; v[P_KICK] = NoKick; v[P_MORPH] = 0; v[P_SHRED] = 0; if (! engine) engine = std::make_unique<Engine>(); auto& e = *engine;       // low enough for the limiter to stay out of it
     e.panic(); e.loadState (v.data()); e.prepare (rate); e.setSample (sampled ? sample : nullptr); e.takeRetired(); for (int i = 0; i < kSteps; ++i) e.setStep (i, given.steps[(size_t) i]); for (int i = 0; i < kRoutes; ++i) e.setRoute (i, given.routes[(size_t) i]); for (int i = 0; i < kLinks; ++i) e.setLink (i, given.links[(size_t) i]);
-    const bool held = v[P_MON] > 0 && (v[P_MRETRIG] > 0 || v[P_MNOTES] > 0), slices = sampled && (int) v[P_SMODE] == Slices && v[opParam (0, op::On)] == 0; const int root = bass ? 29 : slices ? (int) v[P_SROOT] : 53, lag = std::min (latency, e.latencySamples()); static constexpr int riff[16] { 0, 0, 12, -1, 3, 0, -1, 7, 0, 24, 12, 1, -1, 10, 12, 15 };
+    const bool held = v[P_MON] > 0 && (v[P_MRETRIG] > 0 || v[P_MNOTES] > 0), slices = sampled && (int) v[P_SMODE] == Slices && v[opParam (0, op::On)] == 0; const auto& scale = scaleSteps (song && song->scale >= 0 ? song->scale : 0); const int notes = (int) scale.size(), root = bass ? 29 : slices ? (int) v[P_SROOT] : song ? 48 + (song->root < 4 ? 12 : 0) + song->root : 53, lag = std::min (latency, e.latencySamples()); static constexpr int riff[16] { 0, 0, 12, -1, 3, 0, -1, 7, 0, 24, 12, 1, -1, 10, 12, 15 };
     const int total = step * steps + tail + latency; l.assign ((size_t) total, 0); r.assign ((size_t) total, 0); int last = -1; const auto render = [&] (int from, int n) { while (n > 0) { const int k = std::min (n, 512); e.render (l.data() + from, r.data() + from, k); from += k; n -= k; } };
     for (int k = 0; k < steps; ++k) {
-        e.transport (190, k / 4., true); const int on = step * 6 / 10, at = k * step; int n = bass ? (k % 4 ? 0 : -1) : slices ? k % 8 : riff[k % 16]; if (held) n = k ? -1 : 0; if (n >= 0 && root + n < 128) { if (last >= 0) e.noteOff (last); last = root + n; e.noteOn (last, .9f); }
+        e.transport (190, k / 4., true); const int on = step * 6 / 10, at = k * step; int n = bass ? (k % 4 ? 0 : -1) : slices ? k % 8 : riff[k % 16]; if (song && ! bass && ! slices && n > 0 && n % 12) { static constexpr int degrees[16] { 0, 0, 7, 0, 2, 0, 0, 4, 0, 14, 7, 1, 0, 5, 7, 9 }; const int g = degrees[k % 16]; n = scale[(size_t) (g % notes)] + 12 * (g / notes); } if (held) n = k ? -1 : 0; if (n >= 0 && root + n < 128) { if (last >= 0) e.noteOff (last); last = root + n; e.noteOn (last, .9f); }
         render (at, on); if (! held && last >= 0) { e.noteOff (last); last = -1; } render (at + on, step - on);
     }
     if (last >= 0) e.noteOff (last); render (step * steps, tail + latency); e.panic(); e.setSample (nullptr); e.takeRetired();
     const auto power = [&] (int from, int n) { double q = 0; for (int i = from; i < from + n; ++i) q += .5 * ((double) l[(size_t) i] * l[(size_t) i] + (double) r[(size_t) i] * r[(size_t) i]); return q / n; };
+    static const auto tone = [] { std::array<float, 3000> w {}; for (int i = 0; i < 3000; ++i) w[(size_t) i] = std::cos (2 * 3.14159265f * (float) i / 3000); return w; }();
     double top = 0; for (int i = 0; i < total; ++i) { const float a = std::abs (l[(size_t) i]), b = std::abs (r[(size_t) i]); if (! std::isfinite (a) || ! std::isfinite (b)) { h.finite = false; return h; } top = std::max ({ top, (double) a, (double) b }); }
     h.peak = db (top) + 24; h.rms = db (std::sqrt (power (lag, step * steps))) + 24;
     { const int first = lag + (bass ? step : 0), piece = 110; double most = 0; for (int i = 0; i < 30; ++i) most = std::max (most, power (first + i * piece, piece)); int at = 0; while (at < 30 && power (first + at * piece, piece) < most * .25) ++at; h.attack = (float) (at * piece / rate); }
@@ -211,6 +213,12 @@ Heard Creator::listen (const Patch& given, bool bass, const SampleRef* sample) {
     for (int k = 0; k < steps; ++k) { if (each[k] < loudest * .01) continue; std::array<double, bands> now {}; double all = 0; const int from = lag + k * step + 250;
         for (int b = 0; b < bands; ++b) { const double hz = 45 * std::pow (330., b / (bands - 1.)); double q = 0; for (double f : { hz, hz * 1.18 }) { const double c = 2 * std::cos (2 * 3.14159265358979 * f / rate); double s1 = 0, s2 = 0; for (int i = 0; i < window; ++i) { const double s0 = (l[(size_t) (from + i)] + r[(size_t) (from + i)]) * shape[(size_t) i] + c * s1 - s2; s2 = s1; s1 = s0; } q += s1 * s1 + s2 * s2 - c * s1 * s2; } now[(size_t) b] = q; all += q; centre += q * std::log2 (hz); if (hz > 7000) air += q; }
         sum += all; if (all > 0) { double diff = 0; for (auto& x : now) x = std::log10 (x / all + 1e-4); if (have) { for (int b = 0; b < bands; ++b) diff += std::abs (now[(size_t) b] - was[(size_t) b]); moved += diff / bands; ++compared; } was = now; have = true; } }
+    if (song && ! bass) {                                                              // what it does to a bass: how much of it lies under 140 Hz, and how much of its middle falls on notes of the scale
+        static constexpr int longer = 3000; double under = 0, whole = 0, inside = 0, every = 0; const double lowest = 440 * std::exp2 ((song->root + 60 - 69) / 12.);
+        for (int k = 0; k < steps; k += 2) { const int from = lag + k * step + 200; if (each[k] < loudest * .01) continue; double lowed = 0, y1 = 0, y2 = 0; static const double w = 2 * 3.14159265358979 * 140 / rate, c = std::cos (w), s = std::sin (w) * .7071, b0 = (1 - c) / 2 / (1 + s), a1 = -2 * c / (1 + s), a2 = (1 - s) / (1 + s); double x1 = 0, x2 = 0; for (int i = from; i < from + longer; ++i) { const double x = l[(size_t) i] + r[(size_t) i], y = b0 * (x + 2 * x1 + x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; lowed += y * y; whole += x * x; } under += lowed;
+            for (int n = 0; n < 30; ++n) { const double hz = lowest * std::exp2 (n / 12.), q = 2 * std::cos (2 * 3.14159265358979 * hz / rate); double s1 = 0, s2 = 0; for (int i = 0; i < longer; ++i) { const double s0 = (l[(size_t) (from + i)] + r[(size_t) (from + i)]) * (.5 - .5 * tone[(size_t) i]) + q * s1 - s2; s2 = s1; s1 = s0; } const double e = s1 * s1 + s2 * s2 - q * s1 * s2; every += e; if (std::find (scale.begin(), scale.end(), n % 12) != scale.end()) inside += e; } }
+        if (whole > 0) h.low = (float) (under / whole); if (every > 0) h.tuned = (float) (inside / every);
+    }
     if (sum > 0) { h.centre = (float) std::exp2 (centre / sum); h.air = (float) (air / sum); } if (compared) h.move = (float) (moved / compared); return h;
 }
 
@@ -220,11 +228,29 @@ static void keep (Patch& to, const Patch& now, const Locks& k) {                
     if (k.areas >> AreaGlitch & 1) to.steps = now.steps; if (k.areas >> AreaMacros & 1) to.routes = now.routes; if (k.areas >> AreaMove & 1) to.links = now.links;
     else for (int i = 0; i < kLinks; ++i) { auto& l = to.links[(size_t) i]; if (k.holds (P_DEPTH + i)) l = now.links[(size_t) i]; else if (l.on() && l.param != P_VOLUME && k.holds (l.param)) l = {}; }      // nothing new may move a locked knob
 }
-Patch Creator::generate (const Patch& now, int kind, std::uint32_t seed, const Locks& locks, const SampleRef* sample) {
-    kind = std::clamp (kind, 0, kRecipes - 1); Patch best = now; float least = 1e9f;
-    for (int attempt = 0; attempt < 8 && least > 0; ++attempt) {
-        Dice dice (seed + (std::uint32_t) attempt * 7919u); Maker m (dice); making[kind] (m); auto p = m.p; keep (p, now, locks);
-        const auto h = listen (p, kind == RBass, sample); if (const float f = fault (h, kind); f < least) { least = f; level (p, h, kTarget, locks); best = p; }
+/** Brings a new sound into a song whose bass is known: out of its low end, in its key, short enough for the tempo, its cuts where the bass leaves room. */
+static void settle (Maker& m, int kind, const BassMap& song) {
+    auto& d = m.d; const bool pitched = kind != RPerc && kind != RFx; static constexpr float even[] { .5f, 1, 2, 3, 4, 5, 6, 8, 9, 10, 12 };
+    for (int o = 0; o < kOps; ++o) if (m.get (opParam (o, op::On)) > 0) {
+        const auto& algo = algorithm (m.choice (P_ALGO)); const bool heard = algo.carriers >> o & 1; const float ratio = m.get (opParam (o, op::Ratio)); if (heard && ratio < 1) m.set (opParam (o, op::Ratio), ratio < .75f ? 1.f : 1.5f);
+        if (pitched && ! heard && kind != RMetallic && ratio > .75f) { float best = ratio, far = 99; for (float e : even) if (std::abs (std::log2 (e / ratio)) < far) { far = std::abs (std::log2 (e / ratio)); best = e; } if (far > .01f && d.maybe (.7f)) m.set (opParam (o, op::Ratio), best); }      // whole ratios keep the sidebands on the note
+        if (heard) m.set (opParam (o, op::R), std::min (m.get (opParam (o, op::R)), .035f));
+    }
+    m.set (P_SUB, 0); m.set (P_EQLOW, std::min (m.get (P_EQLOW), -d.in (9, 14))); m.set (P_WIDEMONO, 200); m.set (P_PITCH, std::max (0.f, m.get (P_PITCH))); if (m.choice (P_FTYPE) == FOff || m.choice (P_FTYPE) == HP) { m.set (P_FTYPE, HP); m.set (P_CUT, std::clamp (m.get (P_CUT) > 15000 ? 0 : m.get (P_CUT), 180.f, 900.f)); m.set (P_FENV, 0); }
+    if (pitched) { const float fit[] { 0, 7, 12, 19, 24 }; const float was = m.get (P_COMBTUNE); float best = 12; for (float f : fit) if (std::abs (f - was) < std::abs (best - was)) best = f; m.set (P_COMBTUNE, best); }
+    m.set (P_GLIDE, std::min (m.get (P_GLIDE), .035f)); m.set (P_DLYMIX, std::min (m.get (P_DLYMIX), .16f)); m.set (P_DLYFB, std::min (m.get (P_DLYFB), .35f)); if (const int t = m.choice (P_DLYTIME); t == 4 || t == 7) m.set (P_DLYTIME, 5); m.set (P_DLYDUCK, std::max (m.get (P_DLYDUCK), .45f)); m.set (P_REVMIX, std::min (m.get (P_REVMIX), .08f));
+    for (int k = 0; k < kLinks; ++k) if (const auto& l = m.p.links[(size_t) k]; l.on() && pitched && (l.param == P_COMBTUNE || l.param == P_PITCH)) m.set (P_DEPTH + k, m.get (P_DEPTH + k) * .25f);      // no wandering out of the key
+    const auto busy = song.busy(); float least = 1, most = 0; for (float b : busy) { least = std::min (least, b); most = std::max (most, b); } auto& s = m.p.steps; bool any = false; for (const auto& x : s) any = any || ! (x == Step {}); if (! any) return; m.set (P_MSTART, WithSong);
+    for (auto& x : s) if (x.pitch && pitched) { const auto& scale = scaleSteps (song.scale >= 0 ? song.scale : 0); const int up = ((x.pitch % 12) + 12) % 12; if (std::find (scale.begin(), scale.end(), up) == scale.end()) x.pitch = (std::int8_t) (x.pitch - up + 7); }
+    if (most - least > .4f) for (int beat = 0; beat < kSteps; beat += 4) for (int turn = 0; turn < 3; ++turn) for (int k = beat + 1; k < beat + 3; ++k) { auto& x = s[(size_t) k]; auto& y = s[(size_t) k + 1]; if (x.action != Thru && y.action == Thru && busy[(size_t) (k % 16)] > busy[(size_t) (k + 1) % 16] + .4f) std::swap (x, y); else if (y.action != Thru && x.action == Thru && busy[(size_t) ((k + 1) % 16)] > busy[(size_t) (k % 16)] + .4f) std::swap (x, y); }
+}
+/** How far a sound is from belonging to this song. */
+static float stranger (const Heard& h, int kind) { if (kind == RBass) return 0; const bool pitched = kind != RPerc && kind != RFx && kind != RGlitch; return std::max (0.f, h.low - .012f) * 16 + (pitched ? std::max (0.f, .86f - h.tuned) * 5 : 0) + std::max (0.f, h.tail + 26) * .04f; }
+Patch Creator::generate (const Patch& now, int kind, std::uint32_t seed, const Locks& locks, const SampleRef* sample, const BassMap* song) {
+    kind = std::clamp (kind, 0, kRecipes - 1); if (song && ! song->known()) song = nullptr; Patch best = now; float least = 1e9f; const float enough = song ? .12f : 0; if (song) engine.reset();      // several sounds are compared: each time from the same start, so that a seed always gives the same one
+    for (int attempt = 0; attempt < (song ? 14 : 8) && least > enough; ++attempt) {
+        Dice dice (seed + (std::uint32_t) attempt * 7919u); Maker m (dice); making[kind] (m); if (song && kind != RBass) settle (m, kind, *song); auto p = m.p; keep (p, now, locks);
+        const auto h = listen (p, kind == RBass, sample, song); if (const float f = fault (h, kind) + (song ? stranger (h, kind) : 0); f < least) { least = f; level (p, h, kTarget, locks); best = p; }
     }
     return least >= 1000 ? now : best;                                             // everything that sounds is locked and silent: leave it
 }

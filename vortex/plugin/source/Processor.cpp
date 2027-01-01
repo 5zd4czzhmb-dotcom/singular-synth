@@ -1,3 +1,4 @@
+#include "../../shared/BassLink.h"
 #include "Processor.h"
 #include "Editor.h"
 using namespace vortex;
@@ -40,7 +41,7 @@ void VortexProcessor::prepareToPlay (double sr, int) {
     engine.loadState (v.data()); passPatch(); engine.prepare (sr); setLatencySamples (latencyNow());
 }
 int VortexProcessor::latencyNow() const { std::array<float, P_COUNT> v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = value (i); const auto other = morphSound(); const auto [on, size] = Engine::spectralFor (v.data(), other ? other->values.data() : nullptr); return Engine::latencyFor (getSampleRate() > 0 ? getSampleRate() : 48000, on, size); }
-void VortexProcessor::timerCallback() { if (const int n = latencyNow(); getSampleRate() > 0 && n != getLatencySamples()) setLatencySamples (n); }
+void VortexProcessor::timerCallback() { if (const int n = latencyNow(); getSampleRate() > 0 && n != getLatencySamples()) setLatencySamples (n); if (++bassTicks >= 10) { bassTicks = 0; watchBass(); } }
 
 void VortexProcessor::passPatch() {
     for (int w = 0; w < 4; ++w) if (const auto bits = stepDirty[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) engine.setStep (w * 32 + b, step (w * 32 + b));
@@ -55,7 +56,7 @@ void VortexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     juce::ScopedNoDenormals noDenormals; const int n = buffer.getNumSamples(); if (buffer.getNumChannels() < 2) { buffer.clear(); return; }
     samples.service (engine);
     take (audioDirty, [this] (int i) { engine.setParam (i, value (i)); }); passPatch();
-    if (const juce::SpinLock::ScopedTryLockType l (handLock); l.isLocked()) { if (phraseReady) { player.set (handNotes.data(), handCount, handBars); phraseReady = false; } if (morphReady) { engine.setMorph (morphHere ? &handMorph : nullptr); morphReady = false; } }
+    if (const juce::SpinLock::ScopedTryLockType l (handLock); l.isLocked()) { if (phraseReady) { player.set (handNotes.data(), handCount, handBars); player.setAway (handAway.data(), handAwayCount, handAwayBars, handBack.data(), handBackCount); player.setPlan (handPlan.data(), handPlanned); player.show (handShow); phraseReady = false; } if (morphReady) { engine.setMorph (morphHere ? &handMorph : nullptr); morphReady = false; } }
     player.play (phraseOn.load (std::memory_order_relaxed)); double bpm = tempo(), ppq = 0; bool rolling = false; if (auto* head = getPlayHead()) if (const auto at = head->getPosition()) { const auto place = at->getPpqPosition(); if (const double t = at->getBpm().orFallback (0); t > 1) bpm = t; ppq = place.orFallback (0); rolling = at->getIsPlaying() && place.hasValue(); }
     songTempo.store (bpm, std::memory_order_relaxed); const double rate = getSampleRate(), quarters = bpm / 60 / rate;
     eventFifo.read (eventFifo.getNumReady()).forEach ([this] (int i) { const auto& e = events[(size_t) i]; switch (e.type) { case 'n': engine.noteOn (e.note, e.value); break; case 'f': engine.noteOff (e.note); break; case 'b': engine.pitchBend (e.value); break; case 'w': engine.modWheel (e.value); break; case 'p': phraseOn = false; player.play (false); engine.panic(); break; default: engine.allNotesOff(); } });
@@ -71,7 +72,7 @@ void VortexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         else if (m.isAftertouch()) engine.pressure ((float) m.getAfterTouchValue() / 127.f);
         else if (m.isAllSoundOff()) engine.panic(); else if (m.isAllNotesOff() || m.isResetAllControllers()) engine.allNotesOff();
     }
-    renderTo (n); songPlace.store ((float) player.place(), std::memory_order_relaxed); midi.clear(); for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
+    renderTo (n); songPlace.store (player.place() < 0 ? -1.f : (float) (player.place() + 100000 * player.part()), std::memory_order_relaxed); midi.clear(); for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
 }
 
 // ---------------------------------------------------------------- parameters
@@ -91,12 +92,30 @@ void VortexProcessor::loadPreset (const std::array<float, P_COUNT>& v, const juc
 
 static std::array<Step, kSteps> readSteps (const juce::var& v) { std::array<Step, kSteps> out {}; const auto* all = v.getArray(); for (int i = 0; all != nullptr && i < juce::jmin (kSteps, all->size()); ++i) if (const auto* a = all->getReference (i).getArray(); a != nullptr && a->size() >= 7) { int f[kStepFields]; const int n = juce::jmin (kStepFields, a->size()); for (int k = 0; k < n; ++k) f[k] = (int) a->getReference (k); out[(size_t) i] = cleanStep (f, n); } return out; }
 static std::array<Link, kLinks> readLinks (const juce::var& v) { std::array<Link, kLinks> table {}; if (const auto* all = v.getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 4) if (const int i = (int) a->getReference (0); i >= 0 && i < kLinks) { const auto id = [&] (int n) { return a->getReference (n).toString().toStdString(); }; table[(size_t) i] = cleanLink (findSource (id (1).c_str()), findParam (id (2)), findSource (id (3).c_str())); } return table; }
-Phrase VortexProcessor::phrase() const {
-    const auto v = phraseVar(); Phrase p; p.bars = juce::jlimit (1, 8, (int) v["bars"]); if (const auto* all = v["notes"].getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 4 && (int) p.notes.size() < kMaxNotes) p.notes.push_back ({ (std::int16_t) juce::jlimit (0, 8 * 4 * kTicks, (int) a->getReference (0)), (std::int16_t) juce::jlimit (1, 8 * 4 * kTicks, (int) a->getReference (1)), (std::uint8_t) juce::jlimit (0, 127, (int) a->getReference (2)), (std::uint8_t) juce::jlimit (1, 127, (int) a->getReference (3)) });
+Phrase VortexProcessor::phrase (const char* part) const {
+    const auto v = phraseVar(); const juce::Identifier key (part); Phrase p; p.bars = key.toString() == "back" ? 1 : juce::jlimit (1, 8, (int) v[key.toString() == "away" ? "awayBars" : "bars"]); if (const auto* all = v[key].getArray()) for (auto& x : *all) if (const auto* a = x.getArray(); a != nullptr && a->size() == 4 && (int) p.notes.size() < kMaxNotes) p.notes.push_back ({ juce::jlimit (0, 8 * 4 * kTicks, (int) a->getReference (0)), juce::jlimit (1, 8 * 4 * kTicks, (int) a->getReference (1)), (std::uint8_t) juce::jlimit (0, 127, (int) a->getReference (2)), (std::uint8_t) juce::jlimit (1, 127, (int) a->getReference (3)) });
     return cleanPhrase (std::move (p));
 }
 void VortexProcessor::setPhrase (const juce::var& v) {
-    { const juce::ScopedLock l (infoLock); phraseNow = v; } const auto p = phrase(); const juce::SpinLock::ScopedLockType l (handLock); handCount = (int) p.notes.size(); handBars = p.bars; std::copy (p.notes.begin(), p.notes.end(), handNotes.begin()); phraseReady = true;
+    { const juce::ScopedLock l (infoLock); phraseNow = v; } const auto p = phrase(); { const juce::SpinLock::ScopedLockType l (handLock); handCount = (int) p.notes.size(); handBars = p.bars; std::copy (p.notes.begin(), p.notes.end(), handNotes.begin()); }
+    planPhrase();
+}
+void VortexProcessor::planPhrase() {                            // the breaks are followed once there is something to play in them
+    const auto away = phrase ("away"), back = phrase ("back"); const auto plan = away.notes.empty() ? std::vector<std::uint8_t>() : bass().plan(); const int show = phraseVar()["show"]; const juce::SpinLock::ScopedLockType l (handLock);
+    handAwayCount = (int) away.notes.size(); handAwayBars = away.bars; std::copy (away.notes.begin(), away.notes.end(), handAway.begin()); handBackCount = (int) back.notes.size(); std::copy (back.notes.begin(), back.notes.end(), handBack.begin()); handPlanned = (int) std::min (plan.size(), handPlan.size()); std::copy_n (plan.begin(), handPlanned, handPlan.begin()); handShow = show; phraseReady = true;
+}
+void VortexProcessor::setBass (const juce::String& text, const juce::String& from, bool linked) {
+    if (! BassMap::read (text.toStdString()).known()) return; auto* o = new juce::DynamicObject(); const juce::var v (o); o->setProperty ("text", text); o->setProperty ("name", from); o->setProperty ("linked", linked);
+    { const juce::ScopedLock l (infoLock); if (bassNow["text"].toString() == text && bassNow["name"].toString() == from) return; bassNow = v; } bassChanged = true; planPhrase();
+}
+void VortexProcessor::clearBass() { { const juce::ScopedLock l (infoLock); bassNow = juce::var(); } bassChanged = true; planPhrase(); }
+void VortexProcessor::watchBass() {                             // a file the user gave stays until it is taken away
+    const auto now = bassVar(); if (now.isObject() && ! (bool) now["linked"]) return; BassMap best; juce::String from; int most = 0;
+    for (const auto& e : basslink::read()) { auto song = BassMap::read (e.song.toStdString()); const auto loop = BassMap::read (e.loop.toStdString()); const auto have = [] (const BassMap& m) { return (int) std::count_if (m.steps.begin(), m.steps.end(), [] (int k) { return k >= 0; }); };
+        if (loop.known()) { if (song.steps.empty()) { song = loop; for (auto& k : song.steps) if (k < 0) k = BassMap::None; } else if (! song.known()) { const auto line = loop.under (std::max (1, loop.bars())); for (size_t i = 0; i < song.steps.size(); ++i) if (song.steps[i] == BassMap::Unknown) song.steps[i] = line[i % line.size()]; } }
+        if (const int n = have (song) + (e.sameHost ? 1000000 : 0); have (song) > 0 && n > most) { most = n; best = song; from = e.name; } }
+    if (most == 0) return; if (const auto before = now.isObject() && now["name"].toString() == from ? bass() : BassMap(); before.bars() > 0) { best.steps.resize (std::max (best.steps.size(), before.steps.size()), BassMap::Unknown); for (size_t i = 0; i < before.steps.size(); ++i) if (best.steps[i] == BassMap::Unknown) best.steps[i] = before.steps[i]; }      // what an earlier session heard, until it is played again
+    best.tune(); setBass (best.write(), from, true);
 }
 void VortexProcessor::setMorph (const juce::var& v) {
     std::optional<MorphSound> s; if (const auto* p = v["params"].getDynamicObject()) { s.emplace(); const auto& t = paramTable(); for (int i = 0; i < P_COUNT; ++i) { const juce::Identifier key (t[(size_t) i].id.c_str()); s->values[(size_t) i] = p->hasProperty (key) ? sanitise (i, (float) (double) p->getProperty (key)) : t[(size_t) i].def; } s->steps = readSteps (v["steps"]); s->links = readLinks (v["matrix"]); }
@@ -116,12 +135,12 @@ juce::var VortexProcessor::patch() const {
 }
 void VortexProcessor::getStateInformation (juce::MemoryBlock& out) {
     const auto all = patch(); if (const auto t = tools(); t.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("create", t);
-    if (const auto p = phraseVar(); p.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("phrase", p); if (const auto m = morphVar(); m.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("morph", m);
+    if (const auto p = phraseVar(); p.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("phrase", p); if (const auto b = bassVar(); b.isObject()) all.getDynamicObject()->setProperty ("bass", b); if (const auto m = morphVar(); m.getDynamicObject() != nullptr) all.getDynamicObject()->setProperty ("morph", m);
     const auto text = juce::JSON::toString (all, true); out.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
 void VortexProcessor::setStateInformation (const void* data, int size) {
     const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size)); if (v["format"].toString() != "vortex" || v["params"].getDynamicObject() == nullptr) return;
-    applyPatch (v); dirty = v["dirty"]; setTools (v["create"]); setPhrase (v["phrase"]); setMorph (v["morph"]); samples.fromVar (v["sample"]);     // the audio is in the project itself
+    applyPatch (v); dirty = v["dirty"]; setTools (v["create"]); clearBass(); setBass (v["bass"]["text"].toString(), v["bass"]["name"].toString().substring (0, 120), v["bass"]["linked"]); setPhrase (v["phrase"]); setMorph (v["morph"]); samples.fromVar (v["sample"]);     // the audio is in the project itself
     if (const auto* e = v["editor"].getArray(); e != nullptr && e->size() == 2 && (int) e->getReference (0) > 0) { editorWidth = juce::jlimit (960, 2880, (int) e->getReference (0)); editorHeight = juce::jlimit (540, 1620, (int) e->getReference (1)); }
     fullRefresh = true;
 }

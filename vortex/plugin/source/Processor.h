@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "SampleStore.h"
+#include <vortex/Bass.h>
 #include <vortex/Create.h>
 #include <atomic>
 #include <bit>
@@ -52,7 +53,13 @@ public:
     juce::Array<juce::var> history; int historyAt = -1;        // the sounds that Revert goes back to: kept when the window closes, not saved in the project
     void setPhrase (const juce::var&);                         // { bars, notes, ask }: saved with the project; ask is the interface's own
     juce::var phraseVar() const { const juce::ScopedLock l (infoLock); return phraseNow; }
-    vortex::Phrase phrase() const;
+    vortex::Phrase phrase (const char* part = "notes") const;     // "notes", "away" (in a break), "back" (the bar that brings the bass back)
+    vortex::Parts phraseParts() const { return { phrase(), phrase ("away"), phrase ("back") }; }
+    /** What the bass of the song does: from a file the user gave, or from a bass plugin that shares its notes (shared/BassLink.h). Saved with the project. */
+    juce::var bassVar() const { const juce::ScopedLock l (infoLock); return bassNow; }      // { text, name, linked }
+    void setBass (const juce::String& text, const juce::String& from, bool linked); void clearBass(); void watchBass();
+    vortex::BassMap bass() const { return vortex::BassMap::read (bassVar()["text"].toString().toStdString()); }
+    bool takeBassChanged() { return bassChanged.exchange (false); }
     void playPhrase (bool on) { phraseOn = on; }
     bool phrasePlaying() const { return phraseOn; }
     float phrasePlace() const { return songPlace.load (std::memory_order_relaxed); }      // in ticks, or -1
@@ -79,8 +86,9 @@ private:
     void hostSetParam (int index, float real);                 // any thread
     void store (int i, float v) { real[(size_t) i].store (v, std::memory_order_relaxed); }
 
+    juce::var bassNow; std::atomic<bool> bassChanged { false }; int bassTicks = 0; void planPhrase();
     vortex::Engine engine; vortex::PhrasePlayer player; std::atomic<bool> phraseOn { false }; std::atomic<float> songPlace { -1 }; std::atomic<double> songTempo { 190 };
-    juce::SpinLock handLock; std::array<vortex::Note, vortex::kMaxNotes> handNotes {}; int handCount = 0, handBars = 2; vortex::MorphSound handMorph; bool phraseReady = false, morphReady = false, morphHere = false;      // from the interface to the audio thread, which never waits for them
+    juce::SpinLock handLock; std::array<vortex::Note, vortex::kMaxNotes> handNotes {}, handAway {}, handBack {}; std::array<std::uint8_t, vortex::BassMap::kMostBars> handPlan {}; int handCount = 0, handBars = 2, handAwayCount = 0, handAwayBars = 2, handBackCount = 0, handPlanned = 0, handShow = 0; vortex::MorphSound handMorph; bool phraseReady = false, morphReady = false, morphHere = false;      // from the interface to the audio thread, which never waits for them
     juce::var phraseNow, morphNow; std::optional<vortex::MorphSound> second;
     std::array<std::atomic<float>, vortex::P_COUNT> real;
     static constexpr int kWords = (vortex::P_COUNT + 31) / 32; using Flags = std::array<std::atomic<juce::uint32>, kWords>;
