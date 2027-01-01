@@ -1,5 +1,5 @@
 # The Mac plugin alone, when GitHub has few Macs free: asks for every kind of Mac, and asks again until one has built and tried the plugin.
-# Runs when this file changes. RUN: the kick-bass-booster run whose pages go into the plugin. Now 0.15.0.
+# Runs when this file changes. RUN: the kick-bass-booster run whose pages go into the plugin. Now 0.16.0.
 name: kick-bass-booster-mac
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-mac.yml"] }
@@ -8,106 +8,106 @@ jobs:
   try1:
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try2:
     needs: [try1]
     if: ${{ !cancelled() && !needs.try1.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try3:
     needs: [try1, try2]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try4:
     needs: [try1, try2, try3]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try5:
     needs: [try1, try2, try3, try4]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try6:
     needs: [try1, try2, try3, try4, try5]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try7:
     needs: [try1, try2, try3, try4, try5, try6]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try8:
     needs: [try1, try2, try3, try4, try5, try6, try7]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try9:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try10:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try11:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try12:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try13:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try14:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12, try13]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done && !needs.try13.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try15:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12, try13, try14]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done && !needs.try13.outputs.done && !needs.try14.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try16:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12, try13, try14, try15]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done && !needs.try13.outputs.done && !needs.try14.outputs.done && !needs.try15.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try17:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12, try13, try14, try15, try16]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done && !needs.try13.outputs.done && !needs.try14.outputs.done && !needs.try15.outputs.done && !needs.try16.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
   try18:
     needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11, try12, try13, try14, try15, try16, try17]
     if: ${{ !cancelled() && !needs.try1.outputs.done && !needs.try2.outputs.done && !needs.try3.outputs.done && !needs.try4.outputs.done && !needs.try5.outputs.done && !needs.try6.outputs.done && !needs.try7.outputs.done && !needs.try8.outputs.done && !needs.try9.outputs.done && !needs.try10.outputs.done && !needs.try11.outputs.done && !needs.try12.outputs.done && !needs.try13.outputs.done && !needs.try14.outputs.done && !needs.try15.outputs.done && !needs.try16.outputs.done && !needs.try17.outputs.done }}
     strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel, macos-15, macos-15-intel] } }
     uses: ./.github/workflows/kick-bass-booster-mac-build.yml
-    with: { os: "${{ matrix.os }}", run: "53161503175" }
+    with: { os: "${{ matrix.os }}", run: "53189460532" }
