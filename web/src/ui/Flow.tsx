@@ -5,11 +5,11 @@ import flowBanner from "../art/flow-banner.webp";
 import flowPhone from "../art/flow-phone.webp";
 import { audio } from "../engine/audio";
 import { alive, onAlive } from "./alive";
-import { stage } from "./frame";
+import { reducedMotion, stage } from "./frame";
 
 const WAVES = 10, RANGE = 2600;
 // unit: how long the way is in this picture compared with the header; ratio: shape of the whole picture
-const MAPS = { banner: { src: flowBanner, unit: 1, ratio: 4000 / 240, longest: 1940 }, phone: { src: flowPhone, unit: 0.44, ratio: 1048 / 348, longest: 470 } };
+const MAPS = { banner: { src: flowBanner, unit: 1.69, ratio: 4200 / 406, longest: 2300 }, phone: { src: flowPhone, unit: 0.44, ratio: 1048 / 348, longest: 470 } };
 
 const VERTEX = `attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 const FRAGMENT = `precision highp float; varying vec2 uv;
@@ -46,14 +46,14 @@ void main() {
   gl_FragColor = vec4(col, min(.86, top));                                             // the colour takes the place of the green of the branch; its relief is in b.r
 }`;
 
-type Wave = { note: number; head: number; gain: number; seed: number; speed: number; force: number };
+type Wave = { note: number; head: number; gain: number; seed: number; speed: number; force: number; calm?: boolean };
 
 export function Flow({ kind }: { kind: keyof typeof MAPS }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current!, map = MAPS[kind], gl = el.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
     if (!gl) { el.dataset.off = "no WebGL"; return; }
-    let gone = false, ready = false, img: ImageData | null = null, u: Record<string, WebGLUniformLocation | null> = {}, blank = true, last = 0, count = -1, drift = 0, quality = 1, slow = 0, w = 0, pace = 1, turn = 0;
+    let calmed = 0, gone = false, ready = false, img: ImageData | null = null, u: Record<string, WebGLUniformLocation | null> = {}, blank = true, last = 0, count = -1, drift = 0, quality = 1, slow = 0, w = 0, pace = 1, turn = 0;
     const waves: Wave[] = [], data = new Float32Array(WAVES * 4);
 
     const setup = () => {
@@ -82,7 +82,7 @@ export function Flow({ kind }: { kind: keyof typeof MAPS }) {
     };
     const load = new Image(); load.onload = () => { const c = document.createElement("canvas"); c.width = load.naturalWidth; c.height = load.naturalHeight; const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(load, 0, 0); img = x.getImageData(0, 0, c.width, c.height); setup(); }; load.src = map.src;
     const lost = (e: Event) => { e.preventDefault(); ready = false; }; el.addEventListener("webglcontextlost", lost); el.addEventListener("webglcontextrestored", setup);
-    const fit = () => { w = el.clientWidth; const px = Math.min(kind === "phone" ? 1400 : 2600, w * Math.min(2, (devicePixelRatio || 1) * stage.scale)) * quality; el.width = Math.max(2, Math.round(px)); el.height = Math.max(2, Math.round(px / map.ratio)); blank = false; };
+    const fit = () => { w = el.clientWidth && Math.max(el.clientWidth, el.clientHeight * map.ratio * (kind === "phone" ? 0 : 1)); /* the sides may lie outside the window */ const px = Math.min(kind === "phone" ? 1400 : 3400, w * Math.min(2, (devicePixelRatio || 1) * stage.scale)) * quality; el.width = Math.max(2, Math.round(px)); el.height = Math.max(2, Math.round(px / map.ratio)); blank = false; };
     fit(); const ro = new ResizeObserver(fit); ro.observe(el); addEventListener("stage", fit);
 
     const begin = (note: number, velocity: number) => {
@@ -99,15 +99,18 @@ export function Flow({ kind }: { kind: keyof typeof MAPS }) {
       // the window opens while notes are held: they get their light too
       if (now >= 0 && count < 0 && run) for (const n of new Map(Array.from({ length: 8 }, (_, k) => [audio.begun(1 + k * 2), audio.begun(2 + k * 2)] as const))) if (audio.note(n[0]) > 0.05) begin(n[0], n[1]);
       count = now;
+      // in silence a faint light leaves the skull from time to time: it breathes, it never goes out. Not without a graphics card
+      if (s.on && s.branches && s.skull && kind === "banner" && quality === 1 && pace === 1 && !reducedMotion() && !waves.length && t - calmed > 5200) { calmed = t; waves.push({ note: 34 + Math.floor(Math.random() * 26), head: 0, gain: 0, seed: Math.random(), speed: 0.75, force: 0.5, calm: true }); }
       const loud = 0.45 + 0.55 * alive.light, sense = 0.35 + 1.3 * s.bSense, rise = 0.05 + 0.12 * s.bSmooth, fall = 0.14 + 0.5 * s.bSmooth;
       let most = 0;
       for (let i = waves.length - 1; i >= 0; i--) {
-        const v = waves[i], level = run ? Math.min(1, audio.note(v.note)) : 0, want = Math.min(1.15, Math.pow(level, 0.8) * loud * sense * (0.35 + 0.75 * v.force)); // the note's own envelope, then what is really heard
+        const v = waves[i]; if (v.calm) { const out = v.head > 1500 || !s.on || !s.branches || waves.length > 1; v.gain += ((out ? 0 : 0.34) - v.gain) * (1 - Math.exp(-dt / 0.9)); v.head += dt * 300; if ((out && v.gain < 0.006)) waves.splice(i, 1); else most = Math.max(most, v.gain); continue; }
+        const level = run ? Math.min(1, audio.note(v.note)) : 0, want = Math.min(1.15, Math.pow(level, 0.8) * loud * sense * (0.35 + 0.75 * v.force)); // the note's own envelope, then what is really heard
         v.gain += (want - v.gain) * (1 - Math.exp(-dt / (want > v.gain ? rise : fall))); v.head += dt * v.speed * (170 + 620 * s.bFlow);
         if ((v.gain < 0.004 && v.head > 60) || v.head * map.unit > map.longest + 2200) waves.splice(i, 1); else most = Math.max(most, v.gain);
       }
       // a note held for very long: a new, softer wave leaves before the last one is gone
-      if (run) for (const v of [...waves]) if (v.head > 1150 && v.gain > 0.05 && audio.note(v.note) > 0.05 && !waves.some((o) => o !== v && o.note === v.note && o.head < v.head)) begin(v.note, v.force * 0.8);
+      if (run) for (const v of [...waves]) if (!v.calm && v.head > 1150 && v.gain > 0.05 && audio.note(v.note) > 0.05 && !waves.some((o) => o !== v && o.note === v.note && o.head < v.head)) begin(v.note, v.force * 0.8);
       el.dataset.waves = String(waves.length); el.dataset.gain = most.toFixed(3);
       if (!ready || !w) return;
       if (!waves.length) { if (!blank) { gl.viewport(0, 0, el.width, el.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); blank = true; } slow = 0; return; }
