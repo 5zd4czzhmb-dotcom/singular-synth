@@ -1,17 +1,17 @@
-# Pictures of the Windows windows, from the plugins people download (tools/shot). Runs when this file changes. Reads the releases, changes none. Last looked at: 0.11.1.
+# Pictures of the Windows windows (tools/shot), before a release: KICK BASS BOOSTER from the tested run RUN, VORTEX from its release. Runs when this file changes, changes no release. Last looked at: 0.14.0.
 name: kick-bass-booster-shots
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-shots.yml"] }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash } }
 jobs:
   shots:
     runs-on: windows-latest
-    env: { GH_TOKEN: "${{ github.token }}" }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "53060618092" }
     steps:
       - uses: actions/checkout@v4
       - run: |
-          gh release download latest-kick-bass-booster -R "$GITHUB_REPOSITORY" -p KICK-BASS-BOOSTER-Windows.zip; gh release download latest-vortex -R "$GITHUB_REPOSITORY" -p VORTEX-Windows.zip; mkdir pl; for z in KICK-BASS-BOOSTER VORTEX; do 7z x -y -opl $z-Windows.zip > /dev/null; done; ls pl
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-Windows; gh release download latest-vortex -R "$GITHUB_REPOSITORY" -p VORTEX-Windows.zip; mkdir pl; for z in KICK-BASS-BOOSTER VORTEX; do 7z x -y -opl $z-Windows.zip > /dev/null; done; ls pl
           cmake -B b -S kick-bass-booster/tools/shot && cmake --build b --config Release --parallel 4 --target shot
       - shell: pwsh
         run: |
