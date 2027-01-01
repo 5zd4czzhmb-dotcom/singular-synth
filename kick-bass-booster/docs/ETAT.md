@@ -71,3 +71,8 @@ Pas fait : jugement à l'oreille, essai dans FL Studio et sur puce Apple ; Recom
 ## Nouveau visuel (0.14.0)
 Fait et testé automatiquement, sur ordinateur et téléphone : crâne entier dans son décor, mâchoire sur le kick, yeux sur la basse, câbles qui portent chaque note, tout plus vif quand Energy monte, animation réglable (full, calm, still, gardée avec le projet) ; quatre macros en grand, réglages rares derrière More ; Easy réduit au crâne, au couple, au rythme, à la tonalité (kick et basse ensemble), aux macros, à Generate et à Smart Mix ; Smart Mix depuis Main, score qui monte, Before / After ; pages Kick, Bass, Sequencer, Fills et Smart Mix sur une seule plaque ; une lumière par style. Le moteur, les paramètres et les presets sont ceux de la 0.13.
 Pas fait : jugement de Theo dans FL Studio, puce Apple.
+
+## Automation au clic droit (0.14.1)
+Fait et testé automatiquement : un clic droit (ou Ctrl et clic sur Mac) sur tout ce qui règle un paramètre, potards, boutons, listes, modes, boucles A à D, poignées des deux images, demande à l'hôte son menu pour ce paramètre ; les 160 paramètres ont le leur (test `web/host-tests.mjs`) et l'hôte peut tous les automatiser, types de basse, formes d'onde, circuit, LFO, type de clic et rythme compris. Si l'hôte n'a pas de menu, la page donne le nom à chercher dans sa liste. Les identifiants des paramètres et le son ne changent pas.
+À savoir : Groove automatisé change le rythme de base ; sur une boucle écrite à la main il ne fait que l'allumer ou l'éteindre, et ce sont les boucles A à D qu'on automatise.
+Pas fait : essai dans FL Studio sur Mac.

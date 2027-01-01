@@ -49,7 +49,7 @@ class Knob {
     e.addEventListener("dblclick", () => { this.keep(); this.reset(); endEdit(); });
     e.addEventListener("wheel", (ev) => { ev.preventDefault(); if (!this.wait) this.keep(); this.to(norm(i, this.read()) - Math.sign(ev.deltaY) * this.step(ev.shiftKey)); clearTimeout(this.wait); this.wait = setTimeout(() => { this.wait = 0; endEdit(); }, 300); }, { passive: false });
     e.addEventListener("keydown", (ev) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key]; if (d) { ev.preventDefault(); if (!ev.repeat) this.keep(); this.to(norm(i, this.read()) + d * this.step(ev.shiftKey)); endEdit(); } });
-    e.addEventListener("contextmenu", (ev) => { if (native && P[i]) { ev.preventDefault(); post({ t: "menu", i, x: ev.clientX, y: ev.clientY }); } });
+    if (P[i] && this.write === Knob.prototype.write) e.dataset.p = i;
     this.show();
   }
   keep() { remember(this.info().name); }
@@ -67,6 +67,21 @@ class Knob {
   }
 }
 
+// ---------------------------------------------------------------- right click
+/** In the plugin, a right click on anything that carries `data-p` opens the host's own menu for that parameter: in FL Studio, "Create automation clip", "Link to controller"... */
+const linked = (where, id) => { for (const e of $$(where)) e.dataset.p = index[id]; };
+function hostMenu(e) {
+  if (e.target.closest?.("input, textarea")) return; e.preventDefault();
+  const box = e.target.closest?.("[data-p]"), i = box ? +box.dataset.p : e.target.dataset?.draw ? gripParam(e) : -1;
+  if (i >= 0) post({ t: "menu", i, x: Math.round(e.clientX), y: Math.round(e.clientY) }); else if (e.target.closest?.(".knob")) say("This one is not a parameter of the host, so it cannot be automated");
+}
+/** The host has no menu to offer: its own list of parameters has everything, under the name said here. */
+const noMenu = (i) => say(`No menu here. Look for "${P[i].group} ${P[i].name}" in the parameter list of your host`);
+if (native) {
+  addEventListener("contextmenu", hostMenu);
+  if (/Mac/.test(navigator.platform)) for (const t of ["pointerdown", "mousedown"]) addEventListener(t, (e) => { if (e.ctrlKey && !e.button) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);      // Ctrl and a click is a right click on a Mac: it must not take hold of the control
+}
+
 // Said when the pointer rests on a control
 const TIPS = {
   k_start: "Where the pitch of the kick starts: higher gives a sharper attack", k_end: "The note the kick settles on. Smart Mix tunes it to the bass", k_sweep: "How long the pitch takes to fall", k_curve: "How the pitch falls: fast first, or evenly", k_punch: "A push of volume and pitch at the very start", k_tail: "How long the body of the kick lasts", k_drive: "Saturation of the whole kick", k_sub: "A clean sine under the kick", k_sublen: "How much of the kick the sub follows", k_subphase: "Where the wave of the sub starts, against the body", k_body: "Warm harmonics just above the note", k_click: "The click on top of the attack", k_ctime: "How long the click rings", k_ctone: "How high the click is", k_cdrive: "Dirt on the click alone", k_texture: "Noise through the kick", k_ntime: "How fast the noise dies", k_metal: "Turns the noise into metal",
@@ -77,7 +92,7 @@ const TIPS = {
 //PATTERN//
 
 // ---------------------------------------------------------------- choices
-function choices(where, id) { const i = index[id]; P[i].choices.forEach((name, v) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => { remember(P[i].name); set(i, v); endEdit(); }; $(where).append(b); }); }
+function choices(where, id) { const i = index[id]; linked(where, id); P[i].choices.forEach((name, v) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.dataset.v = v; b.onclick = () => { remember(P[i].name); set(i, v); endEdit(); }; $(where).append(b); }); }
 function showChoices() {
   for (const [where, id] of [["#wave", "b_wave"], ["#types", "b_type"], ["#fmode", "b_fmode"]]) for (const b of $$(`${where} button`)) b.setAttribute("aria-pressed", +b.dataset.v === get(id));
   for (const b of $$("[data-toggle]")) { if (b.dataset.toggle.startsWith("kl_")) continue; const p = P[index[b.dataset.toggle]], v = get(p.id); b.textContent = b.dataset.name || p.choices[1]; b.setAttribute("aria-pressed", v === 1); }
@@ -153,7 +168,8 @@ function build(table, values) {
   P = table.params; starters = table.starters; sounds = table; const order = styles(); starters.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style)); index = Object.fromEntries(P.map((p, i) => [p.id, i])); state = values || P.map((p) => p.def);
   if (!knobs.length) {
     for (const box of $$("[data-knobs]")) for (const word of box.dataset.knobs.split(" ")) { const [id, only] = word.split("@"), [key, name] = id.split(":"), k = new Knob(index[key], "bdgxw".includes(key[0]) && key !== "w_kick" && key !== "w_kmorph" && key !== "x_freq" || key.startsWith("m_b"), name?.replaceAll("_", " ")); if (only) k.e.dataset.for = only; knobs.push(k); box.append(k.e); }
-    makeFactory(); buildPattern(); buildSequencer(); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(P[i].name); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = el("button", "", styleLabel(style), () => setStyle(style)); b.dataset.v = style; b.title = `${styleInfo(style)?.about} ${styleInfo(style)?.slow} to ${styleInfo(style)?.fast} BPM.`; $("#styles").append(b); }); buildBrain(); buildGraphs(); buildGroove(); buildPresets(); buildMix(); buildRex(); buildKeyboard();
+    makeFactory(); buildPattern(); buildSequencer(); choices("#wave", "b_wave"); choices("#types", "b_type"); choices("#fmode", "b_fmode"); for (const b of $$("[data-toggle]")) { const i = index[b.dataset.toggle]; b.dataset.p = i; b.setAttribute("aria-label", P[i].name); b.onclick = () => { remember(P[i].name); set(i, 1 - state[i]); endEdit(); }; } order.forEach((style) => { const b = el("button", "", styleLabel(style), () => setStyle(style)); b.dataset.v = style; b.title = `${styleInfo(style)?.about} ${styleInfo(style)?.slow} to ${styleInfo(style)?.fast} BPM.`; $("#styles").append(b); }); buildBrain(); buildGraphs(); buildGroove(); buildPresets(); buildMix(); buildRex(); buildKeyboard();
+    for (const [where, id] of [["#groove, #egroove, #ptype", "g_groove"], ["#sqslot, #pslot", "g_slot"], ["#edown, #eup, #enote", "b_root"], ['[data-draw="cross"]', "x_freq"]]) linked(where, id);
   }
   refresh();
 }
@@ -189,6 +205,7 @@ if (native) {
     else if (m.t === "imported") imported(m.slot, m.sample);
     else if (m.t === "update") showUpdate(m);
     else if (m.t === "error") say(m.text);
+    else if (m.t === "nomenu") noMenu(m.i);
     else if (m.t === "m") { takeMeters(m.d, m.s); if (Math.abs(m.bpm - bpm) > .01) { bpm = m.bpm; $("#bpm").value = bpm.toFixed(1); dirtyPictures.bass = true; } }
   });
   addEventListener("pointerup", () => setTimeout(() => post({ t: "focus" }), 0)); post({ t: "ready" });

@@ -7,6 +7,8 @@ function gripsOn(name, list) {
   c.addEventListener("pointermove", (e) => { if (!gripping || gripping.name !== name) { c.style.cursor = near(e)[0] < 34 ? "grab" : "default"; return; } const [x, y] = place(e); list()[gripping.k]?.to(Math.min(1, Math.max(0, (x + gripping.dx) / c.clientWidth)), Math.min(1, Math.max(0, (y + gripping.dy) / c.clientHeight))); });
   const stop = () => { if (gripping?.name === name) { gripping = null; endEdit(); drawn = ""; } }; c.addEventListener("pointerup", stop); c.addEventListener("pointercancel", stop);
 }
+/** The parameter of the handle under a right click, the one the hand moves from left to right; -1 away from the handles. */
+function gripParam(e) { const c = e.target, r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * c.clientWidth, y = (e.clientY - r.top) / r.height * c.clientHeight, [best] = (gripLists[c.dataset.draw]?.() || []).map((q) => [Math.hypot(q.x - x, q.y - y), q.id]).sort((a, b) => a[0] - b[0]); return best && best[0] <= 34 ? index[best[1]] : -1; }
 function drawGrips(g, name) { gripLists[name]?.().forEach((q, k) => { const on = gripping?.name === name && gripping.k === k; g.fillStyle = "#0b0809"; g.beginPath(); g.arc(q.x, q.y, on ? 9 : 7, 0, 7); g.fill(); g.strokeStyle = q.colour; g.lineWidth = 2.4; g.stroke(); g.fillStyle = q.colour; g.beginPath(); g.arc(q.x, q.y, 2.6, 0, 7); g.fill(); if (on) { g.font = "600 13px Saira,sans-serif"; const w = g.measureText(q.text()).width + 14, x = Math.min(g.canvas.clientWidth - w - 4, Math.max(4, q.x + 12)), y = Math.max(22, q.y - 10); g.fillStyle = "#0b0809e8"; g.fillRect(x, y - 16, w, 22); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(q.text(), x + 7, y); } }); }
 /** The knob goes where the hand asks for a heard value: macros and morphs are taken out of it first. */
 function setHeard(id, v) { const i = index[id], now = heardState()[i], s = Math.min(1, Math.max(0, norm(i, v))) - norm(i, now); set(i, real(i, norm(i, state[i]) + s)); }
@@ -14,10 +16,10 @@ function setHeard(id, v) { const i = index[id], now = heardState()[i], s = Math.
 function kickGrips() {
   const c = $('[data-draw="kick"]'), p = pictures.kick; if (!p) return []; const w = c.clientWidth, h = c.clientHeight, ms = p.seconds * 1000, x = (t) => Math.min(w - 8, Math.max(8, w * t / ms)), hzAt = (y) => 20 * 1000 ** ((h - 4 - y * h) / (h - 8)), v = heardState(), at = (id) => v[index[id]], both = (...ids) => () => ids.map((id) => `${P[index[id]].name} ${format(index[id], heardNow(id))}`).join(", ");
   return [
-    { x: 8, y: octaves(at("k_start"), h), colour: HOT, name: "Pitch start", text: both("k_start"), to: (_, y) => setHeard("k_start", hzAt(y)) },
-    { x: x(at("k_sweep")), y: octaves(at("k_end"), h), colour: HOT, name: "Pitch sweep", text: both("k_sweep", "k_end"), to: (X, y) => { setHeard("k_sweep", Math.max(1, X * ms)); setHeard("k_end", hzAt(y)); } },
-    { x: x(at("k_tail")), y: h * .5 - h * .16, colour: BONE, name: "Length", text: both("k_tail"), to: (X) => setHeard("k_tail", Math.max(1, X * ms)) },
-    { x: x(at("k_tail") + at("k_release")), y: h * .5, colour: DIM, name: "Release", text: both("k_release"), to: (X) => setHeard("k_release", Math.max(1, X * ms - heardNow("k_tail"))) }];
+    { x: 8, y: octaves(at("k_start"), h), colour: HOT, name: "Pitch start", id: "k_start", text: both("k_start"), to: (_, y) => setHeard("k_start", hzAt(y)) },
+    { x: x(at("k_sweep")), y: octaves(at("k_end"), h), colour: HOT, name: "Pitch sweep", id: "k_sweep", text: both("k_sweep", "k_end"), to: (X, y) => { setHeard("k_sweep", Math.max(1, X * ms)); setHeard("k_end", hzAt(y)); } },
+    { x: x(at("k_tail")), y: h * .5 - h * .16, colour: BONE, name: "Length", id: "k_tail", text: both("k_tail"), to: (X) => setHeard("k_tail", Math.max(1, X * ms)) },
+    { x: x(at("k_tail") + at("k_release")), y: h * .5, colour: DIM, name: "Release", id: "k_release", text: both("k_release"), to: (X) => setHeard("k_release", Math.max(1, X * ms - heardNow("k_tail"))) }];
 }
 
 // ---------------------------------------------------------------- the filter
@@ -30,8 +32,8 @@ function watchFilter() { if (page !== "bass") return; const f = filterPlaces(), 
 function takeFilter(curves) { filterCurves = curves; drawn = ""; }
 function filterGrips() {
   const c = $('[data-draw="filter"]'), w = c.clientWidth, h = c.clientHeight - 20, f = filterPlaces(), res = heardNow("b_res"), y = 14 + (1 - res) * (h - 60); if (!w) return []; const say2 = (...ids) => () => ids.map((id) => `${P[index[id]].name.replace("Filter ", "")} ${format(index[id], heardNow(id))}`).join(", ");
-  return [{ x: w * filterX(f.top), y: 14 + (1 - norm(index.b_ftime, heardNow("b_ftime"))) * (h - 60), colour: "#ffc9a8", name: "Filter envelope", text: say2("b_fenv", "b_ftime"), to: (X, Y) => { setHeard("b_fenv", Math.max(0, Math.log2(filterHz(X) / heardNow("b_cutoff")))); setHeard("b_ftime", real(index.b_ftime, 1 - (Y * (h + 20) - 14) / (h - 60))); } },
-    { x: w * filterX(f.cut), y, colour: "#fff", name: "Filter", text: say2("b_cutoff", "b_res"), to: (X, Y) => { setHeard("b_cutoff", filterHz(X)); setHeard("b_res", 1 - (Y * (h + 20) - 14) / (h - 60)); } }];
+  return [{ x: w * filterX(f.top), y: 14 + (1 - norm(index.b_ftime, heardNow("b_ftime"))) * (h - 60), colour: "#ffc9a8", name: "Filter envelope", id: "b_fenv", text: say2("b_fenv", "b_ftime"), to: (X, Y) => { setHeard("b_fenv", Math.max(0, Math.log2(filterHz(X) / heardNow("b_cutoff")))); setHeard("b_ftime", real(index.b_ftime, 1 - (Y * (h + 20) - 14) / (h - 60))); } },
+    { x: w * filterX(f.cut), y, colour: "#fff", name: "Filter", id: "b_cutoff", text: say2("b_cutoff", "b_res"), to: (X, Y) => { setHeard("b_cutoff", filterHz(X)); setHeard("b_res", 1 - (Y * (h + 20) - 14) / (h - 60)); } }];
 }
 function drawFilter() {
   const s = surface($('[data-draw="filter"]')); if (!s) return; const [g, w, h] = s, floor = h - 20, y = (v) => 14 + Math.min(1, Math.max(0, (24 - v) / 72)) * (floor - 14), hz = (f) => w * filterX(f); scale20(g, w, h, floor, hz); g.strokeStyle = "#ffffff18"; g.beginPath(); g.moveTo(0, y(0)); g.lineTo(w, y(0)); g.stroke(); g.fillStyle = "#8f8580"; g.fillText("0 dB", 6, y(0) - 4);
@@ -55,5 +57,5 @@ function drawMotion() {
   for (const n of list) { if (n.at >= long) continue; g.beginPath(); const from = x(n.at), to = Math.min(w, x(n.at + n.length * get("g_gate"))); for (let X = from; X <= to; X += 1.5) { const t = X / w * long, since = (t - n.at) / BEAT * 60 / bpm, k = Math.min(b.pitch.length - 1, Math.round(since / b.seconds * (b.pitch.length - 1))), own = n.look?.[i]; g.lineTo(X, y(b.pitch[k] * (own ?? base(t)) / cut0 * 2 ** (lfo * lfoShape(shape, t / BEAT * turns)))); } g.stroke(); }
   const head = headAt(); if (head >= 0) { g.fillStyle = "#fff"; g.fillRect(x(head % long), 0, 2, h); }
 }
-function buildGraphs() { gripsOn("kick", kickGrips); gripsOn("filter", filterGrips); $("#drawfilter").onclick = () => { own(); curve = index.b_cutoff; go("pattern"); showPattern(); say("Draw how the filter moves over the loop. The Bass page shows it too."); }; for (const [where, id] of [["#lfosync", "b_fsync"], ["#lfoshape", "b_fshape"], ["#clicktype", "k_ctype"]]) { P[index[id]].choices.forEach((n, v) => option($(where), v, n)); $(where).onchange = (e) => { remember(P[index[id]].name); set(index[id], +e.target.value); endEdit(); }; } }
+function buildGraphs() { gripsOn("kick", kickGrips); gripsOn("filter", filterGrips); $("#drawfilter").onclick = () => { own(); curve = index.b_cutoff; go("pattern"); showPattern(); say("Draw how the filter moves over the loop. The Bass page shows it too."); }; for (const [where, id] of [["#lfosync", "b_fsync"], ["#lfoshape", "b_fshape"], ["#clicktype", "k_ctype"]]) { linked(where, id); P[index[id]].choices.forEach((n, v) => option($(where), v, n)); $(where).onchange = (e) => { remember(P[index[id]].name); set(index[id], +e.target.value); endEdit(); }; } }
 function showGraphs() { for (const [where, id] of [["#lfosync", "b_fsync"], ["#lfoshape", "b_fshape"], ["#clicktype", "k_ctype"]]) $(where).value = get(id); for (const id of ["kl_sub", "kl_body", "kl_click", "kl_noise"]) { const b = $(`[data-toggle="${id}"]`), off = get(id) === 1; b.textContent = off ? "Off" : "On"; b.setAttribute("aria-pressed", !off); b.closest(".panel").classList.toggle("silent", off); } }
