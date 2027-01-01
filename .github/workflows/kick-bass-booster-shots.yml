@@ -1,4 +1,4 @@
-# Pictures of the Windows windows (tools/shot), before a release: KICK BASS BOOSTER from the tested run RUN, VORTEX from its release. Runs when this file changes, changes no release. Last looked at: 0.14.1.
+# Pictures of the Windows windows (tools/shot), before a release: KICK BASS BOOSTER from the tested run RUN, VORTEX from its release. Runs when this file changes, changes no release. Last looked at: 0.15.0.
 name: kick-bass-booster-shots
 on:
   push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-bass-booster-shots.yml"] }
@@ -7,7 +7,7 @@ defaults: { run: { shell: bash } }
 jobs:
   shots:
     runs-on: windows-latest
-    env: { GH_TOKEN: "${{ github.token }}", RUN: "53083833843" }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "53164700547" }
     steps:
       - uses: actions/checkout@v4
       - run: |
