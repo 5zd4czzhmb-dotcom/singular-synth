@@ -55,19 +55,21 @@ const calmly = matchMedia("(prefers-reduced-motion: reduce)");
 const MOTIONS = { full: "The skull moves with every note.", calm: "The skull moves gently, without flashes.", still: "The skull stays still." }, motionNow = () => names.motion in MOTIONS ? names.motion : calmly.matches ? "calm" : "full";
 function showMotion() { const b = $("#motion"), way = motionNow(), text = `Animation: ${way}. ${MOTIONS[way]}`; b.dataset.way = way; b.title = text; b.setAttribute("aria-label", text); }
 function buildMotion() { $("#motion").onclick = () => { const all = Object.keys(MOTIONS); names.motion = all[(all.indexOf(motionNow()) + 1) % 3]; label(); showMotion(); say(`Animation: ${names.motion}. ${MOTIONS[names.motion]}`); }; showMotion(); }
-/** The light and the air of each style. light: eyes and throat. tint: on the bone. scene: a filter on the place behind. fog: its colour and how thick it is. */
+/** The light and the air of each style. light: eyes and throat. tint: on the bone. fog: what drifts at its feet, its colour and how thick it is. The place behind is a picture for each style, made by web/art/places.py and lair.py. */
 const MOODS = {
-  Progressive: { light: [1, .26, .06], tint: [1.05, .99, .9], scene: "sepia(.25) saturate(1.1) brightness(1.08)", fog: ["#b5653a", .16] },
-  Twilight: { light: [1, .06, .17], tint: [1, .94, 1.02], scene: "hue-rotate(-14deg) saturate(1.15)", fog: ["#6b2f42", .3] },
-  Forest: { light: [1, .2, .05], tint: [.95, 1, .87], scene: "sepia(.35) hue-rotate(22deg) saturate(.95)", fog: ["#8b9a78", .55] },
-  Darkpsy: { light: [.9, .03, .03], tint: [.86, .8, .8], scene: "brightness(.66) saturate(1.25)", fog: ["#4a0a10", .5] },
-  "Hi-Tech": { light: [1, .2, .2], tint: [.95, .99, 1.07], scene: "saturate(.4) contrast(1.15) brightness(1.05)", fog: ["#8b9096", .14] },
-  Psycore: { light: [1, .06, .02], tint: [1.12, .9, .86], scene: "saturate(1.9) brightness(1.3) contrast(1.12)", fog: ["#b3131c", .5] },
-  Hypnotic: { light: [.95, .15, .2], tint: [.86, .96, 1.1], scene: "saturate(.3) hue-rotate(-20deg) brightness(.95)", fog: ["#8fa3b8", .42] },
-  Classic: { light: [1, .36, .08], tint: [1.1, 1.01, .84], scene: "sepia(.45) brightness(1.1)", fog: ["#c08a4a", .22] },
-  Experimental: { light: [1, .04, .3], tint: [1, .95, 1.06], scene: "hue-rotate(-32deg) saturate(1.2)", fog: ["#7a4468", .4] },
+  Progressive: { light: [1, .26, .06], tint: [1.05, .99, .9], fog: ["#b5653a", .08] },
+  Twilight: { light: [1, .06, .17], tint: [1, .94, 1.02], fog: ["#6b2f42", .15] },
+  Forest: { light: [1, .2, .05], tint: [.95, 1, .87], fog: ["#8b9a78", .28] },
+  Darkpsy: { light: [.9, .03, .03], tint: [.86, .8, .8], fog: ["#4a0a10", .25] },
+  "Hi-Tech": { light: [1, .2, .2], tint: [.95, .99, 1.07], fog: ["#8b9096", .07] },
+  Psycore: { light: [1, .06, .02], tint: [1.12, .9, .86], fog: ["#b3131c", .25] },
+  Hypnotic: { light: [.95, .15, .2], tint: [.86, .96, 1.1], fog: ["#8fa3b8", .21] },
+  Classic: { light: [1, .36, .08], tint: [1.1, 1.01, .84], fog: ["#c08a4a", .11] },
+  Experimental: { light: [1, .04, .3], tint: [1, .95, 1.06], fog: ["#7a4468", .2] },
 }, moodNow = () => MOODS[styleNow()] || MOODS.Darkpsy;
-function showMood() { const m = moodNow(), beast = $("#beast"); if (beast.dataset.mood === styleNow()) return; beast.dataset.mood = styleNow(); $("#scene").style.filter = m.scene; beast.style.setProperty("--fog", m.fog[0]); beast.style.setProperty("--thick", m.fog[1]); beast.style.setProperty("--light", `rgb(${m.light.map((v) => Math.round(255 * v)).join()})`); }
+function showMood() { const m = moodNow(), beast = $("#beast"); if (beast.dataset.mood === styleNow()) return; const scene = $("#scene"), was = beast.dataset.mood && motionNow() !== "still" && page === "main" ? getComputedStyle(scene).backgroundImage : ""; beast.dataset.mood = styleNow();
+  for (const e of $$("#beast .was")) e.remove(); if (was) { const old = el("i", "place was"), end = () => old.remove(); old.style.backgroundImage = was; scene.after(old); old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: "ease-in-out" }).finished.then(end, end); }   // one place fades into the next
+  beast.style.setProperty("--fog", m.fog[0]); beast.style.setProperty("--thick", m.fog[1]); beast.style.setProperty("--light", `rgb(${m.light.map((v) => Math.round(255 * v)).join()})`); }
 /** Each note runs along its cables into the skull: the kick from the left, the bass from the right. */
 function pulses(now, way) { for (const [side, since] of [["kick", now - rex.hit], ["bass", now - rex.struck]]) { const p = since / 190, on = way === "full" && p >= 0 && p < 1; for (const e of $$(`#cables .${side} .pulse`)) { e.style.opacity = on ? Math.min(1, 3 * (1 - p)) : 0; if (on) e.style.strokeDashoffset = 22 - 122 * p; } } }
 function drawRex(now) {
