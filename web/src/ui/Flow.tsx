@@ -82,7 +82,7 @@ export function Flow({ kind }: { kind: keyof typeof MAPS }) {
     };
     const load = new Image(); load.onload = () => { const c = document.createElement("canvas"); c.width = load.naturalWidth; c.height = load.naturalHeight; const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(load, 0, 0); img = x.getImageData(0, 0, c.width, c.height); setup(); }; load.src = map.src;
     const lost = (e: Event) => { e.preventDefault(); ready = false; }; el.addEventListener("webglcontextlost", lost); el.addEventListener("webglcontextrestored", setup);
-    const fit = () => { w = el.clientWidth; const px = Math.min(kind === "phone" ? 1400 : 3400, w * Math.min(2, (devicePixelRatio || 1) * stage.scale)) * quality; el.width = Math.max(2, Math.round(px)); el.height = Math.max(2, Math.round(px / map.ratio)); blank = false; };
+    const fit = () => { w = el.clientWidth && Math.max(el.clientWidth, el.clientHeight * map.ratio * (kind === "phone" ? 0 : 1)); /* the sides may lie outside the window */ const px = Math.min(kind === "phone" ? 1400 : 3400, w * Math.min(2, (devicePixelRatio || 1) * stage.scale)) * quality; el.width = Math.max(2, Math.round(px)); el.height = Math.max(2, Math.round(px / map.ratio)); blank = false; };
     fit(); const ro = new ResizeObserver(fit); ro.observe(el); addEventListener("stage", fit);
 
     const begin = (note: number, velocity: number) => {
