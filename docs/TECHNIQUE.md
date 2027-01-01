@@ -45,6 +45,12 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 - **Décor de l'Atmospheric Engine** (`ui/Portal.tsx`, WebGL) : un lieu par caractère ; les boutons (densité, espace, obscurité, harmoniques…), le niveau du moteur, les graves, les aigus et ses deux filtres le transforment. Moteur éteint : une seule image. Sans WebGL, l'ancien paysage dessiné prend sa place.
 - **Lumière des branches** (`ui/Flow.tsx`, WebGL) : `art-src/branches.py` décrit chaque branche visible (distance depuis le crâne le long de son tracé, numéro, relief) sans toucher aux images. Le moteur signale les huit derniers débuts de note ; chaque note lance une vague qui suit son enveloppe. Sans son, rien n'est dessiné. L'effet mesure son coût réel à l'ouverture : sans carte graphique, il prend moins de pixels, puis moins d'images par seconde, pour que la fenêtre reste rapide. Sans WebGL, cet effet seul est absent.
 
+## Banque de sons (`presets/src`)
+- **Arborescence** : `catalog.py` (9 groupes, 111 catégories), recopiée dans `web/src/state/presets.ts`.
+- **Sources** : un fichier par famille et par version (`bass4.py`, `kick4.py`, `lead4.py`, `seq4.py`, `synth4.py`, `perc4.py`, `fx4.py` pour la 4.0). `rework.py` dit ce que l'audit a décidé pour les 542 sons d'avant : nouvelle place, réécriture, ajout de mouvement ou retrait.
+- **Fabrication** : `build.py` (égalise les volumes et contrôle), `measure_trims.py` (volume des macros, puis relancer `build.py`), `shapes.py` (images). `audit.py` décrit chaque son par des mesures : attaque, mouvement, part de la fondamentale, brillance, jumeaux.
+- **Variations du séquenceur** (`seq.chance`, `wander`, `jump`, `ratchet`, `cycle`, `seed`) : tirées de la position dans le morceau, donc identiques à la lecture et à l'export. Le premier pas et les accents jouent toujours. `seq.arp` et `seq.span` : arpégiateur sur les touches tenues. Tout est neutre par défaut : les anciens projets ne changent pas.
+
 ## Format de preset
 ```json
 { "format": "singular-preset", "version": 1, "name": "…", "category": "Forest Bass", "tags": ["dark"],

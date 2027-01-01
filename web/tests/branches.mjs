@@ -8,10 +8,10 @@ const open = async (ui, phone) => {
   const c = await b.newContext(phone ? { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
   await c.addInitScript((ui) => { if (!sessionStorage.seen) { sessionStorage.seen = "1"; localStorage.setItem("singular.v1.ui", JSON.stringify({ compact: false, alive: ui })); } }, ui);
   const p = await c.newPage(); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(url); await p.waitForSelector(".tabs"); await p.waitForTimeout(500);
-  const o = { p, box: phone ? { x: 12, y: 108, width: 366, height: 104 } : { x: 340, y: 0, width: 750, height: 111 }, shot: async () => (await p.screenshot({ clip: o.box })).toString("base64"),
+  const o = { p, box: phone ? { x: 12, y: 108, width: 366, height: 104 } : { x: 375, y: 0, width: 690, height: 145 }, shot: async () => (await p.screenshot({ clip: o.box })).toString("base64"),
     state: () => p.locator(".flow").evaluate((e) => ({ waves: +e.dataset.waves, gain: +e.dataset.gain, off: e.dataset.off })), jaw: () => p.locator(".jaw").evaluate((e) => +e.dataset.open || 0),
     key: (n) => p.locator(`[data-note="${n}"]`), up: (n) => (async () => { for (let i = 0; i < n; i++) await p.locator("footer").getByLabel("Octave up").click(); })() };
-  o.rest = await o.shot(); await p.mouse.move(5, 895); await o.key(phone ? 40 : 40).click({ position: { x: 5, y: phone ? 100 : 84 } }); await p.waitForTimeout(3200); return o;
+  o.rest = await o.shot(); await p.mouse.move(5, 895); await o.key(phone ? 40 : 40).click({ position: { x: 5, y: phone ? 100 : 78 } }); await p.waitForTimeout(3200); return o;
 };
 /** what changed between two pictures: how much in five zones from the skull to the sides, mean colour of the change, over the face, brightest new white */
 const diff = (a, c) => lab.evaluate(async ([a, c]) => {

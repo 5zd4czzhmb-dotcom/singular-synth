@@ -361,6 +361,12 @@ std::vector<ParamInfo> build() {
     // Off is what older projects had, so they sound as they did; the Init patch and the factory sounds switch it on.
     b.prefix = "macro."; b.group = "MACROS"; b.toggle (P_STEADY, "steady", "Steady Macro Level", false); b.v[(size_t) P_STEADY].modulatable = false;
     b.prefix = "trim."; for (int m = 0; m < kNumMacros; ++m) { b.lin (P_TRIM + m, kMacroIds()[(size_t) m], std::string (kMacroNames()[(size_t) m]) + " Trim", -24, 24, 0, "dB"); b.hide (P_TRIM + m); }
+    // Neutral by default: a pattern written before version 4 plays exactly as it did.
+    b.prefix = "seq."; b.group = "SEQUENCER"; auto F = [] (int f) { return P_LIFE + f; };
+    b.pct (F (life::Chance), "chance", "Step Chance", 1); b.pct (F (life::Wander), "wander", "Pitch Variation", 0); b.pct (F (life::Jump), "jump", "Octave Jumps", 0); b.pct (F (life::Ratchet), "ratchet", "Ratchet", 0);
+    b.choice (F (life::Arp), "arp", "Arpeggiator", { "Off", "Up", "Down", "Up-Down", "Random", "As Played" }, 0); b.integer (F (life::Span), "span", "Arp Octaves", 1, 4, 1);
+    b.choice (F (life::Cycle), "cycle", "Variation Repeats", { "1 Pass", "2 Passes", "4 Passes", "8 Passes", "Never" }, 2); b.integer (F (life::Seed), "seed", "Variation", 1, 999, 1);
+    for (int f = 0; f < life::Count; ++f) b.hold (F (f));
     for (int i = 0; i < P_COUNT; ++i) if (! b.filled[(size_t) i]) std::fprintf (stderr, "SINGULAR: parameter %d undefined\n", i);
     return b.v;
 }

@@ -12,7 +12,7 @@ await p.addInitScript((preset) => {
 await p.goto(url); await p.waitForSelector(".tabs");
 const sent = (t) => p.evaluate((t) => window.__sent.filter((m) => m.t === t), t);
 ok("état demandé au plugin", (await sent("ready")).length === 1); ok("nom du preset reçu", (await p.locator(".preset-name b").textContent()) === factory[0].name);
-await p.getByLabel("Next preset").click(); await p.waitForTimeout(100); const load = await sent("load"); ok("preset envoyé en entier", load.length === 1 && load[0].state.length === 791 && load[0].state.every(Number.isFinite)); ok("nom envoyé", (await sent("info")).at(-1)?.name === factory[1].name);
+await p.getByLabel("Next preset").click(); await p.waitForTimeout(100); const load = await sent("load"); ok("preset envoyé en entier", load.length === 1 && load[0].state.length === 799 && load[0].state.every(Number.isFinite)); ok("nom envoyé", (await sent("info")).at(-1)?.name === factory[1].name);
 const dial = await p.locator("main .knob .dial").first().boundingBox(); await p.mouse.move(dial.x + 30, dial.y + 30); await p.mouse.down(); await p.mouse.move(dial.x + 30, dial.y + 70, { steps: 5 }); const mid = (await sent("end")).length; await p.mouse.up(); await p.waitForTimeout(50);
 ok("réglage envoyé pendant le geste", (await sent("p")).length >= 3); ok("fin de geste envoyée une fois", (await sent("end")).length === mid + 1);
 const v0 = await p.locator("main .knob .value").first().textContent(); await p.evaluate(() => { const m = window.__sent.filter((x) => x.t === "p").at(-1); window.__host("host", { t: "changes", list: [m.i, 0.9] }); }); ok("automation du DAW affichée", (await p.locator("main .knob .value").first().textContent()) !== v0, await p.locator("main .knob .value").first().textContent());

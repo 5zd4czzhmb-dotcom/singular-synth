@@ -131,35 +131,24 @@ def save(name, m, picture, limit, scale):
 
 
 def main():
-    # ---- header: run the drawing of the banner again, without saving it, to get its curves and the outline of the original inside it
-    code = open(os.path.join(HERE, "banner.py")).read().replace("PATHS = None", "PATHS = []").replace("L = R = half(7)", "L = R = half(7); PATHS = list(PATHS)").split("out = Image.fromarray")[0]
-    g = {"__file__": os.path.join(HERE, "banner.py")}
-    exec(compile(code, "banner.py", "exec"), g)
-    H, HALF, S = g["H"], g["HALF"], g["S"]
-    soft = np.zeros((H, HALF), np.float32); part = g["soft"][:, :g["soft"].shape[1] // 2][:, ::-1]; soft[:, :part.shape[1]] = part   # x = distance from the centre
-    outer = Map(HALF, H); Y = np.arange(H, dtype=np.float32)[:, None]; X = np.arange(HALF, dtype=np.float32)
-    main_branch = 0; order = 0
-    for x0, x1, y, rad, kind in g["PATHS"]:
-        order += 1
-        if order <= 34: branch, force = 20 + order, .5     # dark roots at the back
-        elif order <= 34 + 21:                             # a conduit, then its two branches
-            main_branch = 1 + (order - 35) // 3; branch, force = main_branch + .15 * ((order - 35) % 3), .85
-        else: branch, force = 60 + order, 1.
-        u = np.clip((X - x0) / (x1 - x0), 0, 1); r = rad * (1 - .62 * u ** 1.3) + (.5 if kind != "fibre" else 1.6)
-        cos = 1 / np.sqrt(1 + np.gradient(y) ** 2); along = (x0 - 86) + np.cumsum(1 / cos) - np.interp(x0, X, np.cumsum(1 / cos))
-        q = np.abs(Y - y) * cos / r; on = ((X >= x0) & (X <= x1))
-        q = np.where(on, q, 9).astype(np.float32)
-        front = q < 1                                      # what is drawn later lies in front
-        outer.near[front] = 9
-        outer.put(q, np.broadcast_to(along.astype(np.float32), q.shape), (branch * GOLD) % 1, force, np.s_[:, :])
+    # ---- header: run the drawing of the banner again to get its curves and the outline of the original inside it
+    g = {"__file__": os.path.join(HERE, "banner.py"), "__name__": "curves"}
+    exec(compile(open(os.path.join(HERE, "banner.py")).read(), "banner.py", "exec"), g)
+    H, HALF = g["H"], g["HALF"]
+    soft = np.zeros((H, HALF), np.float32); soft[:, :685] = g["soft"][:, 685:]                     # x = distance from the centre
+    outer = Map(HALF, H)
+    for points, r0, r1, branch, force, kind in g["CABLES"]:                                         # what is drawn later lies in front
+        one = Map(HALF, H); one.trace(branch, (points[0][0] - 130) * 1.1, r0, max(r1, 2), list(points), force)
+        m = (one.near < 1.05) | (one.near < outer.near)
+        for a in ("near", "dist", "id", "force"): getattr(outer, a)[m] = getattr(one, a)[m]
     inner = Map(HALF, H)
     for b, start, r0, r1, pts in BANNER:
-        inner.trace(b, start * S, r0 * S, r1 * S, [((685 - x) * S, y * S) for x, y in pts])
+        inner.trace(b, start, r0, r1, [(685 - x, y) for x, y in pts])
     use = (soft > .5) & (inner.near < 3.2) | (soft > .92)
     for a in ("near", "dist", "id", "core", "force"):
         t = getattr(outer, a); t[use] = getattr(inner, a)[use]
-    pic = Image.open(os.path.join(ART, "banner.webp")).convert("RGBA").crop((0, 0, 2000, 240)).transpose(Image.FLIP_LEFT_RIGHT)
-    save("banner", outer, pic, .3 + .7 * np.clip(np.abs(soft - .5) * 6, 0, 1), .7)      # calmer where the two drawings meet
+    pic = Image.open(os.path.join(ART, "banner.webp")).convert("RGBA").crop((HALF, 0, 2 * HALF, H))
+    save("banner", outer, pic, .3 + .7 * np.clip(np.abs(soft - .5) * 6, 0, 1), .6)      # calmer where the two drawings meet
     # ---- phone
     pic = Image.open(os.path.join(ART, "skull-phone.webp")).convert("RGBA").crop((0, 0, 524, 348)).transpose(Image.FLIP_LEFT_RIGHT)
     m = Map(524, 348)

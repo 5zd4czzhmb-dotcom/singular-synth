@@ -183,6 +183,34 @@ struct Engine::Impl {
     void seqStop() { if (seqVoiceNote >= 0) stopNote (seqVoiceNote); seqVoiceNote = -1; seqStep = -1; seqRunning = false; seqTie = false; }
 
     // ---------------------------------------------------------------- sequencer
+    // Step k of the song always gets the same variation, so that a bounce sounds like what was heard.
+    float dice (long long k, int what) const { Rng r ((uint32_t) (k * 92821 + what * 68917) ^ ((uint32_t) target[P_LIFE + life::Seed] * 2654435761u)); r.next(); r.next(); r.next(); return r.uni(); }
+    struct Step { bool on, accent, slide; int pitch, hits; };
+    Step stepAt (long long k) const {
+        const float* f = target + P_LIFE; const int length = std::max (1, (int) target[P_GLOB + glob::SeqLength]); const float* st = target + seqp ((int) (k % length), 0);
+        Step s { st[seq::On] > .5f, st[seq::Accent] > .5f, st[seq::Slide] > .5f, (int) st[seq::Pitch], 1 };
+        if (! s.on) return s;
+        static const int passes[] { 1, 2, 4, 8, 0 }; const int cycle = passes[(int) f[life::Cycle]] * length; const long long q = cycle ? k % cycle : k;
+        if (f[life::Chance] < 1 && k % length != 0 && ! s.accent && dice (q, 1) >= f[life::Chance]) { s.on = false; return s; }   // the first step and the accents always play: they carry the pattern
+        if (f[life::Wander] > 0 && dice (q, 2) < f[life::Wander]) {                                                                 // another note of the same pattern, so it stays in key
+            int from = (int) (dice (q, 3) * (float) length); for (int n = 0; n < length; ++n, from = (from + 1) % length) if (target[seqp (from, seq::On)] > .5f) { s.pitch = (int) target[seqp (from, seq::Pitch)]; break; }
+        }
+        if (f[life::Jump] > 0 && dice (q, 4) < f[life::Jump]) s.pitch += s.pitch > 0 || dice (q, 5) < .3f ? -12 : 12;
+        if (f[life::Ratchet] > 0 && dice (q, 6) < f[life::Ratchet]) { const float d = dice (q, 7); s.hits = d < .55f ? 2 : d < .8f ? 3 : 4; s.slide = false; }
+        return s;
+    }
+    /** the key a step starts from: the last one held, or the place of the arpeggio */
+    int rootAt (long long k) const {
+        if (numHeld == 0) return (int) target[P_GLOB + glob::SeqRoot];
+        const int arp = (int) target[P_LIFE + life::Arp]; if (arp == 0) return heldNotes[numHeld - 1];
+        int keys[128]; std::copy (heldNotes, heldNotes + numHeld, keys); if (arp != 5) std::sort (keys, keys + numHeld);
+        const int length = std::max (1, (int) target[P_GLOB + glob::SeqLength]), n = numHeld * (int) target[P_LIFE + life::Span]; int before = 0, all = 0;
+        for (int s = 0; s < length; ++s) if (target[seqp (s, seq::On)] > .5f) { ++all; if (s < (int) (k % length)) ++before; }
+        const long long at = (k / length) * all + before; int i = (int) (at % n);
+        if (arp == 2) i = n - 1 - i; else if (arp == 3 && n > 1) { i = (int) (at % (2 * n - 2)); if (i >= n) i = 2 * n - 2 - i; } else if (arp == 4) i = std::min (n - 1, (int) (dice (at, 8) * (float) n));
+        return keys[i % numHeld] + 12 * (i / numHeld);
+    }
+    int hitsLeft = 0, hitNote = 0; double hitNext = 0, hitGap = 0; float hitVel = 0, hitGate = 0;
     void sequencer (double b0, double b1) {
         const bool keyMode = seqKeyMode();
         const bool run = seqOn() && (keyMode ? numHeld > 0 : playing && numHeld == 0);
@@ -190,31 +218,33 @@ struct Engine::Impl {
         static const double divs[] { .5, 1.0 / 3, .25, 1.0 / 6, .125 };
         const double len = divs[(int) target[P_GLOB + glob::SeqDiv]];
         if (! seqRunning) { for (auto& v : voices) if (v.active() && v.held()) v.release();   // keys pressed before the start
-            seqRunning = true; seqBase = playing ? 0 : b0; lastPos = (b0 - seqBase) / len - 1e-6; seqTie = false; }
+            seqRunning = true; seqBase = playing ? 0 : b0; lastPos = (b0 - seqBase) / len - 1e-6; seqTie = false; hitsLeft = 0; }
         const double p1 = (b1 - seqBase) / len; double p0 = lastPos;
-        if (p1 < p0 || p1 - p0 > 4) p0 = p1 - (b1 - b0) / len;      // the host jumped
+        if (p1 < p0 || p1 - p0 > 4) { p0 = p1 - (b1 - b0) / len; hitsLeft = 0; }      // the host jumped
         lastPos = p1;
         if (seqVoiceNote >= 0 && ! seqTie && p1 >= seqOff) { stopNote (seqVoiceNote); seqVoiceNote = -1; }
+        while (hitsLeft > 0 && p1 > hitNext) {                                           // the repeats of a ratcheted step, a little softer each
+            if (seqVoiceNote >= 0) stopNote (seqVoiceNote);
+            hitVel *= .9f; play (hitNote, hitVel, false, false); seqVoiceNote = hitNote; seqOff = hitNext + hitGate; hitNext += hitGap; --hitsLeft;
+        }
         const int length = std::max (1, (int) target[P_GLOB + glob::SeqLength]);
         for (long long k = (long long) std::floor (p0) - 1; k <= (long long) std::floor (p1) + 1; ++k) {
             if (k < 0) continue;
-            const int s = (int) (k % length); const float* st = target + seqp (s, 0);
-            const double on = (double) k + ((k & 1) ? target[P_GLOB + glob::SeqSwing] : 0.f) + st[seq::Time];
+            const float* at = target + seqp ((int) (k % length), 0);
+            const double on = (double) k + ((k & 1) ? target[P_GLOB + glob::SeqSwing] : 0.f) + at[seq::Time];
             const double onClamped = std::max (on, 0.0);
             if (! (onClamped > p0 - 1e-9 && onClamped <= p1 - 1e-9) && ! (k == 0 && onClamped == 0.0 && p0 < 0 && p1 >= 0)) continue;
-            seqStep = s;
-            if (st[seq::On] < .5f) { if (seqTie && seqVoiceNote >= 0) { stopNote (seqVoiceNote); seqVoiceNote = -1; seqTie = false; } continue; }
-            int root = (int) target[P_GLOB + glob::SeqRoot];
-            if (numHeld > 0) root = heldNotes[numHeld - 1];
-            const int note = std::clamp (root + (int) st[seq::Pitch], 0, 127);
+            const Step st = stepAt (k); seqStep = (int) (k % length);
+            if (! st.on) { if (seqTie && seqVoiceNote >= 0) { stopNote (seqVoiceNote); seqVoiceNote = -1; seqTie = false; } continue; }
+            const int note = std::clamp (rootAt (k) + st.pitch, 0, 127);
             const bool slideIn = seqTie && seqVoiceNote >= 0;
-            const float* nx = target + seqp ((s + 1) % length, 0);
             if (! slideIn && seqVoiceNote >= 0) stopNote (seqVoiceNote);
-            play (note, st[seq::Vel], st[seq::Accent] > .5f, slideIn);
+            play (note, at[seq::Vel], st.accent, slideIn);
             if (slideIn && real[P_VOICE + vce::Glide] < .01f && focusVoice) slideTime = .05f;
             seqVoiceNote = note;
-            seqTie = st[seq::Slide] > .5f && nx[seq::On] > .5f;         // slide: hold into the next step
-            seqOff = onClamped + st[seq::Gate];
+            seqTie = st.slide && stepAt (k + 1).on;                      // slide: hold into the next step
+            seqOff = onClamped + at[seq::Gate]; hitsLeft = st.hits - 1;
+            if (hitsLeft > 0) { hitGap = 1.0 / st.hits; hitGate = at[seq::Gate] * (float) hitGap; seqOff = onClamped + hitGate; hitNext = onClamped + hitGap; hitNote = note; hitVel = at[seq::Vel]; }
         }
     }
     float slideTime = 0;
