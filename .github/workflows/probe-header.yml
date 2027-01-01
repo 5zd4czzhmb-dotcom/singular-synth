@@ -4,7 +4,7 @@ concurrency: { group: probe, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -14,9 +14,8 @@ jobs:
       - run: |
           mkdir -p out; P="$PWD/web/dist-single/index.html"
           shot() { echo "== $1"; probe/run "$P" out/$1.png direct "js:$2" & p=$!; ( sleep 80; kill $p 2>/dev/null ) & wait $p || true; sleep 5; }
-          for t in 0 1 2 3 4 5 6 7; do shot tab$t "document.querySelectorAll('.tabs button')[$t].click()"; done
+          for t in 0; do shot tab$t "document.querySelectorAll('.tabs button')[$t].click()"; done
           shot compact "document.querySelector('[aria-label=\"Compact header\"]').click()"
-          shot studio "document.querySelector('.from-sample').click()"
           shot play "document.querySelector('.transport').click()"
           ls -l out
       - run: |
