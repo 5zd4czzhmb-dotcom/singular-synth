@@ -9,15 +9,15 @@ from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(HERE, "..", "src", "art")
-S = 240 / 406                                        # banner.webp shows the original at this scale, centred
+S, MID = 1, 2100                                     # banner.webp shows the original at this scale, around this column
 
 # Outlines of the left half, drawn on enlarged crops: outside edge downwards, the line between the teeth, the inner edge of the bone downwards
 SKULLS = {
-    "banner": dict(file="banner.webp", map=lambda x, y: (2000 + (520 + x / 4 - 685) * S, (130 + y / 4) * S), mid=656,
+    "banner": dict(file="banner.webp", map=lambda x, y: (MID + (520 + x / 4 - 685) * S, (130 + y / 4) * S), mid=656,
                    out=[(212, 470), (222, 560), (242, 680), (248, 770), (300, 840), (345, 890), (400, 950), (470, 1020), (545, 1078), (656, 1080)],
                    bite=[(405, 692), (440, 712), (490, 732), (560, 748), (620, 756), (656, 758)],
                    inner=[(290, 478), (318, 560), (335, 640), (352, 700), (385, 752), (400, 742)], hinge=470, rigid=720,
-                   view=(2000 - 406, 0, 2000 + 406, 240)),
+                   view=(MID - 685, 0, MID + 685, 406)),
     "phone": dict(file="skull-phone.webp", map=lambda x, y: (330 + x / 3, 60 + y / 3), mid=583,
                   out=[(288, 545), (299, 640), (302, 715), (345, 766), (398, 818), (436, 864), (583, 864)],
                   bite=[(420, 682), (470, 700), (530, 712), (583, 717)],
@@ -35,7 +35,7 @@ for name, k in SKULLS.items():
     w, h = x1 - x0, y1 - y0
     m = Image.new("L", (w * 8, h * 8), 0)
     ImageDraw.Draw(m).polygon([((x - x0) * 8, (y - y0) * 8) for x, y in pts], fill=255)
-    m = np.asarray(m.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.45)), np.float32) / 255
+    m = np.asarray(m.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.45 if name == "phone" else .75)), np.float32) / 255
     px = np.asarray(img.crop((x0, y0, x1, y1)), np.float32)
     jaw = np.dstack([px[..., :3], px[..., 3] * m])
     X, Y = np.meshgrid(np.linspace(-1, 1, w), np.linspace(0, 1, h))
