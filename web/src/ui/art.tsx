@@ -6,6 +6,8 @@ import glowPhone from "../art/glow-phone.webp";
 import jawBanner from "../art/jaw-banner.webp";
 import jawPhone from "../art/jaw-phone.webp";
 import phone from "../art/skull-phone.webp";
+import squintBanner from "../art/squint-banner.webp";
+import squintPhone from "../art/squint-phone.webp";
 import { audio } from "../engine/audio";
 import { alive, onAlive } from "./alive";
 import { Flow } from "./Flow";
@@ -45,6 +47,28 @@ function Jaw({ kind }: { kind: keyof typeof JAWS }) {
   }, []);
   return <canvas ref={ref} className="jaw" style={{ left: j.x + "%", top: j.y + "%", width: j.w + "%", height: j.h * ROOM + "%" }} />;
 }
+// The narrowing eyes: 20 pictures, 5 in a row, each a little more closed (from art-src/squint.py, with the place and the size of one)
+const SQUINTS = {
+  banner: { src: squintBanner, x: 39.051, y: 0, w: 21.898, h: 57.143, px: [300, 232] },
+  phone: { src: squintPhone, x: 36.069, y: 10.345, w: 27.863, h: 56.322, px: [292, 196] },
+};
+/** Nothing is drawn while the eyes are open. Between two pictures the next one comes in over the last, so the movement has no steps. */
+function Squint({ kind }: { kind: keyof typeof SQUINTS }) {
+  const ref = useRef<HTMLCanvasElement>(null), j = SQUINTS[kind], [w, h] = j.px;
+  useEffect(() => {
+    const el = ref.current!, c = el.getContext("2d")!, img = new Image(); img.src = j.src; let shown = -1;
+    const fit = () => { const k = Math.max(0.5, Math.min(2, (el.clientWidth * (devicePixelRatio || 1) * stage.scale) / w)); el.width = Math.round(w * k); el.height = Math.round(h * k); shown = -1; };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); addEventListener("stage", fit);
+    const put = (n: number, a: number) => { c.globalAlpha = a; c.drawImage(img, (n % 5) * w, Math.floor(n / 5) * h, w, h, 0, 0, el.width, el.height); };
+    const stop = onAlive(() => {
+      const v = Math.round(Math.min(1, alive.squint) * 400) / 400; if (v === shown || !img.complete || !img.naturalWidth) return;
+      shown = v; el.dataset.squint = v.toFixed(3); el.parentElement!.style.setProperty("--squint", v.toFixed(3)); c.clearRect(0, 0, el.width, el.height); if (v <= 0) return;
+      const at = v * 20 - 1, n = Math.max(0, Math.floor(at)), f = at - n; if (at < 0) { put(0, at + 1); return; } put(n, 1); if (f > 0.01 && n < 19) put(n + 1, f);
+    });
+    return () => { stop(); ro.disconnect(); removeEventListener("stage", fit); };
+  }, []);
+  return <canvas ref={ref} className="squint" style={{ left: j.x + "%", top: j.y + "%", width: j.w + "%", height: j.h + "%" }} />;
+}
 /** Eyes, forehead and fibres: the light already in the picture, stronger or softer with the sound. */
 function useGlow() {
   const ref = useRef<HTMLDivElement>(null);
@@ -56,7 +80,7 @@ function useGlow() {
   return ref;
 }
 const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
-export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
+export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Squint kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
 /** Spores drifting in front of the roots: slow in silence, livelier and brighter with the sound. */
 function Spores() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -80,7 +104,7 @@ function Spores() {
   return <canvas ref={ref} className="spores" />;
 }
 /** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
-export const Banner = () => <><div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><Spores /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Jaw kind="banner" /><Eyes /></div></div><i className="shade" /></>;
+export const Banner = () => <><div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><Spores /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Squint kind="banner" /><Jaw kind="banner" /><Eyes /></div></div><i className="shade" /></>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {

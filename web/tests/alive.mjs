@@ -16,6 +16,10 @@ const one = await trace("a", 900, 1500), top = Math.max(...one); ok("a note open
 const steps = p.evaluate(() => new Promise((done) => { const j = document.querySelector(".jaw"), t0 = performance.now(); let last = +j.dataset.open || 0, big = 0, n = 0, before = t0; const f = (t) => { const v = +j.dataset.open || 0; big = Math.max(big, Math.abs(v - last) / Math.max(1, (t - before) / 16.7)); last = v; before = t; n++; if (t - t0 < 1500) requestAnimationFrame(f); else done([big, n]); }; requestAnimationFrame(f); }));
 await trace("a", 700, 1100); const [big, pictures] = await steps; ok("no jump between two pictures", big > 0 && big <= 5.9 && pictures > 30, `${big.toFixed(2)} px per picture at most, ${pictures} pictures`);
 
+// the eyes: open for a short note, a slit while one is held, open again afterwards; the setting turns it off
+const squint = () => p.locator(".squint").evaluate((e) => +e.dataset.squint || 0), stare = async (ms) => { await p.keyboard.down("a"); await p.waitForTimeout(ms); const v = await squint(); await p.keyboard.up("a"); await p.waitForTimeout(3200); return [v, await squint(), await ink(".squint")]; };
+const tap = await stare(180), long = await stare(2000); ok("a held note narrows the eyes, a short one does not", tap[0] < 0.1 && long[0] > 0.8, `${tap} | ${long}`); ok("they open again and nothing is left over the picture", long[1] === 0 && long[2] === 0);
+
 // three notes: three separate lights, their neighbours stay darker, all go out
 for (const k of "adg") await p.keyboard.down(k); await p.waitForTimeout(500); const on = [await light(36), await light(40), await light(43)], off = await light(48);
 ok("each key shines by itself", on.every((x) => x[3] > 90) && off[3] < 20, JSON.stringify([...on, off])); ok("notes have their own colour", new Set(on.map((x) => x.slice(0, 3).join())).size === 3);
@@ -36,7 +40,7 @@ for (const k of "adgk") await p.keyboard.down(k); const cd = await c.newCDPSessi
 console.log(`     ${n.toFixed(0)} pictures per second, script ${(((m1.ScriptDuration - m0.ScriptDuration) / (m1.Timestamp - m0.Timestamp)) * 100).toFixed(1)} % of one core for the whole page`); for (const k of "adgk") await p.keyboard.up(k); await p.waitForTimeout(1200);
 
 // settings: every effect by itself, kept after a reload
-await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Skull" }).click(); await slide("Piano Glow", 0.9); await p.getByLabel("Close").click();
+await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Skull" }).click(); await slide("Piano Glow", 0.9); ok("the squint has its setting", (await p.locator(".animation .slide", { hasText: "Eye Squint" }).count()) === 1); await p.getByLabel("Close").click();
 const still = await trace("a", 500, 100); ok("skull off, piano on", Math.max(...still) === 0 && (await p.locator(".key-lights").count()) === 1); await p.waitForTimeout(1000);
 await p.reload(); await p.waitForSelector(".tabs"); await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); ok("choices are kept", (await p.locator(".animation .toggle", { hasText: "Skull" }).getAttribute("aria-checked")) === "false" && (await p.locator(".animation .slide", { hasText: "Piano Glow" }).locator("output").textContent()) === "90%");
 await p.locator(".animation .toggle").first().click(); await p.getByLabel("Close").click(); ok("all off: the old look", (await p.locator(".key-lights").count()) === 0 && (await p.locator(".keys.lit").count()) === 0);
