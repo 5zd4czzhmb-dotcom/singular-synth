@@ -40,4 +40,4 @@ export function useCanvas(draw: (c: CanvasRenderingContext2D, w: number, h: numb
 }
 export const css = (el: Element, name: string) => getComputedStyle(el).getPropertyValue(name).trim();
 /** The canvases use the same roles as the style sheet: green makes the sound, blue moves it, violet bends it. */
-export const COLORS = { osc: "#5ff0b6", filter: "#5ff0b6", filter2: "#c3e86b", alt: "#58b4e8", mod: "#62b8f2", violet: "#8f84e8", psy: "#a596ff", psy2: "#dd9cf2" };
+export const COLORS = { osc: "#5ff0b6", filter: "#5ff0b6", filter2: "#c3e86b", alt: "#3fd0d8", mod: "#45dbe2", violet: "#8f84e8", psy: "#a596ff", psy2: "#dd9cf2" };

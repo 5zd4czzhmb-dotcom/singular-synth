@@ -1,12 +1,12 @@
 :root {
   --bg: #0d1114; --panel-a: #252c31; --panel-b: #1a2025; --edge: #3a454b; --edge-hi: #566369; --well: #0f161a;
-  --mint: #5ff0b6; --pale: #c9ffe6; --deep: #1f4b3e; --deeper: #16302a; --halo: #5ff0b699; --haze: #5ff0b62e; --blue: #62b8f2; --violet: #a596ff; --text: #e6eeec; --muted: #9babab; --warn: #ffc06a;
+  --mint: #5ff0b6; --pale: #c9ffe6; --deep: #1f4b3e; --deeper: #16302a; --halo: #5ff0b699; --haze: #5ff0b62e; --blue: #45dbe2; --violet: #a596ff; --text: #e6eeec; --muted: #9babab; --warn: #ffc06a;
   --cond: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif; --r: 9px; --gap: 12px;
   color-scheme: dark;
 }
 /* What a colour means: green makes the sound, blue moves it, violet bends it. A panel takes the colour of its role by redefining the accent. */
 .hue-snd { --mint: #5ff0b6; --pale: #c9ffe6; --deep: #1f4b3e; --deeper: #16302a; --halo: #5ff0b699; --haze: #5ff0b62e; }
-.hue-mod { --mint: #62b8f2; --pale: #d3edff; --deep: #1f4259; --deeper: #17303f; --halo: #62b8f299; --haze: #62b8f22e; }
+.hue-mod { --mint: #45dbe2; --pale: #d2fdf8; --deep: #174c50; --deeper: #12363a; --halo: #45dbe299; --haze: #45dbe22e; }
 .hue-psy { --mint: #a596ff; --pale: #e6e0ff; --deep: #3a3168; --deeper: #292349; --halo: #a596ff99; --haze: #a596ff33; }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 500 15px/1.35 Barlow, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
@@ -42,7 +42,7 @@ main > * { flex: none; }
 .skull > div { position: relative; } .skull img { display: block; width: 100%; height: auto; }
 .skull { width: 100%; max-width: 560px; margin: 0 0 -26px; -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
 main:not([data-view="osc"]) .skull { height: 74px; overflow: hidden; margin-bottom: -10px; } main:not([data-view="osc"]) .skull > div { translate: 0 -10px; }
-.eye { position: absolute; width: 9%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: radial-gradient(closest-side, #e2fff2 0, hsl(calc(156 + var(--hue, 0)) 83% 66% / .8) 22%, hsl(calc(155 + var(--hue, 0)) 66% 53% / .33) 48%, transparent); opacity: var(--glow); }
+.eye { position: absolute; width: 9%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: radial-gradient(closest-side, hsl(155 100% 94% / calc(1 - .7 * var(--squint, 0))) 0, hsl(calc(156 + var(--hue, 0)) 83% 66% / calc(.8 - .8 * var(--squint, 0))) 22%, hsl(calc(155 + var(--hue, 0)) 66% 53% / calc(.33 - .33 * var(--squint, 0))) 48%, transparent); opacity: var(--glow); }
 .skull .l { left: 44%; top: 47.4%; } .skull .r { left: 55.8%; top: 47.4%; } .skull .third { left: 49.9%; top: 20%; }
 .eye.third { width: 11%; opacity: calc(var(--glow) * .55); }
 
@@ -78,7 +78,7 @@ main:not([data-view="osc"]) .skull { height: 74px; overflow: hidden; margin-bott
 }
 @media (max-width: 405px) { .top .bar .meter { width: 26px; margin: 0 2px 0 8px; } .top .bar .wordmark { height: 15px; } .top .bar .icon { width: 42px; } }
 /* the living parts: drawn over the picture and the piano, never in the way of a finger */
-.jaw, .squint { position: absolute; display: block; } .eye.l, .eye.r { scale: 1 calc(1 - .74 * var(--squint, 0)); } .skull img.deco, .banner img.deco { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; opacity: var(--deco, 0); }
+.jaw, .squint, .brow { position: absolute; display: block; } /* red in the narrowed eyes */ .eye.l::after, .eye.r::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: var(--squint, 0); background: radial-gradient(closest-side, #ffd9cf99, #ff3a3299 24%, #d8202844 52%, transparent); } .eye.third { opacity: calc(var(--glow) * .55 * (1 - var(--squint, 0))); } .eye.l, .eye.r { scale: 1 calc(1 - .74 * var(--squint, 0)); } .skull img.deco, .banner img.deco { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; opacity: var(--deco, 0); }
 .key-lights { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lit .white.down { background: radial-gradient(60% 34% at 50% 92%, #5ff0b63d, transparent), linear-gradient(#141f21, #21403b 70%, #2a564c); box-shadow: none; } .lit .white.down span { color: #d8ffec; } .lit .black.down { background: linear-gradient(#0c1412, #26433b 88%, #3d6257); }
 .flow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }

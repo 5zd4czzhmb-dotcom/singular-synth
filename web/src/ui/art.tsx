@@ -10,6 +10,7 @@ import squintBanner from "../art/squint-banner.webp";
 import squintPhone from "../art/squint-phone.webp";
 import { audio } from "../engine/audio";
 import { alive, onAlive } from "./alive";
+import { Brow } from "./Brow";
 import { Flow } from "./Flow";
 import { COLORS, onFrame, reducedMotion, stage, useCanvas } from "./frame";
 
@@ -80,7 +81,7 @@ function useGlow() {
   return ref;
 }
 const Eyes = () => <><i className="eye l" /><i className="eye r" /><i className="eye third" /></>;
-export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Squint kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
+export const Skull = () => <div ref={useGlow()} className="skull" aria-hidden="true"><div><img src={phone} alt="" draggable={false} /><img className="deco" src={glowPhone} alt="" draggable={false} /><Flow kind="phone" /><Squint kind="phone" /><Brow kind="phone" /><Jaw kind="phone" /><Eyes /></div></div>;
 /** Spores drifting in front of the roots: slow in silence, livelier and brighter with the sound. */
 function Spores() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -104,7 +105,7 @@ function Spores() {
   return <canvas ref={ref} className="spores" />;
 }
 /** Desktop header: the skull in the middle, its cables running to both edges (drawn by art-src/banner.py). */
-export const Banner = () => <><div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><Spores /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Squint kind="banner" /><Jaw kind="banner" /><Eyes /></div></div><i className="shade" /></>;
+export const Banner = () => <><div ref={useGlow()} className="banner" aria-hidden="true"><img src={banner} alt="" draggable={false} /><Flow kind="banner" /><Spores /><div><img className="deco" src={glowBanner} alt="" draggable={false} /><Squint kind="banner" /><Brow kind="banner" /><Jaw kind="banner" /><Eyes /></div></div><i className="shade" /></>;
 
 /** Stack of curves drawn back to front in a skewed perspective. rows[0] is the back. */
 export function ridges(c: CanvasRenderingContext2D, w: number, h: number, rows: ArrayLike<number>[], opts: { lit?: number; amp?: number; dim?: boolean } = {}) {
@@ -126,7 +127,7 @@ export function Scope({ className }: { className?: string }) {
   const ref = useCanvas((c, w, h) => {
     grid(c, w, h); const m = h / 2; let s = 0; const an = audio.running ? audio.analyser : null;
     if (an) { an.getFloatTimeDomainData(d); for (let i = 1; i < 2000; i++) if (d[i - 1] <= 0 && d[i] > 0) { s = i; break; } }
-    for (const [lag, col, wd] of [[260, "rgba(88,180,232,.45)", 1.4], [0, COLORS.osc, 1.9]] as const) { c.beginPath(); for (let x = 0; x <= w; x += 1.5) { const v = an ? d[Math.min(4095, s + lag + Math.floor((x / w) * 1500))] : 0; c[x ? "lineTo" : "moveTo"](x, m - v * m * 0.94); } c.strokeStyle = col; c.lineWidth = wd; c.shadowColor = COLORS.osc; c.shadowBlur = lag ? 0 : 7; c.stroke(); c.shadowBlur = 0; }
+    for (const [lag, col, wd] of [[260, "rgba(63,208,216,.45)", 1.4], [0, COLORS.osc, 1.9]] as const) { c.beginPath(); for (let x = 0; x <= w; x += 1.5) { const v = an ? d[Math.min(4095, s + lag + Math.floor((x / w) * 1500))] : 0; c[x ? "lineTo" : "moveTo"](x, m - v * m * 0.94); } c.strokeStyle = col; c.lineWidth = wd; c.shadowColor = COLORS.osc; c.shadowBlur = lag ? 0 : 7; c.stroke(); c.shadowBlur = 0; }
   }, true);
   return <canvas ref={ref} className={"well " + (className ?? "")} aria-hidden="true" />;
 }
@@ -134,7 +135,7 @@ export function Spectrum({ className }: { className?: string }) {
   const d = new Uint8Array(2048), hold = new Float32Array(72);
   const ref = useCanvas((c, w, h) => {
     grid(c, w, h); const an = audio.running ? audio.analyser : null; if (an) an.getByteFrequencyData(d); const n = Math.min(72, Math.floor(w / 5)), sr = audio.ctx?.sampleRate ?? 48000;
-    const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, "rgba(88,180,232,.55)"); g.addColorStop(0.55, "#4fdca4"); g.addColorStop(1, "#c8ffe2");
+    const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, "rgba(63,208,216,.55)"); g.addColorStop(0.55, "#4fdca4"); g.addColorStop(1, "#c8ffe2");
     for (let k = 0; k < n; k++) { const a = (25 * Math.pow(760, k / n) / sr) * 4096, b = Math.max(a + 1, (25 * Math.pow(760, (k + 1) / n) / sr) * 4096); let v = 0; if (an) for (let i = Math.floor(a); i < b; i++) v = Math.max(v, d[i] ?? 0); v /= 255; hold[k] = Math.max(v, hold[k] - 0.008); const bw = w / n; c.fillStyle = g; c.fillRect(k * bw + 0.75, h - v * h * 0.95, bw - 1.5, v * h * 0.95); if (hold[k] > 0.01) { c.fillStyle = "rgba(200,255,226,.6)"; c.fillRect(k * bw + 0.75, h - hold[k] * h * 0.95 - 1.5, bw - 1.5, 1.5); } }
   }, true);
   return <canvas ref={ref} className={"well " + (className ?? "")} aria-hidden="true" />;

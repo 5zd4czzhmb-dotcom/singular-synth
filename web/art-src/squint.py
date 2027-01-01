@@ -79,6 +79,10 @@ def draw(name, k, ts):
         eye = sample(img, X, Y); r = np.hypot((fx - ix) / 1.25, fy - iy); heart = np.exp(-(r / 8.5) ** 2); ring = np.exp(-(r / 21) ** 2)
         shade = smooth((gy - up) / (4 + 9 * t) + .12); shade2 = smooth((low - gy) / 6 + .25)
         eye = eye * (1 - .62 * t * (1 - ring))[..., None]; eye = eye * (1 + .5 * t * heart[..., None]) + np.array([70, 215, 150.]) * (t * (.38 * ring ** 1.5 + .25 * heart))[..., None]
+        # red wells up from the pupil and spreads through the slit; a little of the green stays at the far end
+        red = smooth((t * 1.45 - .25) - np.hypot((fx - ix) / 2.1, (fy - iy) / 1.5) / 17 * .8); v = np.clip(eye @ np.array([.25, .6, .15], np.float32), 0, 255) / 255
+        blood = np.dstack([np.clip(v * 1.65, 0, 1) ** 1.25 * 245, np.clip(v * 2.1 - 1.2, 0, 1) ** 1.5 * 200, np.clip(v * 2.1 - 1.2, 0, 1) ** 1.5 * 165 + np.clip(v * 2, 0, 1) * 30])
+        eye = eye * (1 - .92 * red[..., None]) + blood * (.92 * red)[..., None]
         eye = eye * (1 - t * .8 * (1 - shade))[..., None] * (1 - t * .45 * (1 - shade2))[..., None]
         # darkness gathers around the sockets and between the brows
         d = np.where(fy < (up + low) / 2, up - gy, gy - low); ex = np.hypot((fx - ix) / 62, (fy - iy) / 52)
@@ -89,7 +93,7 @@ def draw(name, k, ts):
         bone = bone + (bone - blur3(bone)) * (.35 * t * np.exp(-ex ** 2))[..., None]                                   # tension: the relief gets harder
         # what is left of the light touches the two edges of the slit, strongest near the gaze
         edge = np.exp(-np.clip(d, 0, 99) / 2.1) * np.exp(-((fx - ix) / 24) ** 2) * inside; halo = np.exp(-np.clip(d, 0, 99) / 11) * np.exp(-((fx - ix) / 20) ** 2) * inside
-        bone = bone + np.array([88, 235, 172.]) * (t * (.50 * edge + .13 * halo))[..., None]
+        hot = smooth(t * 1.7 - .55); bone = bone + (np.array([88, 235, 172.]) * (1 - hot) + np.array([235, 52, 44.]) * hot) * (t * (.50 * edge + .13 * halo))[..., None]
         out = bone * (1 - hole[..., None]) + eye * hole[..., None]
         out = np.clip(out, 0, 255).reshape(h, Z, w, Z, 3).mean((1, 3))
         # fades into the picture all around; where nothing moved it is the picture itself

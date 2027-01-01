@@ -5,7 +5,8 @@ import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { menuAt } from "../ui/menu";
 import { Choice, Icon, Pod, Row, Segments, Toggle } from "../ui/controls";
-import { COLORS, useCanvas, useWide } from "../ui/frame";
+import { COLORS, reducedMotion, useCanvas, useWide } from "../ui/frame";
+import { LIVING, cable, reach, root, spine } from "../ui/organic";
 
 const LANES = [["pitch", "Pitch"], ["vel", "Velocity"], ["gate", "Gate"], ["time", "Timing"]] as const;
 type Lane = (typeof LANES)[number][0];
@@ -30,18 +31,17 @@ function vary() { const scale = [0, 0, 0, 0, 0, 1, 3, 5, 7, -2, -5, 12]; store.e
 function LaneView({ lane }: { lane: Lane }) {
   const [len] = useParam("seq.length");
   const range = lane === "pitch" ? [-12, 12] : lane === "time" ? [-0.5, 0.5] : [0, 1], bi = range[0] < 0;
-  const ref = useCanvas((c, w, h) => {
-    const cw = w / 16, step = audio.meta(3), zero = bi ? h / 2 : h - 4;
+  const ref = useCanvas((c, w, h, now) => {
+    const cw = w / 16, step = audio.meta(3), zero = bi ? h / 2 : h - 4, still = reducedMotion() ? 0 : now, end = lane === "time" ? LIVING[2] : LIVING[1];
+    const up = reach(c, 0, zero, 0, 8, [LIVING[0], end, LIVING[2]]), down = reach(c, 0, zero, 0, h - 8, [LIVING[0], end, LIVING[2]]); if (bi) root(c, zero, w, still);
     for (let k = 0; k < 16; k++) {
-      const on = store.get(s(k, "on")) > 0.5 && k < len, v = store.get(s(k, lane)), acc = store.get(s(k, "accent")) > 0.5;
+      const on = store.get(s(k, "on")) > 0.5 && k < len, v = store.get(s(k, lane)), acc = store.get(s(k, "accent")) > 0.5, hit = k === step ? 1 : 0;
       c.fillStyle = k === step ? "rgba(95,240,182,.20)" : k % 4 === 0 ? "rgba(140,190,180,.07)" : "rgba(140,190,180,.03)"; c.beginPath(); c.roundRect(k * cw + 1.5, 0, cw - 3, h, 5); c.fill();
-      const y = bi ? zero - (Math.max(range[0], Math.min(range[1], v)) / range[1]) * (h / 2 - 8) : zero - v * (h - 10), col = !on ? "#3b4b4c" : acc ? "#d3edff" : lane === "time" ? COLORS.psy : COLORS.mod;
-      const g = c.createLinearGradient(0, Math.min(y, zero), 0, Math.max(y, zero) + 1); g.addColorStop(y < zero ? 0 : 1, col); g.addColorStop(y < zero ? 1 : 0, col + "22"); c.fillStyle = g; c.fillRect(k * cw + 5, Math.min(y, zero), cw - 10, Math.abs(y - zero));
-      c.fillStyle = col; if (on) { c.shadowColor = col; c.shadowBlur = 8; } c.beginPath(); c.roundRect(k * cw + 4, y - 2.5, cw - 8, 5, 2.5); c.fill(); c.shadowBlur = 0;
-      if (lane === "pitch" && v && on) { c.fillStyle = "#e6f4ef"; c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillText((v > 0 ? "+" : "") + v, k * cw + cw / 2, v > 0 ? y - 8 : y + 17); }
-      if (store.get(s(k, "slide")) > 0.5 && on) { c.strokeStyle = COLORS.psy; c.lineWidth = 2; c.beginPath(); c.moveTo(k * cw + cw / 2, y); c.lineTo((k + 1) * cw + 2, y); c.stroke(); }
+      const y = bi ? zero - (Math.max(range[0], Math.min(range[1], v)) / range[1]) * (h / 2 - 12) : zero - v * (h - 16);
+      if (store.get(s(k, "slide")) > 0.5 && on) { const next = k < 15 ? store.get(s(k + 1, lane)) : v, y2 = bi ? zero - (Math.max(range[0], Math.min(range[1], next)) / range[1]) * (h / 2 - 12) : zero - next * (h - 16), x = (k + 0.5) * cw; cable(c, () => { c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + cw * 0.5, y, x + cw * 0.5, y2, x + cw, y2); }, COLORS.psy, still, 0.5); }
+      spine(c, (k + 0.5) * cw - Math.min(14, cw * 0.38), Math.min(28, cw * 0.76), zero, y, acc ? "#e4fff2" : y <= zero ? up : down, acc ? "#dffcef" : LIVING[on && Math.abs(v) / range[1] > 0.6 ? 2 : 1], on, hit);
+      if (lane === "pitch" && v && on) { c.fillStyle = "#e6f4ef"; c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillText((v > 0 ? "+" : "") + v, k * cw + cw / 2, v > 0 ? zero + 22 : zero - 13); }
     }
-    if (bi) { c.strokeStyle = "rgba(140,190,180,.3)"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, zero); c.lineTo(w, zero); c.stroke(); }
   }, true, [lane, len]);
   const paint = (e: React.PointerEvent) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;

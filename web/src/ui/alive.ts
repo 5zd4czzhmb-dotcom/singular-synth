@@ -11,7 +11,8 @@ export const alive = { set: aliveDefaults(), jaw: 0, squint: 0, light: 0, low: 0
 
 // 0 at the bottom of the range, 1 at the top, even steps in decibels: the way loudness is heard
 const loud = (x: number, floor: number, top: number) => Math.max(0, Math.min(1, (20 * Math.log10(x + 1e-9) - floor) / (top - floor)));
-let speed = 0, last = 0, mood = 0;
+let speed = 0, last = 0, mood = 0, frown = 0;
+const STARE = 3; // seconds
 const ages = new Float32Array(128); // for how long each note has been held, in seconds
 function step(t: number) {
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)), s = alive.set; last = t;
@@ -27,11 +28,13 @@ function step(t: number) {
   alive.light = near(alive.light, run ? loud(audio.meta(21), -46, -4) : 0, 0.03 * m, 0.22 * m);
   alive.low = near(alive.low, run ? loud(audio.meta(22), -40, -8) : 0, 0.09 * m, 0.4 * m);   // slow and deep
   alive.high = near(alive.high, run ? loud(audio.meta(23), -52, -18) : 0, 0.015 * m, 0.1 * m); // quick details
-  // the eyes narrow while a note is held, slowly and further the longer it lasts, and half way when loud music goes on for some seconds; they open again more slowly still
+  // the eyes narrow while a note is held, and open again after three seconds even if it goes on; a new note can narrow them again.
+  // Loud music that goes on brings them half way, for three seconds too, then leaves them in peace for a while
+  const ramp = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); }, look = (age: number) => ramp((age - 0.25) / 1.1) * (1 - ramp((age - STARE) / 0.5));
+  let stare = 0, held = 0; for (let n = 0; n < 128; n++) { ages[n] = run && audio.note(n) > 0.3 ? ages[n] + dt : 0; if (ages[n]) { held = Math.max(held, ages[n]); stare = Math.max(stare, look(ages[n])); } }
   mood = near(mood, run ? alive.light : 0, 2.2, 1.6);
-  let held = 0; for (let n = 0; n < 128; n++) { ages[n] = run && audio.note(n) > 0.3 ? ages[n] + dt : 0; if (ages[n] > held) held = ages[n]; }
-  const ramp = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); }, stare = ramp((held - 0.25) / 1.1) * (0.95 + 0.05 * Math.sin(t / 620)), weight = mood < 0.02 ? 0 : 0.5 * ramp((mood - 0.35) / 0.4) + 0.2 * ramp((alive.low - 0.6) / 0.3);
-  alive.squint = near(alive.squint, run && s.skull ? Math.max(stare, weight) * Math.min(1, s.squint * 1.25) : 0, 0.16 * m, 0.5 * m); if (alive.squint < 0.004) alive.squint = 0;
+  const heavy = held > 0.6 ? 0 : 0.5 * ramp((mood - 0.35) / 0.4); if (heavy > 0.1 || frown > 0) frown = frown > 12 ? 0 : frown + dt;
+  alive.squint = near(alive.squint, run && s.skull ? Math.max(stare * (0.95 + 0.05 * Math.sin(t / 620)), heavy * (1 - ramp((frown - STARE) / 0.5))) * Math.min(1, s.squint * 1.25) : 0, 0.16 * m, 0.4 * m); if (alive.squint < 0.004) alive.squint = 0;
   let dark = true;
   for (let n = 0; n < 128; n++) {
     const target = run && s.piano ? Math.max(audio.note(n), alive.held.get(n) ?? 0) : 0;

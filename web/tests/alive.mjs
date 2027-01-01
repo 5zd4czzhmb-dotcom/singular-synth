@@ -19,6 +19,9 @@ await trace("a", 700, 1100); const [big, pictures] = await steps; ok("no jump be
 // the eyes: open for a short note, a slit while one is held, open again afterwards; the setting turns it off
 const squint = () => p.locator(".squint").evaluate((e) => +e.dataset.squint || 0), stare = async (ms) => { await p.keyboard.down("a"); await p.waitForTimeout(ms); const v = await squint(); await p.keyboard.up("a"); await p.waitForTimeout(3200); return [v, await squint(), await ink(".squint")]; };
 const tap = await stare(180), long = await stare(2000); ok("a held note narrows the eyes, a short one does not", tap[0] < 0.1 && long[0] > 0.8, `${tap} | ${long}`); ok("they open again and nothing is left over the picture", long[1] === 0 && long[2] === 0);
+// three seconds at most, even if the note goes on; the drawing on the forehead lives only while the eyes are narrow
+await p.keyboard.down("a"); await p.waitForTimeout(1900); const brow = [await ink(".brow"), await p.locator(".brow").evaluate((e) => e.toDataURL())]; await p.waitForTimeout(300); const turned = (await p.locator(".brow").evaluate((e) => e.toDataURL())) !== brow[1]; await p.waitForTimeout(3600); const after = [await squint(), await ink(".brow"), await ink(".squint")]; await p.keyboard.up("a"); await p.waitForTimeout(900);
+ok("the drawing on the forehead moves while the eyes are narrow", brow[0] > 0 && turned, String(brow[0])); ok("after three seconds the eyes are open although the note is still held", after.every((v) => v < 0.03), String(after));
 
 // three notes: three separate lights, their neighbours stay darker, all go out
 for (const k of "adg") await p.keyboard.down(k); await p.waitForTimeout(500); const on = [await light(36), await light(40), await light(43)], off = await light(48);
