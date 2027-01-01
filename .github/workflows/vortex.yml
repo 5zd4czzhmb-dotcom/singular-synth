@@ -30,10 +30,10 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: Windows, args: "-G Ninja" }
-          - { os: macos-latest, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          - { os: macos-latest, name: macOS, args: "'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
           # the same plugin for both kinds of Mac, built on another machine: GitHub often has no free Apple Silicon one. One that succeeds is enough
-          - { os: macos-26-intel, name: macOS, kind: macos-26-intel, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
-          - { os: macos-15-intel, name: macOS, kind: macos-15-intel, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          - { os: macos-26-intel, name: macOS, kind: macos-26-intel, args: "'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+          - { os: macos-15-intel, name: macOS, kind: macos-15-intel, args: "'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
