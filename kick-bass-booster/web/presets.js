@@ -61,6 +61,7 @@ function loopFrom(p) {
 }
 const nowIn = (kind) => kind === "pair" ? bank("pair").find((p) => p.id === names.pair && p.kick === names.kick && p.bass === names.bass) || bank("pair").find((p) => p.kick === names.kick && p.bass === names.bass) : bank(kind).find((p) => p.name === names[kind]);
 function loadPreset(p) {
+  clipped = false;                                              // the light spoke of the sound before
   let parts = PARTS[p.kind]; if (locked("kick")) parts = parts.replace("k", ""); if (locked("bass")) parts = parts.replace("b", ""); if (p.kind === "pair" && !(parts.includes("k") && parts.includes("b"))) parts = parts.replace("x", ""); if (!/[kb]/.test(parts)) return say(p.kind === "pair" ? "Kick and bass are locked" : `The ${p.kind} is locked. Open the lock on the Main page to change it.`); const kick = parts.includes("k"), bass = parts.includes("b"); if (locked("groove")) parts = parts.replace("g", "");
   startedByListening = false; remember(p.name); const keep = parts.includes("g") && !pristine(); if (keep) parts = parts.replace("g", ""); state = stateWith(p, parts);
   if (parts.includes("g")) { const had = [0, 1, 2, 3].filter((i) => loops[i]), mine = loopFrom(p); loops = [null, null, null, null]; chosen.clear(); if (mine) loop = mine; tellLoops([...new Set([...had, get("g_slot")])]); } else if (keep && p.loop) say("The loops you made were kept. This pair has its own: clear yours to hear it.");
