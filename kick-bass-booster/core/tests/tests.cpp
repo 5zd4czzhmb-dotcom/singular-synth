@@ -45,6 +45,8 @@ static void kickTests() {
     const size_t mid = 9600 + (size_t) Engine::latency (48000); const double hz = pitch (x, 48000, mid - 480, mid + 480); check (std::abs (hz - 316.2) < 8, "even sweep: half way in octaves after half the time (316 Hz): %.1f", hz);
     e.noteOn (72, 1); const auto up = play (e, 48000); check (std::abs (pitch (up, 48000, 21000, 28000) - 200) < .5, "the key an octave up plays the kick an octave up");
     { Engine a; settle (a); a.noteOn (60, 1); auto one = play (a, 24000); a.noteOn (60, 1); auto two = play (a, 24000); float worst = 0; for (size_t i = 0; i < one.size(); ++i) worst = std::max (worst, std::abs (one[i] - two[i])); check (worst < 1e-4f, "every hit is the same: %g", (double) worst); }
+    { std::vector<float> v; for (const auto& p : paramTable()) v.push_back (p.def); v[K_START] = 5000; v[K_END] = 50; v[K_SWEEP] = 80; const float straight = KickShape::from (v.data(), 1, 0).pitchAt (.032f); v[K_ROUND] = 1; const auto round = KickShape::from (v.data(), 1, 0);
+      check (straight < 60 && std::abs (round.pitchAt (.032f) - 123.2f) < .5f && round.pitchAt (0) == 5000 && std::abs (round.pitchAt (.08f) - 50) < .01f, "Roundness: still %.0f Hz where the kick without it is down to %.0f, and the same first and last pitch", (double) round.pitchAt (.032f), (double) straight); }
 }
 
 static void bassTests() {
