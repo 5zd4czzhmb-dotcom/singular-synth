@@ -7,7 +7,7 @@ namespace kbb {
 
 /** Index of each parameter. The order may change; the text ids in Params.cpp never do, since projects and automation refer to them. */
 enum Param : int {
-    K_START, K_END, K_SWEEP, K_CURVE,                               // kick: pitch
+    K_START, K_END, K_SWEEP, K_CURVE, K_ROUND,                          // kick: pitch
     K_ATTACK, K_DECAY, K_SUSTAIN, K_TAIL, K_RELEASE,                // kick: amplitude
     KS_SYNTH, KS_LEVEL, KS_TUNE, KS_START, KS_END, KS_REVERSE, KS_STRETCH, KS_LOWCUT,       // kick: the imported sample, and how much of the synth goes with it
     K_PUNCH, K_CLICK, K_SUB, K_BODY, K_HARM, K_BRIGHT,              // kick: tone

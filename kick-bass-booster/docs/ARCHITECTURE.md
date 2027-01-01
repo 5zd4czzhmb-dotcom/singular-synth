@@ -8,7 +8,7 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 ```
 
 ## Moteur (`core/`)
-- `Params` : la table des 160 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Tous sont automatisables depuis la 0.14.1 : la liste d'un choix publié est donc fermée (un test la vérifie), car un nouveau choix décalerait les anciens clips d'automation ; il va dans un nouveau paramètre. Dans la page, tout élément qui règle un paramètre porte `data-p` : c'est ce qui ouvre le menu de l'hôte au clic droit.
+- `Params` : la table des 161 paramètres (identifiant texte, limites, courbe, valeur de départ) et les 12 paires de départ. **Un identifiant publié ne change jamais.** Tous sont automatisables depuis la 0.14.1 : la liste d'un choix publié est donc fermée (un test la vérifie), car un nouveau choix décalerait les anciens clips d'automation ; il va dans un nouveau paramètre. Dans la page, tout élément qui règle un paramètre porte `data-p` : c'est ce qui ouvre le menu de l'hôte au clic droit.
 - `Kick` : sinus dont la hauteur tombe, clic, punch. Le grave propre contourne la distorsion avec la même onde : les deux ne se combattent pas.
 - `Bass` : huit générateurs (Psy, Analog, FM, Wavetable, Distorted, Organic, Sub, Sample), sub, filtre en échelle (passe-bas, passe-bande, passe-haut) avec sa saturation, enveloppes de volume, filtre et hauteur, glide.
 - `Sample` : lecture d'un son importé (10 s au plus, ramené en mono) : début, fin, à l'envers, en boucle, étiré sans changer la hauteur ; reconnaissance de la note. `Engine::setSample` passe le son au thread audio par un pointeur atomique ; l'ancien n'est libéré que lorsqu'aucune voix ne le joue plus.
@@ -77,3 +77,6 @@ Part de sons de la banque proches du style et des envies demandées, en croise d
 
 ## Le crâne et l'ambiance (0.14)
 `rex.js` tient tout : le shader du crâne (la mâchoire est ce qui passe sous les dents du haut, en pixels de `skull.webp`), `MOTIONS`, `MOODS` (lumière, teinte de l'os, filtre du décor, brouillard de chaque style) et les impulsions des câbles (SVG). `skull.webp` et `scene.webp` sortent de la même image, à la même place : déplacer l'un sans l'autre fait un raccord visible. `brain.js` écrit le score par `showScore`, qui le fait monter après Smart Mix.
+
+## La rondeur du kick (`k_round`, 0.15)
+Dans les deux morceaux mesurés, la hauteur du kick suit à peu près un sur le temps (3 000 à 4 000 Hz·ms) : elle fait autant de tours dans chaque octave, donc elle traîne entre 150 et 60 Hz. La courbe de `k_curve` arrive sur la note deux fois plus tôt. `k_round` va de l'une à l'autre, avec les mêmes hauteurs de départ et d'arrivée ; à zéro le calcul est celui d'avant, au bit près. Pour un kick rond, `k_sweep` vaut environ 3 000 à 4 500 divisé par la note en Hz.
