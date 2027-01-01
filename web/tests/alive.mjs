@@ -25,7 +25,7 @@ for (const k of "ag") await p.keyboard.up(k); await p.waitForTimeout(1500); ok("
 // a short pluck against a long atmosphere: how long the mouth stays open after the key is released
 const preset = async (group, name) => { await p.locator(".tabs button").nth(6).click(); await p.locator(".tree .group", { hasText: group }).click(); await p.locator(".tree button", { hasText: name }).first().click(); await p.locator(".list .pick").first().click(); await p.waitForTimeout(300); await p.keyboard.press("a"); await p.waitForTimeout(4500); await p.locator(".tree button").first().click(); };
 const open = (t) => t.filter((v) => v > 0.5).length;
-await preset("Synths", "Plucks"); const pluck = await trace("a", 150, 3500); await preset("Atmospheres", "Forest Atmospheres"); await p.waitForTimeout(3000); const pad = await trace("a", 1500, 3500);
+await preset("Synths", "FM Plucks"); const pluck = await trace("a", 150, 3500); await preset("Atmospheres", "Forest Intros"); await p.waitForTimeout(3000); const pad = await trace("a", 1500, 3500);
 ok("a pluck closes the mouth quickly, an atmosphere slowly", open(pluck) > 2 && open(pad) > open(pluck) * 1.5, `${open(pluck)} and ${open(pad)} readings open, ${Math.max(...pluck)} and ${Math.max(...pad)} px`);
 
 // notes the page did not send itself (pattern, host, MIDI) light the piano too

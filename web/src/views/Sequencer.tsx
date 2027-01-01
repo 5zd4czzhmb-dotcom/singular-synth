@@ -64,11 +64,14 @@ export function SequencerPage() {
   const cells = <><Cells f="on" label="Step" /><Cells f="accent" label="Accent" /><Cells f="slide" label="Slide" /></>;
   const tools = <><label className="choice"><span>Pattern</span><select value="" onChange={(e) => e.target.value && applyPattern(e.target.value)}><option value="">Choose…</option>{Object.keys(PATTERNS).map((n) => <option key={n}>{n}</option>)}</select></label><button className="soft" onClick={vary}><Icon name="dice" />Vary</button><button className="soft" aria-label="Shift left" onClick={() => shift(-1)}><Icon name="prev" /></button><button className="soft" aria-label="Shift right" onClick={() => shift(1)}><Icon name="next" /></button></>;
   const mode = <Segments id="seq.mode" names={["Transport", "Key held"]} />;
+  const change = <><Knob id="seq.chance" label="Chance" title="How often a step plays. Accents and the first step always do" /><Knob id="seq.wander" label="Wander" title="How often a step borrows the pitch of another step" /><Knob id="seq.jump" label="Octaves" title="How often a step jumps by an octave" /><Knob id="seq.ratchet" label="Ratchet" title="How often a step is repeated two, three or four times" /></>;
+  const arp = <><Choice id="seq.arp" label="Arpeggio" /><Choice id="seq.cycle" label="New take every" /></>;
   if (wide) return <div className="bass-rack">
     <Pod title="Sequencer" className="seq" actions={<>{lanes}{run}</>}>
       <LaneView lane={lane} />{cells}
       <div className="seq-tools">{tools}<Choice id="seq.division" label="Division" /><div className="choice"><span>Trigger</span>{mode}</div></div>
       <div className="even"><Knob id="seq.root" label="Root" /><Knob id="seq.length" label="Length" /><Knob id="seq.swing" label="Swing" /><Knob id="voice.accent" label="Accent" /><Knob id="voice.glide" label="Glide" /><Knob id="seq.kick" label="Kick Guide" title="A reference kick to judge the bass against" /></div>
+      <div className="even life">{change}<Knob id="seq.seed" label="Seed" title="Another number, another set of variations" /><Knob id="seq.span" label="Arp Range" title="Octaves covered by the arpeggio" />{arp}</div>
     </Pod>
     <div className="column">
       <Pod title="Bass engine" className="hue-snd"><div className="even"><Knob id="sub.level" label="Sub" /><Knob id="osc1.level" label="Osc 1" /><Knob id="osc2.level" label="Osc 2" /><Knob id="osc1.phase" label="Phase" /><Knob id="osc1.phaserand" label="Rnd Phase" /></div><div className="even"><Knob id="filter1.cutoff" label="Cutoff" /><Knob id="filter1.resonance" label="Resonance" /><Knob id="filter1.env" label="Filter Env" /><Knob id="env2.decay" label="Filter Dec" /><Knob id="filter1.drive" label="Drive" /></div></Pod>
@@ -78,6 +81,7 @@ export function SequencerPage() {
     <Pod title="Sequencer" className="seq" actions={run}>
       {lanes}<LaneView lane={lane} />{cells}<Row className="tools">{tools}</Row>
     </Pod>
+    <Pod title="Variation & arpeggio"><Row>{change}</Row><Row>{arp}</Row><Row><Knob id="seq.seed" label="Seed" /><Knob id="seq.span" label="Arp Range" /></Row></Pod>
     <Pod title="Bass engine" className="hue-snd"><Row><Knob id="sub.level" label="Sub" size="l" /><Knob id="osc1.level" label="Main Osc" size="l" /><Knob id="osc2.level" label="Osc 2" size="l" /></Row><Row><Knob id="filter1.cutoff" label="Cutoff" /><Knob id="filter1.env" label="Filter Env" /><Knob id="env2.decay" label="Env Decay" /><Knob id="filter1.drive" label="Filter Drive" /></Row><Row><Knob id="voice.pitchenv" label="Pitch Env" /><Knob id="env3.decay" label="Pitch Decay" /><Knob id="osc1.phase" label="Phase" /><Knob id="env1.decay" label="Amp Decay" /></Row></Pod>
     <Pod title="Character & playing"><Row><Toggle id="fx.multi.on" label="Multiband" /><Toggle id="fx.width.on" label="Mono lows" /></Row><Row><Knob id="fx.multi.middrive" label="Drive Mid" /><Knob id="fx.multi.lowdrive" label="Drive Low" /><Knob id="fx.width.monobass" label="Mono Below" /><Knob id="fx.width.width" label="Width" /></Row><Row><Choice id="seq.division" label="Division" />{mode}</Row><Row><Knob id="seq.root" label="Root" /><Knob id="seq.length" label="Length" /><Knob id="seq.swing" label="Swing" /><Knob id="voice.accent" label="Accent" /><Knob id="seq.kick" label="Kick Guide" /></Row></Pod>
   </>;

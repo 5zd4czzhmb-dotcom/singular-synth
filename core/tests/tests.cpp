@@ -129,6 +129,26 @@ static void testSequencer() {
     set (e, "seq.mode", 0); double beat = 0; for (int i = 0; i < 400; ++i) { e.setTransport (170, true, beat); run (e, a, 512); beat += 512.0 / 48000 * 170 / 60; if (i % 90 == 89) beat = rng.uni() * 32; }
     e.setTransport (170, false, 0); run (e, a, 48000); CHECK (e.activeVoices() == 0, "hang after host jumps"); CHECK (a.finite(), "finite");
 }
+/** the notes a held key (or chord) plays, in order */
+static std::vector<int> played (const std::function<void (Engine&)>& setup, std::vector<int> keys, int count, double* beats = nullptr) {
+    Engine e; e.prepare (48000); set (e, "seq.on", 1); set (e, "seq.mode", 1); set (e, "voice.mode", 1); for (int i = 0; i < 16; ++i) { e.setParam (seqp (i, seq::On), 1); e.setParam (seqp (i, seq::Pitch), (float) ((i * 3) % 8)); } setup (e);
+    Audio a; for (int k : keys) e.noteOn (k, 1); std::vector<int> out; int last = (int) e.noteStarts()[0]; int blocks = 0;
+    while ((int) out.size() < count && blocks < 20000) { run (e, a, 64, 64); ++blocks; const int now = (int) e.noteStarts()[0]; for (; last < now; ++last) out.push_back ((int) e.noteStarts()[1 + 2 * (last % 8)]); }
+    if (beats) *beats = blocks * 64 / 48000. * 145 / 60; return out;
+}
+static void testVariations() {
+    const auto plain = played ([] (Engine&) {}, { 48 }, 32); for (size_t i = 0; i < 32; ++i) CHECK (plain[i] == 48 + (int) (i % 16 * 3) % 8, "a neutral pattern changed at %d: %d", (int) i, plain[i]);
+    double a = 0, b = 0; played ([] (Engine&) {}, { 48 }, 32, &a); played ([] (Engine& e) { set (e, "seq.chance", .5f); }, { 48 }, 32, &b); CHECK (b > a * 1.4, "step chance removes nothing (%g, %g beats)", a, b);
+    played ([] (Engine& e) { set (e, "seq.chance", 0); }, { 48 }, 4, &b); CHECK (std::fabs (b - 12) < .2, "only the first step is left at chance 0 (%g beats)", b);
+    const auto w1 = played ([] (Engine& e) { set (e, "seq.wander", .6f); set (e, "seq.cycle", 1); }, { 48 }, 64), w2 = played ([] (Engine& e) { set (e, "seq.wander", .6f); set (e, "seq.cycle", 1); set (e, "seq.seed", 7); }, { 48 }, 64);
+    int moved = 0, seeds = 0; for (size_t i = 0; i < 32; ++i) { moved += w1[i] != plain[i % 16]; seeds += w1[i] != w2[i]; CHECK (w1[i] == w1[i + 32], "the variation does not repeat after two passes"); CHECK (w1[i] >= 48 && w1[i] < 56, "a varied pitch left the pattern: %d", w1[i]); } CHECK (moved > 6 && seeds > 6, "pitch variation too rare (%d, %d)", moved, seeds);
+    played ([] (Engine& e) { set (e, "seq.ratchet", 1); }, { 48 }, 32, &b); CHECK (b < a * .55, "ratchets add no notes (%g, %g beats)", a, b);
+    auto arp = [] (int kind, int span) { return played ([=] (Engine& e) { set (e, "seq.arp", (float) kind); set (e, "seq.span", (float) span); for (int i = 0; i < 16; ++i) { e.setParam (seqp (i, seq::Pitch), 0); e.setParam (seqp (i, seq::On), i % 4 != 3); } }, { 55, 48, 52 }, 14); };
+    const std::vector<int> up { 48, 52, 55, 60, 64, 67, 48 }, down { 55, 52, 48, 55 }, both { 48, 52, 55, 52, 48 }, order { 55, 48, 52, 55 }; const auto u = arp (1, 2), d = arp (2, 1), ud = arp (3, 1), o = arp (5, 1);
+    CHECK (std::equal (up.begin(), up.end(), u.begin()), "arpeggio up"); CHECK (std::equal (down.begin(), down.end(), d.begin()), "arpeggio down"); CHECK (std::equal (both.begin(), both.end(), ud.begin()), "arpeggio up-down"); CHECK (std::equal (order.begin(), order.end(), o.begin()), "arpeggio as played");
+    for (int n : arp (4, 1)) CHECK (n == 48 || n == 52 || n == 55, "random arpeggio left the chord: %d", n);
+    { Engine e; e.prepare (48000); set (e, "seq.on", 1); set (e, "seq.mode", 1); set (e, "seq.ratchet", 1); set (e, "seq.arp", 4); e.noteOn (48, 1); e.noteOn (55, 1); Audio x; run (e, x, 50000); e.noteOff (48); e.noteOff (55); run (e, x, 60000); CHECK (e.activeVoices() == 0, "a ratchet hangs after the keys are released"); }
+}
 static void testBlockSizes() {
     auto take = [] (int block) { Engine e; e.prepare (44100); set (e, "fx.delay.on", 1); set (e, "fx.dist.on", 1); e.noteOn (50, .8f); Audio a; run (e, a, 30000, block); return a; };
     const auto a = take (512); for (int b : { 1, 7, 16, 33, 1024, 4096 }) { const auto x = take (b); float d = 0; for (size_t i = 0; i < a.l.size(); ++i) d = std::max (d, std::fabs (a.l[i] - x.l[i])); CHECK (d == 0, "block %d differs by %g", b, (double) d); }
@@ -251,7 +271,7 @@ static void testSteady() {                                        // version 3.2
 int main (int argc, char** argv) {
     const std::string only = argc > 1 ? argv[1] : "";
     const std::pair<const char*, std::function<void()>> all[] { { "table", testTable }, { "notes", testNotes }, { "tuning", testTuning }, { "aliasing", testAliasing }, { "filters", testFilters }, { "sweep", testCutoffSweep }, { "clicks", testClicks },
-        { "sequencer", testSequencer }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "steady", testSteady }, { "stages", testStages }, { "atmosphere", testAtmosphere }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
+        { "sequencer", testSequencer }, { "variations", testVariations }, { "blocks", testBlockSizes }, { "operator", testOperator }, { "meters", testMeters }, { "macros", testMacros }, { "steady", testSteady }, { "stages", testStages }, { "atmosphere", testAtmosphere }, { "fuzz", [] { testFuzz (20); } }, { "performance", testPerformance } };
     for (auto& [n, f] : all) if (only.empty() || only == n) { std::printf ("[%s]\n", n); f(); }
     std::printf ("%d checks, %d failures\n", checks, failures); return failures ? 1 : 0;
 }

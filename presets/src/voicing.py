@@ -31,6 +31,17 @@ TEMPI.update({"Deep Forest Bass": (145, 147, 148, 146), "FM Bass": (150, 154, 14
 # version 3.2
 BY_CATEGORY.update({"Forest Kicks": {DARK: .1}, "Darkpsy Kicks": {AGGR: .15}})
 TEMPI.update({"Forest Kicks": (148, 146, 145, 150), "Darkpsy Kicks": (160, 156, 166, 158)})
+# version 4: a start per group, then what makes a category different
+import catalog  # noqa: E402
+START = {"Bass": {DARK: .2, AGGR: .15}, "Kicks": {AGGR: .1}, "Leads": {PSY: .35, MOVE: .25, SPACE: .25, AGGR: .15}, "Sequences": {PSY: .3, MOVE: .25, ACID: .15, SPACE: .2}, "Synths": {AGGR: .2, SPACE: .25, PSY: .15}, "Percussion": {ORGANIC: .2, AGGR: .2, SPACE: .15},
+         "FX": {MOVE: .4, SPACE: .35, PSY: .35}, "Textures": {MOVE: .4, ORGANIC: .3, SPACE: .4}, "Atmospheres": {SPACE: .6, MOVE: .35, DARK: .3}}
+WORDS = {"Acid": {ACID: .5}, "Dark": {DARK: .4, AGGR: .25}, "Darkpsy": {DARK: .35, AGGR: .3}, "Aggressive": {AGGR: .5}, "Distorted": {AGGR: .5}, "Organic": {ORGANIC: .45}, "Biological": {ORGANIC: .5}, "Forest": {ORGANIC: .3, DARK: .2}, "Deep": {DARK: .35}, "Psychedelic": {PSY: .5},
+         "Experimental": {CHAOS: .35, PSY: .35}, "Glitch": {CHAOS: .45}, "Random": {CHAOS: .45}, "Morphing": {MOVE: .5}, "Evolving": {MOVE: .5}, "Liquid": {ACID: .3, MOVE: .2}, "Guttural": {ORGANIC: .3, AGGR: .3}, "Screaming": {AGGR: .45}, "Neuro": {AGGR: .4, MOVE: .35}, "Insect": {ORGANIC: .4}, "Hypnotic": {PSY: .45}}
+TEMPO = {"Dark": (156, 160, 158, 164), "Darkpsy": (156, 160, 166, 158), "Aggressive": (160, 166, 158, 170), "Fast": (168, 164, 172, 176), "Hard": (160, 156, 164), "Distorted": (156, 160, 152), "Glitch": (154, 158, 150), "Screaming": (156, 150, 162), "Neuro": (158, 162, 154), "Deep": (146, 145, 148)}
+for _c in catalog.ORDER:
+    _first = _c.split()[0]
+    BY_CATEGORY.setdefault(_c, {**START[catalog.GROUP[_c]], **WORDS.get(_first, {})})
+    TEMPI.setdefault(_c, TEMPO.get(_first, (148, 150, 146, 152)))
 INSERT_ON, INSERT_OFF = {"sat": .9, "dist": .85, "crush": .85}, {"sat": .75, "dist": .5, "crush": .4}
 
 

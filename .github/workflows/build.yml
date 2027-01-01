@@ -16,7 +16,7 @@ jobs:
       - name: Engine tests
         run: |
           cmake -B build-core -S core -DCMAKE_BUILD_TYPE=Release && cmake --build build-core -j4
-          for t in table notes tuning aliasing filters sweep clicks sequencer blocks macros atmosphere fuzz; do ./build-core/singular_tests $t; done
+          for t in table notes tuning aliasing filters sweep clicks sequencer variations blocks macros atmosphere fuzz; do ./build-core/singular_tests $t; done
           ./build-core/singular_quality && ./build-core/singular_library
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }

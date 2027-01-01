@@ -17,12 +17,14 @@ FX = TABLE["fxIds"]
 import dsl, basses, leads, spaces, strange, mutants  # noqa: E402,F401  (register the presets)
 VERSION2 = len(dsl.PRESETS)
 import kick3, bass3, lead3, texture3, synth3, fx3, atmos3  # noqa: E402,F401
+VERSION3 = len(dsl.PRESETS)
+import rework, bass4, kick4, lead4, seq4, synth4, perc4, fx4  # noqa: E402,F401
 import catalog  # noqa: E402
 import voicing  # noqa: E402
 
 # loudness of the loudest 400 ms, K-weighted. Basses count half by weighted loudness, half by level: their sub hardly shows on the first scale.
-TARGET = {"Kicks": -6, "Bass": -15.2, "Leads": -14.5, "Synths": -14.5, "Textures": -19, "FX": -15, "Atmospheres": -19}
-BY_CATEGORY = {"Insect Sounds": -20, "Risers": -14.5, "Reverse Effects": -16, "Percussive Synths": -15.5, "Glitches": -15, "Impacts": -14}
+TARGET = {"Kicks": -6, "Bass": -15.2, "Leads": -14.5, "Sequences": -15, "Synths": -14.5, "Percussion": -18, "Textures": -19, "FX": -15, "Atmospheres": -19}
+BY_CATEGORY = {"Insect Textures": -20, "Risers": -14.5, "Reverse FX": -16, "Percussive Synths": -15.5, "Glitches": -15, "Impacts": -14, "Short Impacts": -15.5, "Clicks & Ticks": -21, "Rhythmic Fillers": -19, "Pulsations": -16.5, "Machine Sounds": -17, "Creature Sounds": -16}
 PEAK = .84
 
 
@@ -80,12 +82,14 @@ def render(ps, wav=False):
     return res
 
 
-presets = dsl.PRESETS
+for i, p in enumerate(dsl.PRESETS):
+    p["home0"] = catalog.MOVED[p["name"]] if i < VERSION2 else p["category"]
+    p["new"] = i >= VERSION3
+presets = rework.apply(dsl.PRESETS, VERSION3)
 names = [p["name"] for p in presets]
 assert len(set(names)) == len(names), "duplicate names"
-for i, p in enumerate(presets):
-    p["home"] = catalog.MOVED[p["name"]] if i < VERSION2 else p["category"]
-    bass = p["category"] in ("Forest Bass", "Darkpsy Bass", "Acid Sounds") or catalog.GROUP[p["home"]] in ("Bass", "Kicks") or (p["home"] == "Acid Leads")
+for p in presets:
+    bass = p["category"] in ("Forest Bass", "Darkpsy Bass", "Acid Sounds") or catalog.GROUP[p["home"]] in ("Bass", "Kicks") or (p["home0"] == "Acid Leads" and p["note"] is None)
     p["preview"] = {"note": p.pop("note") or (29 if bass else 57), "seconds": p.pop("length") or (3.25 if bass else 1.6), "sequence": bass}
     order = p.pop("order")
     if order:
@@ -106,35 +110,48 @@ for p in presets:
         raise SystemExit(p["name"] + ": too many modulations")
     trims.apply(p)
 
-for p in presets:
-    job(p)                                                                    # stops at a wrong name or value before the long part
+wrong = []
+for p in presets:                                                             # stops at a wrong name or value before the long part
+    try:
+        job(p)
+    except (SystemExit, KeyError) as e:
+        wrong.append(f"{p['name']}: {e}")
+if wrong:
+    raise SystemExit("\n".join(wrong))
 
 # loudness matching: iterate because drive stages react to level. Results are cached per engine build and preset.
 import hashlib, tempfile  # noqa: E402
-CACHE = os.path.join(tempfile.gettempdir(), "singular-preset-levels.json")
+CACHE = os.path.join(tempfile.gettempdir(), "singular-preset-levels-4.json")
 engine = hashlib.sha1(open(RENDER, "rb").read()).hexdigest()
 cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
-key = {p["name"]: hashlib.sha1((engine + json.dumps(p, sort_keys=True)).encode()).hexdigest() for p in presets}
+key = {p["name"]: hashlib.sha1((engine + json.dumps({k: v for k, v in p.items() if k != "new"}, sort_keys=True)).encode()).hexdigest() for p in presets}
 stats, todo = {}, []
 for p in presets:
     hit = cache.get(key[p["name"]])
     if hit:
-        p["params"]["master.volume"], stats[p["name"]] = hit
+        p["params"]["master.volume"], stats[p["name"]] = hit[:2]
+        p["params"].update(hit[2])
     else:
         p["params"]["master.volume"] = cache.get(p["name"], -6)
         todo.append(p)
 if todo or WAV:
     print(f"rendering {len(todo)} presets")
-for step in range(7):
+for step in range(8):
     stats.update(render(todo))
-    todo = [p for p in todo if abs(error_db(p, stats[p["name"]])) > .6 and step < 6]
+    todo = [p for p in todo if abs(error_db(p, stats[p["name"]])) > .6 and step < 7]
     for p in todo:
         delta = error_db(p, stats[p["name"]])
         if stats[p["name"]][0] > .93:                                          # held by the limiter: the real peak is higher
             delta -= 2
-        p["params"]["master.volume"] = round(max(-30, min(12, p["params"]["master.volume"] + delta)), 1)
+        want = p["params"]["master.volume"] + delta
+        if want > 12:                                                          # narrow bands of noise and tiny clicks: the rest comes from the makeup gain of the compressor
+            c = p["params"]
+            if not c.get("fx.comp.on"):
+                c.update({"fx.comp.on": 1, "fx.comp.threshold": 0, "fx.comp.ratio": 1, "fx.comp.makeup": 0})
+            c["fx.comp.makeup"] = round(min(24, c["fx.comp.makeup"] + want - 12), 1)
+        p["params"]["master.volume"] = round(max(-30, min(12, want)), 1)
 for p in presets:
-    cache[key[p["name"]]] = [p["params"]["master.volume"], stats[p["name"]]]
+    cache[key[p["name"]]] = [p["params"]["master.volume"], stats[p["name"]], {k: v for k, v in p["params"].items() if k.startswith("fx.comp.")}]
     cache[p["name"]] = p["params"]["master.volume"]
 json.dump(cache, open(CACHE, "w"))
 if WAV:
@@ -158,7 +175,7 @@ for p in presets:
         wrong.append(f"lows in stereo {s[SIDELOW]:.1f} dB")
     if s[DC] > .004:
         wrong.append(f"offset {s[DC]:.4f}")
-    if s[HIGH] > -5 and home not in ("Insect Sounds", "Percussive Synths") and "bright" not in p["tags"]:
+    if s[HIGH] > -5 and home not in ("Insect Textures", "Insect Leads") and group != "Percussion" and "bright" not in p["tags"]:
         wrong.append(f"bright {s[HIGH]:.1f} dB")
     if s[TAIL] > -18 and group not in QUIET_END:
         wrong.append(f"still {s[TAIL]:.0f} dB at the end")
@@ -182,7 +199,7 @@ cats = {}
 for p in presets:
     cats.setdefault(p["home"], []).append(p["name"])
 print(f"{len(presets)} presets, {len(cats)} categories:", {k: len(v) for k, v in cats.items()})
-presets.sort(key=lambda p: catalog.ORDER.index(p["home"]))
+presets.sort(key=lambda p: (catalog.ORDER.index(p["home"]), not p["new"]))             # the newest sounds of a drawer come first
 DEFAULT = {q["id"]: q["choices"][int(q["def"])] if q.get("choices") else q["def"] for q in TABLE["params"]}
 for p in presets:                                                            # what a new patch already has is not written
     p["params"] = {k: v for k, v in p["params"].items() if v != DEFAULT[k]}

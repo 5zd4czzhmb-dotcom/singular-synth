@@ -25,12 +25,13 @@ function ImportSheet({ onClose }: { onClose: () => void }) {
 }
 const Shape = ({ p }: { p: Preset }) => <svg className="shape" viewBox="0 0 112 24" preserveAspectRatio="none" aria-hidden="true"><path d={shapePath(p, store.isUser(p))} /></svg>;
 const tint = (c?: string) => ({ "--tint": c }) as React.CSSProperties;
-/** On a phone the rows are made as they are needed: a list of five hundred would hold the screen back when the tab opens. */
-function useRows(total: number, at: number, key: unknown, all: boolean) {
+const scroller = (e: HTMLElement | null): HTMLElement | null => (!e || e === document.body ? null : /auto|scroll/.test(getComputedStyle(e).overflowY) ? e : scroller(e.parentElement));
+/** The rows are made as they are needed: a list of a thousand would hold the screen back when the page opens. */
+function useRows(total: number, at: number, key: unknown) {
   const need = Math.max(24, at + 12), [rows, setRows] = useState(need), end = useRef<HTMLLIElement>(null);
   useLayoutEffect(() => setRows(need), [key]); useEffect(() => { if (at >= rows) setRows(need); }, [at]);
-  useEffect(() => { if (all || rows >= total || !end.current) return; const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setRows((r) => r + 40); }, { rootMargin: "1200px 0px" }); io.observe(end.current); return () => io.disconnect(); }, [rows, total, all]);
-  return { shown: all ? total : Math.min(rows, total), end };
+  useEffect(() => { if (rows >= total || !end.current) return; const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setRows((r) => r + 40); }, { root: scroller(end.current), rootMargin: "1200px 0px" }); io.observe(end.current); return () => io.disconnect(); }, [rows, total]);
+  return { shown: Math.min(rows, total), end };
 }
 let kept = { role: "", cat: "" }; // the open folder is remembered while the interface is
 export function PresetsView() {
@@ -43,7 +44,7 @@ export function PresetsView() {
   const cur = store.preset, is = (p: Preset) => p.name === cur.name && p.category === cur.category;
   const filtered = !!(q || cat || tag || role || tempo >= 0 || bank !== "all"), clear = () => { setQ(""); setCat(""); setTag(""); setRole(""); setTempo(-1); setBank("all"); };
   const now = useRef<HTMLLIElement>(null), first = useRef(true), [more, setMore] = useState(false);
-  const { shown, end } = useRows(list.length, list.findIndex(is), list, wide);
+  const { shown, end } = useRows(list.length, list.findIndex(is), list);
   useEffect(() => { const go = now.current; if (go) go.scrollIntoView({ block: first.current && !wide ? "center" : "nearest" }); first.current = false; }, [cur]);
   const inUse = +!!cat + +!!tag + +(tempo >= 0) + +(bank === "user");
   const search = <input type="search" className="search" placeholder="Search a sound, a tag…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search presets" />;
@@ -69,6 +70,7 @@ export function PresetsView() {
   if (!wide) return <div className="browser">
     <div className="finder"><div>{search}<button className="soft" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="tune" />Filters{inUse > 0 && <b>{inUse}</b>}</button></div>
       <div className="tags" role="group" aria-label="Group"><button aria-pressed={bank === "fav"} aria-label="Favourites" onClick={() => setBank(bank === "fav" ? "all" : "fav")}><Icon name="star" /></button>{Object.keys(TREE).map((r) => <button key={r} className="kin" style={tint(FAMILY[r])} aria-pressed={role === r} onClick={() => pickGroup(r)}>{r}</button>)}</div>
+      {role && <div className="tags drawers" role="group" aria-label="Categories">{TREE[role].map((c) => <button key={c} aria-pressed={cat === c} onClick={() => (cat === c ? setCat("") : pickCat(c))}>{c}<span>{count.get(c) ?? 0}</span></button>)}</div>}
       {more && <Pod className="filters">{banks}<label className="choice"><span>Category</span><select value={cat} onChange={(e) => { if (e.target.value) pickCat(e.target.value); else setCat(""); }}><option value="">{role ? `All ${role}` : "All categories"}</option>{options}</select></label>{tempi}<div className="tags" role="group" aria-label="Tags">{tags.map((t) => <button key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? "" : t)}>{t}</button>)}</div></Pod>}</div>
     {rows}{sheets}</div>;
   return (

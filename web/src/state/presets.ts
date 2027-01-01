@@ -15,19 +15,21 @@ export interface Preset {
   preview?: { note: number; seconds: number; sequence: boolean };
 }
 export const factory = factoryJson as unknown as Preset[];
-/** The library: seven groups, thirty-nine categories. */
+/** The library: nine groups, 111 categories, in the order of presets/src/catalog.py. Atmospheres come last: they are for intros, breaks and transitions. */
 export const TREE: Record<string, string[]> = {
-  Bass: ["Forest Bass", "Deep Forest Bass", "Darkpsy Bass", "FM Bass", "Organic Bass", "Distorted Bass", "Experimental Bass"],
-  Kicks: ["Forest Kicks", "Darkpsy Kicks"],
-  Leads: ["Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Leads", "Metallic Leads", "Alien Leads", "Dark Leads"],
-  Textures: ["Insect Sounds", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
-  Synths: ["Plucks", "Stabs", "Sequences", "Percussive Synths", "Harmonic Synths", "Distorted Synths"],
-  FX: ["Risers", "Impacts", "Glitches", "Transitions", "Reverse Effects", "Psychedelic Effects"],
-  Atmospheres: ["Forest Atmospheres", "Dark Ambient", "Organic Drones", "Alien Environments", "Evolving Soundscapes"],
+  Bass: ["Forest Bass", "Deep Forest Bass", "Rolling Bass", "Organic Bass", "Psychedelic Bass", "Acid Bass", "FM Bass", "Metallic Bass", "Guttural Bass", "Liquid Bass", "Distorted Bass", "Darkpsy Bass", "Aggressive Darkpsy Bass", "Experimental Bass", "Glitch Bass", "Morphing Bass", "Triplet Bass", "Stab Bass", "Reese Bass", "Sub Bass", "Texture Bass"],
+  Kicks: ["Forest Kicks", "Deep Forest Kicks", "Organic Kicks", "Darkpsy Kicks", "Fast Darkpsy Kicks", "Hard Kicks"],
+  Leads: ["Forest Leads", "Darkpsy Leads", "Psychedelic Leads", "Hypnotic Leads", "FM Leads", "Acid Leads", "Alien Leads", "Organic Leads", "Insect Leads", "Metallic Leads", "Screaming Leads", "Guttural Leads", "Formant Leads", "Talking Leads", "Liquid Leads", "Morphing Leads", "Glitch Leads", "Neuro Leads", "Distorted Leads", "Experimental Leads", "Sequence Leads"],
+  Sequences: ["Hypnotic Sequences", "Darkpsy Sequences", "FM Sequences", "Acid Sequences", "Organic Sequences", "Metallic Sequences", "Random Sequences", "Evolving Sequences", "Rhythmic Sequences", "Psychedelic Sequences", "Fast Sequences", "Arpeggiators"],
+  Synths: ["Psychedelic Stabs", "Dark Stabs", "Organic Stabs", "Metallic Stabs", "Acid Stabs", "FM Plucks", "Liquid Plucks", "Wooden Plucks", "Distorted Plucks", "Psychedelic Chords", "Dark Chords", "Rhythmic Synths", "Percussive Synths", "Short FM Synths", "Experimental Synths"],
+  Percussion: ["Organic Percussion", "Biological Percussion", "Metallic Percussion", "Wooden Percussion", "Dark Percussion", "Glitch Percussion", "Short Impacts", "Clicks & Ticks", "Pulsations", "Synthetic Rhythms", "Machine Sounds", "Creature Sounds", "Rhythmic Fillers"],
+  FX: ["Risers", "Downlifters", "Impacts", "Reverse FX", "Glitches", "Stutters", "Pitch Drops", "Psychedelic Sweeps", "Modulation FX", "Granular FX", "Acid FX", "Transitions"],
+  Textures: ["Insect Textures", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
+  Atmospheres: ["Forest Intros", "Dark Breaks", "Organic Drones", "Alien Scenes", "Cinematic Transitions"],
 };
 export const CATEGORIES = Object.values(TREE).flat();
-/** categories of version 2, still found in saved presets */
-const RENAMED: Record<string, string> = { "Acid Sounds": "Acid Leads", Atmospheres: "Forest Atmospheres", Drones: "Organic Drones", Insects: "Insect Sounds", "Alien Sounds": "Alien Environments", "Dark FX": "Psychedelic Effects", "Experimental Sounds": "Experimental Textures" };
+/** categories of earlier versions, still found in saved presets */
+const RENAMED: Record<string, string> = {"Acid Sounds": "Acid Leads", "Drones": "Organic Drones", "Insects": "Insect Textures", "Alien Sounds": "Alien Scenes", "Dark FX": "Psychedelic Sweeps", "Experimental Sounds": "Experimental Textures", "Atmospheres": "Forest Intros", "Dark Leads": "Darkpsy Leads", "Insect Sounds": "Insect Textures", "Plucks": "FM Plucks", "Stabs": "Dark Stabs", "Sequences": "Hypnotic Sequences", "Harmonic Synths": "Psychedelic Chords", "Distorted Synths": "Distorted Leads", "Reverse Effects": "Reverse FX", "Psychedelic Effects": "Psychedelic Sweeps", "Forest Atmospheres": "Forest Intros", "Dark Ambient": "Dark Breaks", "Alien Environments": "Alien Scenes", "Evolving Soundscapes": "Cinematic Transitions"};
 export const category = (c: string) => RENAMED[c] ?? (CATEGORIES.includes(c) || c === "Init" ? c : "Experimental Textures");
 export const roleOf = (p: { category: string }) => Object.keys(TREE).find((r) => TREE[r].includes(p.category)) ?? "";
 export const INIT: Preset = { format: "singular-preset", version: 1, name: "Init", category: "Init", tags: [], description: "One saw wave, filter open: a clean starting point.", params: { "macro.steady": 1 }, mods: [], preview: { note: 48, seconds: 1.2, sequence: false } };
