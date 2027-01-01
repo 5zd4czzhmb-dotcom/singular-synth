@@ -148,7 +148,7 @@ export function WavetableEditor({ slot: first, osc, onClose, file, onBrowse }: {
   const cyc = t.data.subarray(f * SIZE, (f + 1) * SIZE), bars = useMemo(() => harmonics(cyc), [t, f]), phases = useMemo(() => (view === "phase" ? phasesOf(cyc) : []), [t, f, view]), H = (a: number) => clamp((20 * Math.log10(a + 1e-6) + 54) / 54, 0, 1), unH = (y: number) => (y < 0.015 ? 0 : Math.pow(10, (y * 54 - 54) / 20));
   const wave = useCanvas((c, cw, h) => {
     const m = h / 2; c.strokeStyle = "rgba(140,190,180,.18)"; c.lineWidth = 1; for (let k = 0; k <= 8; k++) { c.beginPath(); c.moveTo((k / 8) * cw, 0); c.lineTo((k / 8) * cw, h); c.stroke(); } c.beginPath(); c.moveTo(0, m); c.lineTo(cw, m); c.stroke();
-    if (t.frames > 1) for (const [k, col] of [[f - 1, "#58b4e855"], [f + 1, "#8f84e855"]] as const) if (k >= 0 && k < t.frames) { c.beginPath(); for (let i = 0; i < SIZE; i += 4) c[i ? "lineTo" : "moveTo"]((i / (SIZE - 1)) * cw, m - t.data[k * SIZE + i] * m * 0.92); c.strokeStyle = col; c.lineWidth = 1.3; c.stroke(); }
+    if (t.frames > 1) for (const [k, col] of [[f - 1, "#3fd0d855"], [f + 1, "#8f84e855"]] as const) if (k >= 0 && k < t.frames) { c.beginPath(); for (let i = 0; i < SIZE; i += 4) c[i ? "lineTo" : "moveTo"]((i / (SIZE - 1)) * cw, m - t.data[k * SIZE + i] * m * 0.92); c.strokeStyle = col; c.lineWidth = 1.3; c.stroke(); }
     c.beginPath(); for (let i = 0; i < SIZE; i++) c[i ? "lineTo" : "moveTo"]((i / (SIZE - 1)) * cw, m - cyc[i] * m * 0.92); c.strokeStyle = COLORS.osc; c.lineWidth = 2.4; c.shadowColor = COLORS.osc; c.shadowBlur = 12; c.stroke(); c.shadowBlur = 0;
   }, false, [t, f]);
   const harm = useCanvas((c, cw, h) => {

@@ -5,7 +5,7 @@ import { roleOf, type Preset } from "./presets";
 
 const measured = json as Record<string, string>, N = 56;
 /** one colour per family of sounds */
-export const FAMILY: Record<string, string> = { Bass: "#5ff0b6", Kicks: "#ffb566", Leads: "#c3e86b", Textures: "#4fd3d8", Synths: "#6cb8ff", FX: "#b09cff", Atmospheres: "#ef9bd0" };
+export const FAMILY: Record<string, string> = { Bass: "#5ff0b6", Kicks: "#ffb566", Leads: "#c3e86b", Sequences: "#f5de6c", Synths: "#6cb8ff", Percussion: "#ff8f78", Textures: "#4fd3d8", FX: "#b09cff", Atmospheres: "#ef9bd0" };
 export const tintOf = (p: { category: string }) => FAMILY[roleOf(p)] ?? "#9babab";
 
 function fromEnvelope(p: Preset) {

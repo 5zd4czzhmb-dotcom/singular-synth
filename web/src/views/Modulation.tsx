@@ -4,11 +4,12 @@ import { P, idx, table, toNorm, toReal } from "../engine/core";
 import { store, useParam, useTopic } from "../state/store";
 import { Knob } from "../ui/Knob";
 import { Choice, Icon, Pod, Row, Toggle } from "../ui/controls";
-import { COLORS, onFrame, useCanvas, useWide } from "../ui/frame";
+import { COLORS, onFrame, reducedMotion, useCanvas, useWide } from "../ui/frame";
 import { menuAt } from "../ui/menu";
+import { LIVING, cable, eye, reach, root, spine, threads } from "../ui/organic";
 import { SequencerPage } from "./Sequencer";
 
-const G = COLORS.mod;
+const G = COLORS.mod, H = "#8f84e8";
 const ENV_USE = ["Amp", "Filter", "Pitch", "Free"];
 
 /** Draggable ADSR. Horizontal positions use the parameter's own curve, so short times stay easy to grab. */
@@ -17,12 +18,12 @@ export function EnvPod({ e, title }: { e: number; title?: string }) {
   for (const i of [a, d, s, r, k]) useTopic("p" + i);
   const grab = useRef(0), W = [0.27, 0.3, 0.13, 0.27];
   const pts = (w: number, h: number) => { const x1 = 6 + toNorm(a, store.get(a)) * W[0] * w, x2 = x1 + 8 + toNorm(d, store.get(d)) * W[1] * w, y2 = 10 + (1 - store.get(s)) * (h - 22), x3 = x2 + W[2] * w, x4 = x3 + 6 + toNorm(r, store.get(r)) * W[3] * w; return { x1, x2, y2, x3, x4 }; };
-  const ref = useCanvas((c, w, h) => {
+  const ref = useCanvas((c, w, h, now) => {
     const { x1, x2, y2, x3, x4 } = pts(w, h), b = h - 8, cv = 0.15 + store.get(k) * 0.8;
     const path = () => { c.beginPath(); c.moveTo(4, b); c.quadraticCurveTo(4 + (x1 - 4) * (1 - cv * 0.6), 10 + (b - 10) * 0.35 * (1 - cv), x1, 10); c.quadraticCurveTo(x1 + (x2 - x1) * (1 - cv) * 0.9, y2 + (10 - y2) * (1 - cv) * 0.4, x2, y2); c.lineTo(x3, y2); c.quadraticCurveTo(x3 + (x4 - x3) * (1 - cv) * 0.9, b + (y2 - b) * (1 - cv) * 0.4, x4, b); };
-    path(); c.closePath(); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, G + "3a"); g.addColorStop(1, G + "00"); c.fillStyle = g; c.fill();
-    path(); c.strokeStyle = G; c.lineWidth = 2.2; c.shadowColor = G; c.shadowBlur = 9; c.stroke(); c.shadowBlur = 0;
-    for (const [x, y] of [[x1, 10], [x2, y2], [x4, b]]) { c.fillStyle = "#10181c"; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.fill(); c.stroke(); }
+    const light = reach(c, 0, 0, Math.max(60, x4), 0), still = reducedMotion() ? 0 : now; threads(c, () => { path(); c.closePath(); }, light, w, h, still);
+    cable(c, path, light, still);
+    ([[x1, 10], [x2, y2], [x4, b]] as const).forEach(([x, y], k) => eye(c, x, y, 7.5, LIVING[k]));
     const v = audio.meta(2) > 0 ? audio.source(4 + e) : 0; if (v > 0.002) { c.fillStyle = "#fff"; c.globalAlpha = 0.85; c.fillRect(w - 5, b - v * (b - 10), 3, v * (b - 10)); c.globalAlpha = 1; }
   }, true, [store.get(a), store.get(d), store.get(s), store.get(r), store.get(k)]);
   const move = (ev: React.PointerEvent) => {
@@ -60,11 +61,11 @@ function LfoPod({ l }: { l: number }) {
     const r = e.currentTarget.getBoundingClientRect(), k = Math.min(15, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 16) % 16));
     store.set(idx(id("p" + (k + 1))), Math.max(-1, Math.min(1, 1 - (2 * (e.clientY - r.top - 6)) / (r.height - 12))));
   };
-  const ref = useCanvas((c, w, h) => {
-    const m = h / 2, ph = store.get(idx(id("phase"))), am = store.get(idx(id("amount"))); c.strokeStyle = "rgba(140,190,180,.16)"; c.beginPath(); c.moveTo(0, m); c.lineTo(w, m); c.stroke();
-    c.beginPath(); for (let x = 0; x <= w; x += 2) c[x ? "lineTo" : "moveTo"](x, m - lfoAt(l, x / w + ph) * am * (m - 6)); c.strokeStyle = G; c.lineWidth = 2.2; c.shadowColor = G; c.shadowBlur = 8; c.stroke(); c.shadowBlur = 0;
-    if (wave === 6) for (let k = 0; k < 16; k++) { c.fillStyle = "#10181c"; c.beginPath(); c.arc((k / 16) * w + (k ? 0 : 5), m - store.get(idx(id("p" + (k + 1)))) * (m - 6), 4.5, 0, 7); c.fill(); c.stroke(); }
-    if (audio.running) { const v = audio.source(l); c.fillStyle = "#fff"; c.beginPath(); c.arc(w - 6, m - v * (m - 6), 4, 0, 7); c.fill(); }
+  const ref = useCanvas((c, w, h, now) => {
+    const still = reducedMotion() ? 0 : now, m = h / 2, ph = store.get(idx(id("phase"))), am = store.get(idx(id("amount"))); root(c, m, w, 0); const light = reach(c, 0, 0, w, 0, [...LIVING, LIVING[1], LIVING[0]]), wave_ = () => { for (let x = 0; x <= w; x += 2) c.lineTo(x, m - lfoAt(l, x / w + ph) * am * (m - 9)); };
+    threads(c, () => { c.beginPath(); c.moveTo(0, m); wave_(); c.lineTo(w, m); c.closePath(); }, light, w, h, still); cable(c, () => { c.beginPath(); wave_(); }, light, still, 0.85);
+    if (wave === 6) for (let k = 0; k < 16; k++) eye(c, (k / 16) * w + (k ? 0 : 5), m - store.get(idx(id("p" + (k + 1)))) * am * (m - 9), 5.5, G);
+    if (audio.running) { const v = audio.source(l); eye(c, w - 8, m - v * (m - 9), 6, H); }
   }, true);
   const view = <canvas ref={ref} {...menuAt((x) => idx(id(wave === 6 ? "p" + ((Math.round(x * 16) % 16) + 1) : "amount")))} className={"lfo-view" + (wave === 6 ? " editable" : "")} aria-hidden="true" onPointerDown={(e) => { if (wave !== 6) return; store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} />;
   if (useWide()) return (
@@ -130,7 +131,7 @@ function Matrix() {
   );
 }
 function StepsPod() {
-  const ref = useCanvas((c, w, h) => { const m = h / 2; c.strokeStyle = "rgba(140,190,180,.2)"; c.beginPath(); c.moveTo(0, m); c.lineTo(w, m); c.stroke(); for (let k = 0; k < 16; k++) { const v = store.get(idx("step." + (k + 1))), bw = w / 16; c.fillStyle = G; c.globalAlpha = 0.4 + Math.abs(v) * 0.6; c.beginPath(); c.roundRect(k * bw + 2, v >= 0 ? m - v * (m - 4) - 1 : m, bw - 4, Math.max(2, Math.abs(v) * (m - 4)), 4); c.fill(); } c.globalAlpha = 1; }, true);
+  const ref = useCanvas((c, w, h, now) => { const m = h / 2, live = audio.meta(2) > 0 ? audio.source(11) : 9; root(c, m, w, reducedMotion() ? 0 : now); const up = reach(c, 0, m, 0, 4), down = reach(c, 0, m, 0, h - 4); for (let k = 0; k < 16; k++) { const v = store.get(idx("step." + (k + 1))), bw = w / 16; spine(c, (k + 0.5) * bw - Math.min(14, bw * 0.4), Math.min(28, bw * 0.8), m, m - v * (m - 9), v >= 0 ? up : down, LIVING[Math.abs(v) > 0.66 ? 2 : Math.abs(v) > 0.3 ? 1 : 0], true, Math.abs(v - live) < 0.01 ? 1 : 0); } }, true);
   const paint = (e: React.PointerEvent) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = e.currentTarget.getBoundingClientRect(), k = Math.min(15, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 16))); let v = Math.max(-1, Math.min(1, 1 - (2 * (e.clientY - r.top)) / r.height)); if (Math.abs(v) < 0.06) v = 0; store.set(idx("step." + (k + 1)), v); };
   return <Pod title="Step modulation" actions={<Source k={11} />}><canvas ref={ref} className="lfo-view editable" role="img" aria-label="Sixteen steps to draw" {...menuAt((x) => idx("step." + (Math.min(15, Math.floor(x * 16)) + 1)))} onPointerDown={(e) => { store.begin(); e.currentTarget.setPointerCapture(e.pointerId); paint(e); }} onPointerMove={paint} onPointerUp={() => store.end()} onPointerCancel={() => store.end()} /><Row><Choice id="gen.stepdiv" label="Division" /><Knob id="gen.stepsmooth" label="Smooth" /></Row></Pod>;
 }

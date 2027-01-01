@@ -100,7 +100,9 @@ namespace atmos { enum { On, Character, Intensity, Mix, Movement, Density, Textu
 constexpr int P_ATMOS = P_TRIG + trig::Slots + kNumTriggers * trig::Count;
 constexpr int P_STEADY = P_ATMOS + atmos::Count;           // version 3.2: the macros keep the loudness of the sound
 constexpr int P_TRIM = P_STEADY + 1;                          // what is left to correct when a macro is at its maximum, measured for each factory sound: dB, one per macro
-constexpr int P_COUNT = P_TRIM + kNumMacros;
+namespace life { enum { Chance, Wander, Jump, Ratchet, Arp, Span, Cycle, Seed, Count }; }   // version 4: what the sequencer changes by itself from one pass to the next, and the arpeggiator
+constexpr int P_LIFE = P_TRIM + kNumMacros;
+constexpr int P_COUNT = P_LIFE + life::Count;
 
 constexpr int oscp (int i, int f) { return P_OSC + i * osc::Count + f; }
 constexpr int filtp (int i, int f) { return P_FILTER + i * filt::Count + f; }

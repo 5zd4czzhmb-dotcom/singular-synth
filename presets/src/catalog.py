@@ -1,4 +1,4 @@
-"""Where the sounds of version 2 live in the library of version 3."""
+"""The library. MOVED: where the sounds of version 2 lived in version 3; rework.py says what version 4 made of them."""
 MOVED = {}
 for cat, names in {
     "Forest Bass": "Root System, Moss Roller, Hollow Oak, Undergrowth, Fern Pulse, Rolling Third Eye", "Deep Forest Bass": "Peat Bog, Mist Walker, Ritual Sub", "Darkpsy Bass": "Black Marrow, Acid Grave, Possessed, Mind Eater",
@@ -13,12 +13,15 @@ for cat, names in {
     "Dark Ambient": "Forgotten Temple, Black Lake", "Organic Drones": "Mycelium Network, Earth Hum, Overtone Shaman, Wormwood Engine, Pump Ritual", "Alien Environments": "Hatchery"}.items():
     MOVED.update({n.strip(): cat for n in names.split(",")})
 
-GROUPS = {"Bass": ["Forest Bass", "Deep Forest Bass", "Darkpsy Bass", "FM Bass", "Organic Bass", "Distorted Bass", "Experimental Bass"],
-          "Kicks": ["Forest Kicks", "Darkpsy Kicks"],
-          "Leads": ["Psychedelic Leads", "Organic Leads", "FM Leads", "Acid Leads", "Metallic Leads", "Alien Leads", "Dark Leads"],
-          "Textures": ["Insect Sounds", "Organic Textures", "Metallic Textures", "Evolving Textures", "Experimental Textures", "Granular Textures"],
-          "Synths": ["Plucks", "Stabs", "Sequences", "Percussive Synths", "Harmonic Synths", "Distorted Synths"],
-          "FX": ["Risers", "Impacts", "Glitches", "Transitions", "Reverse Effects", "Psychedelic Effects"],
-          "Atmospheres": ["Forest Atmospheres", "Dark Ambient", "Organic Drones", "Alien Environments", "Evolving Soundscapes"]}
+B = lambda names, tail: [n + " " + tail for n in names.split(", ")]
+GROUPS = {"Bass": B("Forest, Deep Forest, Rolling, Organic, Psychedelic, Acid, FM, Metallic, Guttural, Liquid, Distorted, Darkpsy, Aggressive Darkpsy, Experimental, Glitch, Morphing, Triplet, Stab, Reese, Sub, Texture", "Bass"),
+          "Kicks": B("Forest, Deep Forest, Organic, Darkpsy, Fast Darkpsy, Hard", "Kicks"),
+          "Leads": B("Forest, Darkpsy, Psychedelic, Hypnotic, FM, Acid, Alien, Organic, Insect, Metallic, Screaming, Guttural, Formant, Talking, Liquid, Morphing, Glitch, Neuro, Distorted, Experimental, Sequence", "Leads"),
+          "Sequences": B("Hypnotic, Darkpsy, FM, Acid, Organic, Metallic, Random, Evolving, Rhythmic, Psychedelic, Fast", "Sequences") + ["Arpeggiators"],
+          "Synths": B("Psychedelic, Dark, Organic, Metallic, Acid", "Stabs") + B("FM, Liquid, Wooden, Distorted", "Plucks") + B("Psychedelic, Dark", "Chords") + B("Rhythmic, Percussive, Short FM, Experimental", "Synths"),
+          "Percussion": B("Organic, Biological, Metallic, Wooden, Dark, Glitch", "Percussion") + ["Short Impacts", "Clicks & Ticks", "Pulsations", "Synthetic Rhythms", "Machine Sounds", "Creature Sounds", "Rhythmic Fillers"],
+          "FX": ["Risers", "Downlifters", "Impacts", "Reverse FX", "Glitches", "Stutters", "Pitch Drops", "Psychedelic Sweeps", "Modulation FX", "Granular FX", "Acid FX", "Transitions"],
+          "Textures": B("Insect, Organic, Metallic, Evolving, Experimental, Granular", "Textures"),
+          "Atmospheres": ["Forest Intros", "Dark Breaks", "Organic Drones", "Alien Scenes", "Cinematic Transitions"]}
 ORDER = [c for g in GROUPS.values() for c in g]
 GROUP = {c: g for g, l in GROUPS.items() for c in l}

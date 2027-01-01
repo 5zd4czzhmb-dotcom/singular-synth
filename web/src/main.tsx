@@ -10,6 +10,7 @@ import "./styles/desktop.css";
 import "./styles/psyche.css";
 import "./styles/wavetable.css";
 import "./styles/landscape.css";
+import "./styles/bone.css";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { boot } from "./engine/core";

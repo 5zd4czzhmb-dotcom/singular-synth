@@ -97,3 +97,5 @@
 .wheels { display: grid; grid-template: 62px 14px / 30px 30px; gap: 4px 8px; } .wheels span { font: 500 12px/14px var(--cond); color: var(--muted); text-align: center; } .wide .key-tools { height: 80px; } .wide .oct { width: 40px; } .wide .key-mode { width: 62px; }
 .wide .keyboard { height: 88px; } .wide .keys { gap: 1px; } .wide .white { border-radius: 0 0 5px 5px; border-width: 0 1px 1px; } .wide .white span { font-size: 11px; padding-bottom: 3px; } .wide .black { height: 58%; border-radius: 0 0 4px 4px; }
 .wide .toast { top: 160px; }
+
+.life > .choice { flex: 1 1 118px; max-width: 140px; }

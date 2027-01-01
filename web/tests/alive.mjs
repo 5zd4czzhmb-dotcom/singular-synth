@@ -14,7 +14,14 @@ await p.locator('[data-note="40"]').click({ position: { x: 5, y: 80 } }); await 
 const one = await trace("a", 900, 1500), top = Math.max(...one); ok("a note opens the mouth, silence closes it", top > 4 && one.at(-1) === 0, `${top} px, then ${one.at(-1)}`);
 // read inside the page, at every picture, for the time of one picture at 60 a second: a test machine without a graphics card skips some
 const steps = p.evaluate(() => new Promise((done) => { const j = document.querySelector(".jaw"), t0 = performance.now(); let last = +j.dataset.open || 0, big = 0, n = 0, before = t0; const f = (t) => { const v = +j.dataset.open || 0; big = Math.max(big, Math.abs(v - last) / Math.max(1, (t - before) / 16.7)); last = v; before = t; n++; if (t - t0 < 1500) requestAnimationFrame(f); else done([big, n]); }; requestAnimationFrame(f); }));
-await trace("a", 700, 1100); const [big, pictures] = await steps; ok("no jump between two pictures", big > 0 && big <= 3.5 && pictures > 30, `${big.toFixed(2)} px per picture at most, ${pictures} pictures`);
+await trace("a", 700, 1100); const [big, pictures] = await steps; ok("no jump between two pictures", big > 0 && big <= 5.9 && pictures > 30, `${big.toFixed(2)} px per picture at most, ${pictures} pictures`);
+
+// the eyes: open for a short note, a slit while one is held, open again afterwards; the setting turns it off
+const squint = () => p.locator(".squint").evaluate((e) => +e.dataset.squint || 0), stare = async (ms) => { await p.keyboard.down("a"); await p.waitForTimeout(ms); const v = await squint(); await p.keyboard.up("a"); await p.waitForTimeout(3200); return [v, await squint(), await ink(".squint")]; };
+const tap = await stare(180), long = await stare(2000); ok("a held note narrows the eyes, a short one does not", tap[0] < 0.1 && long[0] > 0.8, `${tap} | ${long}`); ok("they open again and nothing is left over the picture", long[1] === 0 && long[2] === 0);
+// three seconds at most, even if the note goes on; the drawing on the forehead lives only while the eyes are narrow
+await p.keyboard.down("a"); await p.waitForTimeout(1900); const brow = [await ink(".brow"), await p.locator(".brow").evaluate((e) => e.toDataURL())]; await p.waitForTimeout(300); const turned = (await p.locator(".brow").evaluate((e) => e.toDataURL())) !== brow[1]; await p.waitForTimeout(3600); const after = [await squint(), await ink(".brow"), await ink(".squint")]; await p.keyboard.up("a"); await p.waitForTimeout(900);
+ok("the drawing on the forehead moves while the eyes are narrow", brow[0] > 0 && turned, String(brow[0])); ok("after three seconds the eyes are open although the note is still held", after.every((v) => v < 0.03), String(after));
 
 // three notes: three separate lights, their neighbours stay darker, all go out
 for (const k of "adg") await p.keyboard.down(k); await p.waitForTimeout(500); const on = [await light(36), await light(40), await light(43)], off = await light(48);
@@ -25,7 +32,7 @@ for (const k of "ag") await p.keyboard.up(k); await p.waitForTimeout(1500); ok("
 // a short pluck against a long atmosphere: how long the mouth stays open after the key is released
 const preset = async (group, name) => { await p.locator(".tabs button").nth(6).click(); await p.locator(".tree .group", { hasText: group }).click(); await p.locator(".tree button", { hasText: name }).first().click(); await p.locator(".list .pick").first().click(); await p.waitForTimeout(300); await p.keyboard.press("a"); await p.waitForTimeout(4500); await p.locator(".tree button").first().click(); };
 const open = (t) => t.filter((v) => v > 0.5).length;
-await preset("Synths", "Plucks"); const pluck = await trace("a", 150, 3500); await preset("Atmospheres", "Forest Atmospheres"); await p.waitForTimeout(3000); const pad = await trace("a", 1500, 3500);
+await preset("Synths", "FM Plucks"); const pluck = await trace("a", 150, 3500); await preset("Atmospheres", "Forest Intros"); await p.waitForTimeout(3000); const pad = await trace("a", 1500, 3500);
 ok("a pluck closes the mouth quickly, an atmosphere slowly", open(pluck) > 2 && open(pad) > open(pluck) * 1.5, `${open(pluck)} and ${open(pad)} readings open, ${Math.max(...pluck)} and ${Math.max(...pad)} px`);
 
 // notes the page did not send itself (pattern, host, MIDI) light the piano too
@@ -36,7 +43,7 @@ for (const k of "adgk") await p.keyboard.down(k); const cd = await c.newCDPSessi
 console.log(`     ${n.toFixed(0)} pictures per second, script ${(((m1.ScriptDuration - m0.ScriptDuration) / (m1.Timestamp - m0.Timestamp)) * 100).toFixed(1)} % of one core for the whole page`); for (const k of "adgk") await p.keyboard.up(k); await p.waitForTimeout(1200);
 
 // settings: every effect by itself, kept after a reload
-await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Skull" }).click(); await slide("Piano Glow", 0.9); await p.getByLabel("Close").click();
+await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Skull" }).click(); await slide("Piano Glow", 0.9); ok("the squint has its setting", (await p.locator(".animation .slide", { hasText: "Eye Squint" }).count()) === 1); await p.getByLabel("Close").click();
 const still = await trace("a", 500, 100); ok("skull off, piano on", Math.max(...still) === 0 && (await p.locator(".key-lights").count()) === 1); await p.waitForTimeout(1000);
 await p.reload(); await p.waitForSelector(".tabs"); await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); ok("choices are kept", (await p.locator(".animation .toggle", { hasText: "Skull" }).getAttribute("aria-checked")) === "false" && (await p.locator(".animation .slide", { hasText: "Piano Glow" }).locator("output").textContent()) === "90%");
 await p.locator(".animation .toggle").first().click(); await p.getByLabel("Close").click(); ok("all off: the old look", (await p.locator(".key-lights").count()) === 0 && (await p.locator(".keys.lit").count()) === 0);

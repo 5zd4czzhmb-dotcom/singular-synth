@@ -18,7 +18,7 @@ function Response() {
     if (audio.running && audio.analyser) { // what is actually coming out, behind the curve
       const an = audio.analyser, d = spec.current, sr = audio.ctx!.sampleRate; an.getByteFrequencyData(d); c.beginPath(); c.moveTo(0, h);
       for (let k = 0; k <= 120; k++) { const hz = 20 * Math.pow(1000, k / 120), b = (hz / sr) * an.fftSize, i = Math.floor(b), v = d[i] + ((d[i + 1] ?? 0) - d[i]) * (b - i); c.lineTo((k / 120) * w, h - (v / 255) * h * 0.72); }
-      c.lineTo(w, h); const g = c.createLinearGradient(0, h * 0.2, 0, h); g.addColorStop(0, "rgba(88,180,232,.30)"); g.addColorStop(1, "rgba(88,180,232,.03)"); c.fillStyle = g; c.fill();
+      c.lineTo(w, h); const g = c.createLinearGradient(0, h * 0.2, 0, h); g.addColorStop(0, "rgba(63,208,216,.30)"); g.addColorStop(1, "rgba(63,208,216,.03)"); c.fillStyle = g; c.fill();
     }
     for (const f of [1, 0]) {
       const p = (n: string) => idx(`filter${f + 1}.${n}`);
