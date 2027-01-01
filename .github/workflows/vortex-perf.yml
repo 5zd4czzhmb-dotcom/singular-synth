@@ -1,0 +1,12 @@
+name: vortex-perf
+on: { push: { branches: [vortex-perf] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          clang++ -std=c++20 -O2 -fobjc-arc -fno-math-errno -Ivortex/core/include vortex/plugin/tests/window_test.mm vortex/plugin/source/Focus.mm vortex/core/src/*.cpp -framework AppKit -framework WebKit -framework QuartzCore -o wt 2>/dev/null
+          ./wt perf/p.html || true
+          ./wt perf/p.html 3 || true
