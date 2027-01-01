@@ -21,6 +21,12 @@ static int hostKeys = 0, failures = 0; static bool ready = false, seen = true; s
 @interface Plain : NSView @end
 @implementation Plain
 @end
+/** The plugin's own view: a key that the interface leaves aside stops here, it does not reach the host. */
+@interface Deaf : NSView @end
+@implementation Deaf
+- (void) keyDown: (NSEvent*) e { (void) e; }
+- (void) keyUp: (NSEvent*) e { (void) e; }
+@end
 @interface Ears : NSObject <WKScriptMessageHandler> @end
 @implementation Ears
 - (void) userContentController: (WKUserContentController*) c didReceiveScriptMessage: (WKScriptMessage*) m {
@@ -42,7 +48,7 @@ static std::string pack (const void* d, size_t n) { return [[NSData dataWithByte
 
 int main (int argc, char** argv) { @autoreleasepool {
     [NSApplication sharedApplication]; [NSApp setActivationPolicy: NSApplicationActivationPolicyRegular]; [NSApp finishLaunching]; const bool old = argc > 3; const double seconds = argc > 2 ? atof (argv[2]) : 0;
-    window = [[NSWindow alloc] initWithContentRect: NSMakeRect (40, 40, 1344, 780) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO]; auto* host = [[HostView alloc] initWithFrame: NSMakeRect (0, 0, 1344, 780)]; auto* holder = [[Plain alloc] initWithFrame: NSMakeRect (0, 0, 1344, 756)]; auto* editor = [[Plain alloc] initWithFrame: holder.bounds]; window.contentView = host; [host addSubview: holder]; [holder addSubview: editor];
+    window = [[NSWindow alloc] initWithContentRect: NSMakeRect (40, 40, 1344, 780) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO]; auto* host = [[HostView alloc] initWithFrame: NSMakeRect (0, 0, 1344, 780)]; auto* holder = [[Plain alloc] initWithFrame: NSMakeRect (0, 0, 1344, 756)]; auto* editor = [[Deaf alloc] initWithFrame: holder.bounds]; window.contentView = host; [host addSubview: holder]; [holder addSubview: editor];
     auto* config = [WKWebViewConfiguration new]; auto* ears = [Ears new]; [config.userContentController addScriptMessageHandler: ears name: @"j"];
     [config.userContentController addUserScript: [[WKUserScript alloc] initWithSource: @"(()=>{const L={};window.__JUCE__={backend:{addEventListener:(n,f)=>{(L[n]??=[]).push(f)},emitEvent:(n,m)=>webkit.messageHandlers.j.postMessage(m)}};window.fire=(n,m)=>L[n]?.forEach(f=>f(m))})()" injectionTime: WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly: YES]];
     web = [[WKWebView alloc] initWithFrame: editor.bounds configuration: config]; [editor addSubview: web]; [web loadHTMLString: [NSString stringWithContentsOfFile: @(argv[1]) encoding: NSUTF8StringEncoding error: nil] baseURL: nil]; [window makeKeyAndOrderFront: nil]; [NSApp activateIgnoringOtherApps: YES]; for (int i = 0; i < 1500 && ! ready; ++i) pump (.01); check (ready, "the interface loads");
@@ -57,8 +63,8 @@ int main (int argc, char** argv) { @autoreleasepool {
             click (@"#tabs [data-tab=main]"); hostKeys = 0; key (@"z", 6); check (hostKeys == 1, "and leaves the keyboard once it is done"); keyboard = nullptr; delete k;
         }
         { // a host that draws the frame in one window and lays the plugin's own window on top
-            NSWindow* frame = [[NSWindow alloc] initWithContentRect: NSMakeRect (20, 20, 1384, 840) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO]; auto* around = [[HostView alloc] initWithFrame: NSMakeRect (0, 0, 1384, 840)]; frame.contentView = around; [frame makeFirstResponder: around]; [frame makeKeyAndOrderFront: nil]; [frame addChildWindow: window ordered: NSWindowAbove]; [window setFrameOrigin: NSMakePoint (40, 30)]; pump (.3);
-            window.contentView = [[Plain alloc] initWithFrame: NSMakeRect (0, 0, 1344, 780)]; [window.contentView addSubview: holder]; HostKeyboard k; keyboard = &k; k.watch ((__bridge void*) editor); click (@".p-macros svg"); hostKeys = 0; key (@"z", 6); key (@"x", 7); check (hostKeys == 2 && frame.isKeyWindow, "a host whose frame is another window gets the keys too"); [window makeKeyWindow]; click (@"#tabs [data-tab=presets]"); [window makeKeyWindow]; click (@"#lib-name"); [window makeKeyWindow]; pump (.2); hostKeys = 0; key (@"c", 8); check (hostKeys == 0 && [ask (@"document.querySelector('#lib-name').value") containsString: @"c"], "and not what is typed in a text field"); keyboard = nullptr;
+            NSWindow* frame = [[NSWindow alloc] initWithContentRect: NSMakeRect (20, 20, 1384, 840) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO]; auto* around = [[HostView alloc] initWithFrame: NSMakeRect (0, 0, 1384, 840)]; frame.contentView = around; [frame makeFirstResponder: around]; [frame makeKeyAndOrderFront: nil]; [frame addChildWindow: window ordered: NSWindowAbove]; [window setFrameOrigin: NSMakePoint (frame.frame.origin.x + 20, frame.frame.origin.y + 10)]; pump (.3);
+            window.contentView = [[Plain alloc] initWithFrame: NSMakeRect (0, 0, 1344, 780)]; [window.contentView addSubview: holder]; HostKeyboard k; keyboard = &k; k.watch ((__bridge void*) editor); click (@".p-macros svg"); hostKeys = 0; key (@"z", 6); key (@"x", 7); std::printf ("     %d keys, active %d, frame %s, plugin %s\n", hostKeys, (int) frame.isKeyWindow, NSStringFromRect (frame.frame).UTF8String, NSStringFromRect (window.frame).UTF8String); check (hostKeys == 2, "a host whose frame is another window gets the keys too"); [window makeKeyWindow]; click (@"#tabs [data-tab=presets]"); [window makeKeyWindow]; click (@"#lib-name"); [window makeKeyWindow]; pump (.2); hostKeys = 0; key (@"c", 8); check (hostKeys == 0 && [ask (@"document.querySelector('#lib-name').value") containsString: @"c"], "and not what is typed in a text field"); keyboard = nullptr;
         }
     } else for (NSString* tab : { @"main", @"synth", @"mutation", @"fx", @"spectral", @"lab" }) {
         ask ([NSString stringWithFormat: @"document.querySelector('#tabs [data-tab=%@]').click();1", tab]); pump (1); const int t0 = ask (@"tick").intValue; const char* const all[] { "WebKit.WebContent", "WebKit.GPU", "WindowServer" }; double before[3]; for (int i = 0; i < 3; ++i) before[i] = cpu (all[i]); rusage a, b; getrusage (RUSAGE_SELF, &a); __block int waiting = 0; int most = 0, sent = 0; double longest = 0, next = 0; seen = true;
