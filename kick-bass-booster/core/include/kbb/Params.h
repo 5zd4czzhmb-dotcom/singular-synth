@@ -61,7 +61,7 @@ const std::vector<Sound>& kickSounds();
 const std::vector<Sound>& bassSounds();
 std::vector<float> soundValues (const Sound& sound, bool kick);     // the whole state
 std::vector<Starter> pairedStarters (const std::vector<Starter>& first);     // pairs made of these sounds, or of the bass of one of the first twelve; they follow them in starters()
-/** Kicks that failed the audit of their pair. Nothing is ever taken out of the bank or changed in it: they stay, marked, and a corrected one is added as name_FIX. */
+/** Sounds that failed: kicks at the audit of their pair, basses at the ear. Nothing is ever taken out of the bank or changed in it: they stay, marked, and a corrected one is added as name_FIX. */
 const std::vector<std::string_view>& keptButReplaced();
 
 std::string describeJson();                                         // parameters, starters and sounds, for the interface

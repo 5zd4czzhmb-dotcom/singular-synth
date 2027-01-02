@@ -790,10 +790,13 @@ const std::vector<Sound>& bassSounds() {
         { "Experimental", "Glass Tendon", 33, { { B_SUB, .21f }, { B_CUTOFF, 270 }, { B_RES, .231f }, { B_FENV, 1.88f }, { B_FTIME, 68.7f }, { B_COMB, .368f }, { B_CTUNE, 2.19f }, { B_ATTACK, .907f }, { B_DECAY, 292 }, { B_SUSTAIN, .381f }, { B_RELEASE, 10.4f }, { B_DC, 1 }, { B_LEVEL, -8 } } },
         { "Experimental", "Vowel Motor", 30, { { B_SUB, .117f }, { B_CUTOFF, 1480 }, { B_RES, .236f }, { B_FENV, 0 }, { B_FTIME, 103 }, { B_VOWEL, .589f }, { B_VPOS, .0318f }, { B_ATTACK, .774f }, { B_DECAY, 39.7f }, { B_SUSTAIN, .537f }, { B_RELEASE, 10.4f }, { B_DC, 1 }, { B_LEVEL, -6 } } },
         { "Experimental", "Bent Copper", 31, { { B_SUB, .15f }, { B_PENV, 7 }, { B_PTIME, 62 }, { B_CUTOFF, 727 }, { B_RES, .416f }, { B_FENV, .79f }, { B_FTIME, 34.4f }, { B_ATTACK, .8f }, { B_DECAY, 100 }, { B_SUSTAIN, .5f }, { B_RELEASE, 6.27f }, { B_FOLD, .134f }, { B_DC, 1 }, { B_LEVEL, -8.5f } } },
+        // the vowels and the acid again, round and dry: a saw that hits at once and closes, the effect only tints it
+        { "Twilight", "Night Vowel_FIX", 30, { { B_WAVE, 2 }, { B_SUB, .256f }, { B_CUTOFF, 167 }, { B_RES, .25f }, { B_FENV, 4.76f }, { B_FTIME, 84 }, { B_VOWEL, .46f }, { B_VPOS, .06f }, { B_ATTACK, .3f }, { B_DECAY, 75 }, { B_SUSTAIN, .32f }, { B_RELEASE, 7 }, { B_FDRIVE, .25f }, { B_DC, 1 }, { B_LEVEL, -8 } } },
+        { "Twilight", "Acid Rain_FIX", 31, { { B_WAVE, 2 }, { B_SUB, .06f }, { B_CUTOFF, 234 }, { B_RES, .58f }, { B_FENV, 4.95f }, { B_FTIME, 75 }, { B_ATTACK, .3f }, { B_DECAY, 109 }, { B_SUSTAIN, .37f }, { B_RELEASE, 5 }, { B_DRIVE, .12f }, { B_FDRIVE, .1f }, { B_DC, 1 }, { B_LEVEL, -8 } } },
     };
     return list;
 }
-const std::vector<std::string_view>& keptButReplaced() { static const std::vector<std::string_view> list { "Laser Tap", "Needle Gun", "Micro Dart", "Mass Drop" }; return list; }
+const std::vector<std::string_view>& keptButReplaced() { static const std::vector<std::string_view> list { "Laser Tap", "Needle Gun", "Micro Dart", "Mass Drop", "Night Vowel", "Acid Rain" }; return list; }
 std::vector<Starter> pairedStarters (const std::vector<Starter>& first) {
     static const std::vector<Pair> list {
         { "Progressive", "Deep Anchor", "Velvet Line", 136, 30, { { G_GROOVE, 2 }, { G_GATE, .8f }, { X_BOOST, .1f }, { K_LEVEL, -8.1f }, { B_LEVEL, -10.1f }, { X_PHASE, 30 } } },

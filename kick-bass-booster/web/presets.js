@@ -43,7 +43,7 @@ function makeFactory() {
   // Each has a number of its own in its style. The bank only grows at its end, so a number never changes hands.
   const count = {}; for (const p of factory) { const key = `${STYLE_CODES[p.style] || "XX"}_${p.kind[0].toUpperCase()}`; count[key] = (count[key] || 0) + 1; p.code = key + String(count[key]).padStart(2, "0"); }
   // What failed the audit stays, marked, next to its correction.
-  const old = new Set(sounds.deprecated || []); for (const p of factory) if (p.kind !== "bass" && old.has(p.kind === "pair" ? p.kick : p.name)) p.tags.push("DEPRECATED_KEEP");
+  const old = new Set(sounds.deprecated || []); for (const p of factory) if (p.kind === "pair" ? old.has(p.kick) || old.has(p.bass) : old.has(p.name)) p.tags.push("DEPRECATED_KEEP");
 }
 function takeLibrary(l) { library = { presets: (l.presets || []).map((p) => tidy({ ...p, mine: true })).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)), favourites: l.favourites || [], recent: l.recent || [] }; if (knobs.length) { fillSoundChoices(); fillMorphs(); showChoices(); showBrain(); } showPresets(); }
 
