@@ -1,4 +1,5 @@
 #include "Updater.h"
+#include "WinUpdate.h"
 #include <juce_cryptography/juce_cryptography.h>
 using juce::String;
 
@@ -8,7 +9,7 @@ static const char* const kAsset = "SINGULAR-Setup.exe";
 #else
 static const char* const kAsset = "SINGULAR-macOS.zip";
 #endif
-#if JUCE_MAC
+#if JUCE_MAC || JUCE_WINDOWS
 static const char* const kAgain = "Save your project, close your music software and open it again: the new version will be there.";
 #endif
 static juce::File memo() {
@@ -40,11 +41,16 @@ Updater::Release Updater::parse (const String& text, const String& asset) {
 }
 
 void Updater::set (Status s) { { const juce::ScopedLock l (lock); now = std::move (s); } sendChangeMessage(); }
-/** On a Mac, a version already in place only waits for the music software to be opened again. */
+/** A version already in place only waits for the music software to be opened again. */
 void Updater::announce (const Release& r) {
     if (r.version.isEmpty() || ! isNewer (r.version, JucePlugin_VersionString)) return; found = r;
+   #if JUCE_MAC || JUCE_WINDOWS
    #if JUCE_MAC
-    if (const auto there = mac_update::versionOf (place); there.isNotEmpty() && ! isNewer (r.version, there)) return set ({ State::ready, r.version, kAgain, 1 });
+    const auto there = mac_update::versionOf (place);
+   #else
+    const auto there = win_update::versionOf (place);
+   #endif
+    if (there.isNotEmpty() && ! isNewer (r.version, there)) return set ({ State::ready, r.version, kAgain, 1 });
    #endif
     set ({ State::available, r.version, {}, 0 });
 }
@@ -99,7 +105,12 @@ void Updater::download() {
     if (r != mac_update::Result::done) return fail ("macOS did not let the plugin be replaced. Nothing has changed.");
     return set ({ State::ready, found.version, kAgain, 1 });
    #else
-    if (! file.startAsProcess()) return fail ("Windows did not start the installer.");
-    set ({ State::ready, found.version, {}, 1 });
+    set ({ State::downloading, found.version, "Installing. Windows asks for your permission: choose Yes.", 1 });
+    const auto r = win_update::install (file, *this);
+    if (r == win_update::Result::stopped) return; folder.deleteRecursively();
+    if (r == win_update::Result::cancelled) return fail ("Installation cancelled. Nothing has changed.");
+    if (r != win_update::Result::done) return fail ("Windows could not install the new version. Close your music software, then run SINGULAR-Setup.exe from the download page.");
+    if (const auto there = win_update::versionOf (place); there.isNotEmpty() && isNewer (found.version, there)) return fail ("The new version is in Common Files\\VST3, but your music software uses another copy: " + place.getFullPathName() + ". Remove that copy, then scan your plugins again.");
+    return set ({ State::ready, found.version, kAgain, 1 });
    #endif
 }

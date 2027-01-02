@@ -20,6 +20,8 @@ Ferme FL Studio, télécharge de nouveau `SINGULAR-Setup.exe` avec le même lien
 
 Après le passage de la 2.1 à la 3, vérifie les clips d'automation posés sur *Unison* ou sur le choix d'une wavetable : ces deux réglages ont plus de choix qu'avant, donc un ancien clip n'y désigne plus la même valeur. Tous les autres sont inchangés.
 
+**Sur Windows**, à partir de la 4.0.3 : *Update* télécharge la nouvelle version, la vérifie et l'installe. Accepte la demande d'autorisation de Windows, enregistre ton projet, ferme FL Studio et rouvre-le.
+
 **Sur Mac**, à partir de la 3.2.1 : *Update* télécharge la nouvelle version, la vérifie et la met à la place de l'ancienne. macOS peut demander ton mot de passe. Enregistre ton projet, ferme FL Studio et rouvre-le : la nouvelle version est là. Rien à décompresser, rien à taper dans Terminal. La 3.2.1 elle-même s'installe à la main, une dernière fois.
 
 ## Utiliser le plugin

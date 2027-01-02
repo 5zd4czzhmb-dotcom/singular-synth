@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag: { description: "Existing release, such as v2.1.0", required: true }
+      publish: { description: "Add the installer to the release", type: boolean, default: true }
 permissions: { contents: write }
 jobs:
   installer:
@@ -49,6 +50,29 @@ jobs:
           $have = (Get-ChildItem "$vst\SINGULAR.vst3" -Recurse -File -Force).Count; $want = (Get-ChildItem bundle\SINGULAR.vst3 -Recurse -File -Force).Count
           if ($have -ne $want) { throw "$have files instead of $want" }
           "2.1.0 replaced after $i s without a click (it was different: $($before -ne $new)), $have files, nothing left over"
+      - name: Update while the plugin is in use
+        run: |
+          # 1. the way the plugin does it from 4.0.3 on: its own code, with the installed file loaded in this very program
+          foreach ($l in cmd /c "`"$(& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath)\VC\Auxiliary\Build\vcvars64.bat`" >nul && set") { $k, $v = $l -split '=', 2; if ($v) { Set-Item "env:$k" $v } }
+          cmake -B b -S plugin -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$PWD\packages" | Select-Object -Last 3 | Out-Host
+          cmake --build b --target singular_win_install_test | Select-Object -Last 3 | Out-Host; if ($LASTEXITCODE) { exit 1 }
+          $vst = "$env:CommonProgramFiles\VST3\SINGULAR.vst3"; $dll = "$vst\Contents\x86_64-win\SINGULAR.vst3"; $new = (Get-FileHash bundle\SINGULAR.vst3\Contents\x86_64-win\SINGULAR.vst3).Hash; $want = (Get-ChildItem bundle\SINGULAR.vst3 -Recurse -File -Force).Count
+          $test = (Get-ChildItem b -Recurse -Filter singular_win_install_test.exe | Select-Object -First 1).FullName
+          $p = Start-Process old\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "old setup returned $($p.ExitCode)" }
+          & $test "$PWD\SINGULAR-Setup.exe" $vst $env:TAG.TrimStart('v') | Out-Host; if ($LASTEXITCODE) { throw "the update from the plugin failed" }
+          if ((Get-FileHash $dll).Hash -ne $new) { throw "not the new file" }; if ((Get-ChildItem $vst -Recurse -File -Force).Count -ne $want) { throw "something left in the plugin's folder" }
+          # 2. the way the versions before 4.0.3 do it: the installer started without options while the plugin is in use, and nobody clicks
+          $p = Start-Process old\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "old setup returned $($p.ExitCode)" }
+          $load = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"kernel32\", CharSet=CharSet.Unicode)] public static extern System.IntPtr LoadLibrary(string f);'; if ([W.K]::LoadLibrary('$dll') -eq 0) { exit 9 }; Set-Content loaded.txt x; Start-Sleep 90"
+          Set-Content hold.ps1 $load.Replace('\"', '"'); $h = Start-Process pwsh "-File hold.ps1" -PassThru; for ($i = 0; $i -lt 30 -and !(Test-Path loaded.txt); $i++) { Start-Sleep 1 }; if (!(Test-Path loaded.txt)) { throw "the plugin could not be held open" }
+          $p = Start-Process .\SINGULAR-Setup.exe -PassThru
+          for ($i = 0; $i -lt 40 -and (Get-FileHash $dll -ErrorAction SilentlyContinue).Hash -ne $new; $i++) { Start-Sleep 1 }
+          Start-Sleep 3; Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table | Out-Host
+          if ((Get-FileHash $dll).Hash -ne $new) { throw "the plugin in use was not replaced" }; if ($h.HasExited) { throw "the music software was closed" }
+          "replaced after $i s while in use, without a click"; Get-Process SINGULAR-Setup* | Stop-Process -Force; $h | Stop-Process -Force; Start-Sleep 1
+          # 3. once more with nothing open: what was moved aside is gone
+          $p = Start-Process .\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "setup returned $($p.ExitCode)" }
+          if (Test-Path "$env:ProgramFiles\SINGULAR\replaced") { throw "an old copy stays behind" }; "no old copy left"
       - name: pluginval on the installed plugin
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip; Expand-Archive pv.zip pv
@@ -71,5 +95,5 @@ jobs:
           & $exe -Scan -ScanType 3 -File "$PWD\SINGULAR-Setup.exe" -DisableRemediation | Out-Host
           if ($LASTEXITCODE -ne 0) { throw "Defender reports the installer" }
           "hash $((Get-FileHash SINGULAR-Setup.exe).Hash)"
-          gh release upload $env:TAG SINGULAR-Setup.exe --clobber
+          if ("${{ inputs.publish }}" -eq "true") { gh release upload $env:TAG SINGULAR-Setup.exe --clobber }
           exit $LASTEXITCODE

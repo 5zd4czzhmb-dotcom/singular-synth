@@ -20,6 +20,8 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 ShowLanguageDialog=no
+; the plugin may be in use: see PrepareToInstall
+CloseApplications=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -36,7 +38,48 @@ Type: files; Name: "{commoncf64}\VST3\SINGULAR.vst3"
 [Files]
 Source: "{#Bundle}\SINGULAR.vst3\*"; DestDir: "{commoncf64}\VST3\SINGULAR.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{commonpf64}\SINGULAR\replaced"
+
 [Code]
+{ Windows refuses to overwrite a plugin that a music software has open, but lets it be moved. So the file in use goes aside, the new one takes its place,
+  and the music software finds it the next time it is opened. What was moved is deleted by the next installation or the next start of Windows. }
+var Aside: String;
+function MoveFileEx(Existing: String; Target: Cardinal; Flags: Cardinal): Boolean; external 'MoveFileExW@kernel32.dll stdcall';
+function InPlace: String;
+begin
+  Result := ExpandConstant('{commoncf64}\VST3\SINGULAR.vst3\Contents\x86_64-win\SINGULAR.vst3');
+end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Folder: String;
+begin
+  Result := '';
+  Folder := ExpandConstant('{commonpf64}\SINGULAR\replaced');
+  DelTree(Folder, True, True, True);
+  if FileExists(InPlace) then
+  begin
+    ForceDirectories(Folder);
+    Aside := Folder + '\' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.old';
+    if not RenameFile(InPlace, Aside) then
+      Aside := '';
+  end;
+end;
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and (Aside <> '') then
+  begin
+    if not DeleteFile(Aside) then
+      MoveFileEx(Aside, 0, 4);
+    RemoveDir(ExtractFilePath(Aside));
+  end;
+end;
+procedure DeinitializeSetup;
+begin
+  { the copy did not take place: the old version goes back }
+  if (Aside <> '') and FileExists(Aside) and not FileExists(InPlace) then
+    RenameFile(Aside, InPlace);
+end;
+
 { There is nothing to choose, so the only page before the copy presses its own Install button (Windows has already asked for permission). }
 procedure CurPageChanged(CurPageID: Integer);
 begin

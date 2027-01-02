@@ -10,8 +10,8 @@ public:
 
     Updater(); ~Updater() override;
     void check();                               // silent: says nothing when offline or up to date
-    void install();                             // after a click: downloads, verifies, then starts the installer (Windows) or replaces the plugin (Mac)
-    juce::File place = mac_update::ownBundle();  // Mac: the plugin to replace; without one, install() opens the download page
+    void install();                             // after a click: downloads, verifies, then replaces the plugin; on Windows the release's installer does it, without a page to follow
+    juce::File place = mac_update::ownBundle();  // the plugin to replace; on a Mac, without one, install() opens the download page
     Status status() const { const juce::ScopedLock l (lock); return now; }
 
     // ---- separate from the network, so that they can be tested
