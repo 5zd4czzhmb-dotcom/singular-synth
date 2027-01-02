@@ -1,7 +1,7 @@
 // The page of the plugin (plugin.html) with a stand-in for the C++ side: everything that sets a parameter must open the host's menu on a right click.
-// Usage: node host-tests.mjs <plugin.html> <table.json>. Environment: PLAYWRIGHT, CHROME, as in tests.mjs.
+// Usage: node host-tests.mjs <plugin.html> <table.json> [kick | bass, for the page of an instrument with one half]. Environment: PLAYWRIGHT, CHROME, as in tests.mjs.
 import fs from "node:fs"; import { pathToFileURL } from "node:url";
-const { chromium } = (await import(pathToFileURL(process.env.PLAYWRIGHT))).default, table = fs.readFileSync(process.argv[3], "utf8"), params = JSON.parse(table).params;
+const half = process.argv[4] || "", { chromium } = (await import(pathToFileURL(process.env.PLAYWRIGHT))).default, table = fs.readFileSync(process.argv[3], "utf8"), params = JSON.parse(table).params;
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] }), p = await browser.newPage({ viewport: { width: 1344, height: 896 } }), errors = []; let failures = 0; p.on("pageerror", (e) => errors.push(e.message));
 const check = (ok, what) => { if (!ok) failures++; console.log(ok ? "ok  " : "FAIL", what); };
 await p.addInitScript(() => { const ears = []; window.sent = []; window.host = (m) => ears.forEach((f) => f(m)); window.__JUCE__ = { backend: { addEventListener: (n, f) => ears.push(f), emitEvent: (n, m) => window.sent.push(m) } }; Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }); });
@@ -9,7 +9,7 @@ await p.goto(pathToFileURL(process.argv[2]).href); await p.evaluate((table) => h
 
 // every page, and every type of bass, whose controls differ
 const covered = new Set(), holes = new Set(), browserMenus = new Set();
-for (const [page, type, setup] of [["main", 0, ""], ["main", 0, "more"], ["main", 0, "easy"], ["kick", 0, ""], ...[0, 1, 2, 3, 4, 5, 6, 7].map((t) => ["bass", t, ""]), ["bass", 0, "over"], ["pattern", 0, ""], ["pattern", 0, "groove"], ["fills", 0, ""], ["presets", 0, ""], ["mix", 0, ""]]) {
+for (const [page, type, setup] of [["main", 0, ""], ["main", 0, "more"], ["main", 0, "easy"], ["kick", 0, ""], ...[0, 1, 2, 3, 4, 5, 6, 7].map((t) => ["bass", t, ""]), ["bass", 0, "over"], ["pattern", 0, ""], ["pattern", 0, "groove"], ["fills", 0, ""], ["presets", 0, ""], ["mix", 0, ""]].filter(([page]) => !half || page === half || !["kick", "bass"].includes(page))) {
   const r = await p.evaluate(async ([page, type, setup]) => {
     const wait = () => new Promise((f) => setTimeout(f, 60)); setEasy(setup === "easy"); go(page); set(index.b_type, type, false); showChoices(); $("#sqextra").hidden = setup !== "more"; $("#color").classList.toggle("over", setup === "over"); if (setup === "groove") { tab = "groove"; showPattern(); } await wait();
     const seen = [], holes = [], loose = []; for (const e of $$("button, select, canvas, .knob, h2")) {
@@ -20,16 +20,16 @@ for (const [page, type, setup] of [["main", 0, ""], ["main", 0, "more"], ["main"
   }, [page, type, setup]); r.seen.forEach((i) => covered.add(i)); r.holes.forEach((h) => holes.add(h)); r.loose.forEach((h) => browserMenus.add(h));
 }
 // the handles on the two pictures
-for (const [page, name] of [["kick", "kick"], ["bass", "filter"]]) {
+for (const [page, name] of [["kick", "kick"], ["bass", "filter"]].filter(([page]) => !half || page === half)) {
   const got = await p.evaluate(async ([page, name]) => { go(page); if (name === "kick") { pictures.kick = { seconds: .3, wave: Array(1024).fill(.1), pitch: Array(1024).fill(50), amp: Array(1024).fill(.5), spectrum: Array(160).fill(-40), strongest: 50 }; drawn = ""; } await new Promise((f) => setTimeout(f, 80)); const c = $(`[data-draw="${name}"]`), r = c.getBoundingClientRect(); return gripLists[name]().map((q) => { sent.length = 0; c.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.x + q.x * r.width / c.clientWidth, clientY: r.y + q.y * r.height / c.clientHeight })); return [q.id, P[sent.find((m) => m.t === "menu")?.i]?.id]; }); }, [page, name]);
   check(got.length > 1 && got.every(([a, b]) => a === b), `the handles of the ${name} picture open their own parameter: ${got.map(([, b]) => b).join(", ")}`);
 }
-const never = params.filter((_, i) => !covered.has(i)).map((q) => q.id);
-check(!never.length, `${covered.size} of ${params.length} parameters open the host's menu from the page ${never.join(", ")}`); check(!holes.size, `no button or list sets a parameter without it ${[...holes].join("; ")}`); check(!browserMenus.size, `the browser's own menu never shows ${[...browserMenus].slice(0, 9).join("; ")}`);
+const ours = new Set(await p.evaluate(() => P.filter((q) => ownParam(q.id)).map((q) => q.id))), never = params.filter((q, i) => ours.has(q.id) && !covered.has(i)).map((q) => q.id), theirs = params.filter((q, i) => !ours.has(q.id) && covered.has(i)).map((q) => q.id); if (half) check(ours.size < params.length && !theirs.length, `no control of the other half ${theirs}`);
+check(!never.length, `${covered.size} of ${ours.size} parameters open the host's menu from the page ${never.join(", ")}`); check(!holes.size, `no button or list sets a parameter without it ${[...holes].join("; ")}`); check(!browserMenus.size, `the browser's own menu never shows ${[...browserMenus].slice(0, 9).join("; ")}`);
 
 await p.evaluate(() => { setEasy(false); go("main"); $("#sqextra").hidden = true; }); const k = await p.locator('#main .knob[data-p]:visible').first().boundingBox(), at = [k.x + k.width / 2, k.y + 25], moved = () => p.evaluate(() => sent.filter((m) => m.t === "p").length); await p.evaluate(() => { sent.length = 0; });
 await p.mouse.move(...at); await p.mouse.down({ button: "right" }); await p.mouse.move(at[0], at[1] - 40, { steps: 3 }); await p.mouse.up({ button: "right" }); check(await moved() === 0 && await p.evaluate(() => sent.filter((m) => m.t === "menu").length) === 1, "a real right click opens one menu and turns nothing");
 await p.keyboard.down("Control"); await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] - 40, { steps: 3 }); await p.mouse.up(); await p.keyboard.up("Control"); check(await moved() === 0, "Ctrl and a click, the right click of a Mac, turns nothing");
 await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] - 40, { steps: 3 }); await p.mouse.up(); check(await moved() > 0, "a plain click still turns the knob");
-await p.evaluate(() => host({ t: "nomenu", i: index.b_cutoff })); check(/BASS Cutoff/.test(await p.locator("#note").innerText()), "a host without a menu: the page says the name to look for");
+await p.evaluate(() => host({ t: "nomenu", i: index[ONLY === "kick" ? "k_end" : "b_cutoff"] })); check((half === "kick" ? /KICK / : /BASS Cutoff/).test(await p.locator("#note").innerText()), "a host without a menu: the page says the name to look for");
 check(!errors.length, `no error ${errors}`); await browser.close(); console.log(failures ? `${failures} failure(s)` : "all good"); process.exit(failures ? 1 : 0);

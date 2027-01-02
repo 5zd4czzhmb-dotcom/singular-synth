@@ -3,15 +3,14 @@
 using juce::String;
 
 #define KBB_REPO "5zd4czzhmb-dotcom/singular-synth"
-#define KBB_TAG "latest-kick-bass-booster"
 static const char* const kDownloads = "https://github.com/" KBB_REPO "/releases/download/" KBB_TAG "/";
 static const char* const kPage = "https://github.com/" KBB_REPO "/releases/tag/" KBB_TAG;
 static const char* const kApi = "https://api.github.com/repos/" KBB_REPO "/releases/tags/" KBB_TAG;
-static const char* const kName = "KICK BASS BOOSTER ";
+static const char* const kName = KBB_NAME " ";
 #if JUCE_MAC
-static const char* const kAsset = "KICK-BASS-BOOSTER-macOS.zip";
+static const char* const kAsset = KBB_SLUG "-macOS.zip";
 #else
-static const char* const kAsset = "KICK-BASS-BOOSTER-Setup.exe";
+static const char* const kAsset = KBB_SLUG "-Setup.exe";
 #endif
 #if JUCE_MAC
 static const char* const kAgain = "Version installed. Save your project, close FL Studio and open it again: the new version will be there.";
@@ -21,10 +20,10 @@ static juce::File memo() {
    #if JUCE_MAC
     f = f.getChildFile ("Application Support");
    #endif
-    return f.getChildFile ("KICK BASS BOOSTER").getChildFile ("last-update-check");
+    return f.getChildFile (KBB_NAME).getChildFile ("last-update-check");
 }
 
-Updater::Updater() : Thread ("KICK BASS BOOSTER update") {}
+Updater::Updater() : Thread (KBB_NAME " update") {}
 Updater::~Updater() { stopThread (8000); }
 
 bool Updater::isNewer (const String& a, const String& b) {
@@ -85,7 +84,7 @@ void Updater::download() {
     // the release is read again first: its files may have been replaced since it was announced
     int code = 0; if (auto in = juce::URL (kApi).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs (6000).withStatusCode (&code).withExtraHeaders ("Accept: application/vnd.github+json")); in != nullptr && code == 200) if (const auto r = parse (in->readEntireStreamAsString(), kAsset); r.version.isNotEmpty()) found = r;
     const auto fail = [this] (const String& why) { set ({ State::failed, found.version, why, 0 }); };
-    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("KICK-BASS-BOOSTER-update"); folder.deleteRecursively(); folder.createDirectory();
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (KBB_SLUG "-update"); folder.deleteRecursively(); folder.createDirectory();
     const auto file = folder.getChildFile (kAsset); code = 0;
     auto in = juce::URL (found.url).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs (15000).withNumRedirectsToFollow (5).withStatusCode (&code));
     if (in == nullptr || code != 200) return fail ("The download could not start. Check the connection, then try again.");
@@ -101,7 +100,7 @@ void Updater::download() {
     if (juce::SHA256 (file).toHexString().toLowerCase() != found.sha256) { file.deleteFile(); return fail ("The downloaded file was incomplete and has been deleted. Try again."); }
    #if JUCE_MAC
     set ({ State::downloading, found.version, "Installing. If macOS asks for your password, it is to replace the plugin.", 1 });
-    const auto r = mac_update::install ({ file, place, found.sha256, found.version, "audio.kickbassbooster.synth", "KICK BASS BOOSTER.vst3", "KICK BASS BOOSTER wants to install version " + found.version + "." }, *this);
+    const auto r = mac_update::install ({ file, place, found.sha256, found.version, KBB_BUNDLE, KBB_NAME ".vst3", KBB_NAME " wants to install version " + found.version + "." }, *this);
     if (r == mac_update::Result::stopped) return; folder.deleteRecursively();
     if (r == mac_update::Result::cancelled) return fail ("Installation cancelled. Nothing has changed.");
     if (r == mac_update::Result::damaged) return fail ("The downloaded version is not usable. Nothing has changed.");

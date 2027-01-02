@@ -1,9 +1,10 @@
 #pragma once
 #include "MacUpdate.h"
+#include "Part.h"
 
-/** Looks for a newer version of KICK BASS BOOSTER in the background, once an hour at most, and only while a window is open.
+/** Looks for a newer version of this instrument in the background, once an hour at most, and only while a window is open.
     Nothing is downloaded without a click; the installer must come from this project's own release and match the checksum published there.
-    The repository also holds other plugins: only the release named by kTag is ever read. */
+    The repository also holds other plugins: only the release named by KBB_TAG is ever read. */
 class Updater final : private juce::Thread, public juce::ChangeBroadcaster {
 public:
     enum class State { idle, available, downloading, ready, failed };

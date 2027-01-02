@@ -18,14 +18,17 @@ const FILLS = [
   ["Build-Up", "Tension until the drop", (m) => { const out = [note(RISER, 0, m.L, .3 + .6 * m.I)], kind = m.main(SNARE), late = m.D < .34 ? 1 : 0; for (let t = 0; t < m.L;) { const x = t / m.L, step = m.S[Math.max(0, (x < .5 ? 0 : x < .75 ? 1 : x < .9 ? 2 : m.D > .66 ? 3 : 2) - late)]; out.push(note(kind, t, step, m.up(t), Math.round(x * 7 * m.I))); if (x < .75 && t % BEAT === 0) out.push(note(KICK, t, 240)); if (x < .9 && t % BEAT === m.S[0]) out.push(note(BASS, t, m.S[0], 1, 0, 1, 1, sound({ b_cutoff: get("b_cutoff") * 2 ** (x * 4 * m.I) }))); t += step; } return out; }],
   ["Transition", "The kick leaves, the bass sinks", (m) => { const out = [note(IMPACT, 0, 960, .35 + .5 * m.I), note(KICK, 0, 240), note(RISER, m.L / 2, m.L / 2, .3 + .5 * m.I)], kind = m.main(TOM); for (let t = 0; t < m.L; t += m.s) { const x = t / m.L; if (t % BEAT) out.push(note(BASS, t, m.s, 1 - .4 * x, 0, 1, 1, sound({ b_cutoff: get("b_cutoff") * 2 ** (-x * 3 * m.I) }))); if (t % m.S[0] === m.S[1]) out.push(note(HAT, t, m.s, .4 + .4 * x)); if (x >= .75) out.push(note(kind, t, m.s, m.up(t), Math.round(5 - (x - .75) * 40))); } return out; }],
 ];
+/** The kinds on offer. One half alone leaves out those that are only made of the other one; the numbers never change, projects keep them. */
+const FILL_KINDS = FILLS.map((_, k) => k).filter((k) => !(ONLY === "kick" ? [1, 5] : ONLY === "bass" ? [0, 2, 3, 4] : []).includes(k));
+if (ONLY === "bass") { FILLS[9][0] = "Silence"; FILLS[9][1] = "The bass stops"; FILLS[11][1] = "The bass sinks"; }
 const USES = [2, 3, 4, 9, 10, 11], LENGTHS = [["1/4", 960], ["1/2", 1920], ["1", 3840], ["2", 7680]];
-let draft = { type: 2, length: 3840, replace: true, intensity: .6, density: .5, seed: 1, sound: 0 }, spot = -1, picked = 0, trial = false, startedByTrial = false, fillKnobs = [];
+let draft = { type: ONLY === "bass" ? 1 : 2, length: 3840, replace: true, intensity: .6, density: .5, seed: 1, sound: 0 }, spot = -1, picked = 0, trial = false, startedByTrial = false, fillKnobs = [];
 /** The notes of a fill at a place of a loop. */
 function makeFill(f, p) {
   const ternary = p.notes.some((n) => !n.f && n.at % 240 && n.at % 160 === 0), S = ternary ? [320, 160, 80, 40] : [480, 240, 120, 60], g = Math.min(2, Math.floor(f.density * 3)), L = f.length, roll = dice(f.seed), I = f.intensity;
   const m = { L, I, D: f.density, S, g, s: S[g], fast: S[g + 1], ternary, roll, up: (t) => Math.max(.1, 1 - .6 * I * (1 - t / L)) * (.7 + .3 * I), main: (kind) => f.sound ? f.sound + 1 : kind,
     beats: (part) => { const out = []; for (let t = 0; t < L * part; t += BEAT) out.push(note(KICK, t, 240)); return out; }, under: (lanes) => p.notes.filter((n) => !n.f && lanes.includes(n.lane) && n.at >= f.at && n.at < f.at + L).map((n) => ({ ...n, at: n.at - f.at })) };
-  const seen = new Map(); for (const n of FILLS[f.type][2](m)) { n.at = Math.max(0, Math.round(n.at)); if (n.at < L && !seen.has(n.lane * 1e6 + n.at)) { n.length = Math.max(20, Math.min(Math.round(n.length), L - n.at)); n.velocity = Math.min(1, Math.max(.05, n.velocity)); seen.set(n.lane * 1e6 + n.at, { ...n, at: n.at + f.at, f: f.id }); } } return [...seen.values()];
+  const seen = new Map(); for (const n of FILLS[f.type][2](m)) { if (!ownLane(n.lane)) continue; n.at = Math.max(0, Math.round(n.at)); if (n.at < L && !seen.has(n.lane * 1e6 + n.at)) { n.length = Math.max(20, Math.min(Math.round(n.length), L - n.at)); n.velocity = Math.min(1, Math.max(.05, n.velocity)); seen.set(n.lane * 1e6 + n.at, { ...n, at: n.at + f.at, f: f.id }); } } return [...seen.values()];
 }
 /** A loop repeated until it has this many bars, or cut to them. */
 function tiled(p, bars) {
@@ -55,7 +58,7 @@ function stopTrial() { if (!trial) return; trial = false; tellLoops([get("g_slot
 
 class ShapeKnob extends Knob { info() { return this.i; } read() { return theFill()[this.i.id]; } write(v) { shape({ [this.i.id]: v }); } }
 function buildFills(seg, option) {
-  seg("#ftype", FILLS.map(([name], k) => [name, k]), (v) => { if (pickedFill()) remember(); shape({ type: v }); }); seg("#flength", LENGTHS, (v) => { if (pickedFill()) remember(); shape({ length: v }); }); seg("#fmodeOf", [["In its place", 1], ["On top", 0]], (v) => { if (pickedFill()) remember(); shape({ replace: !!v }); });
+  seg("#ftype", FILL_KINDS.map((k) => [FILLS[k][0], k]), (v) => { if (pickedFill()) remember(); shape({ type: v }); }); seg("#flength", LENGTHS, (v) => { if (pickedFill()) remember(); shape({ length: v }); }); seg("#fmodeOf", [["In its place", 1], ["On top", 0]], (v) => { if (pickedFill()) remember(); shape({ replace: !!v }); });
   for (const [id, name] of [["intensity", "Intensity"], ["density", "Density"]]) { const k = new ShapeKnob({ id, name, unit: "%", min: 0, max: 1, def: .5, curve: 0 }, true, name); fillKnobs.push(k); $("#fshape").append(k.e); }
   option($("#fsound"), 0, "Its usual drum"); DRUMS.slice(0, 6).forEach((name, k) => option($("#fsound"), k + 1, name)); $("#fsound").onchange = (e) => { if (pickedFill()) remember(); shape({ sound: +e.target.value }); };
   $("#fagain").onclick = () => { if (pickedFill()) remember(); shape({ seed: theFill().seed + 1 }); }; $("#flisten").onclick = () => trial ? stopTrial() : startTrial(); $("#finsert").onclick = () => pickedFill() ? removeFill() : insertFill();

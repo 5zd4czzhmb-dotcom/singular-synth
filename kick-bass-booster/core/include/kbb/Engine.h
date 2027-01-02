@@ -24,6 +24,9 @@ public:
     void loadState (const float* values);                               // P_COUNT values
     float param (int index) const;
 
+    /** One half of the instrument alone, for the plugins that are only a kick or only a bass: 0 the kick and its drums, 1 the bass, -1 both. Every key then plays that half; what the loop has for the other one is left out. Before prepare(). */
+    void only (int lane);
+
     void noteOn (int note, float velocity);
     void noteOff (int note);
     void bend (float semitones);
@@ -65,7 +68,7 @@ struct Preview {
 };
 /** The loop as audio, exactly as long as its bars at this tempo, and seamless: what rings over the end is heard at the start. `both` leaves the drums out. Not for the audio thread. */
 struct Export { enum What { kick, bass, both, full }; std::vector<float> left, right; };
-Export renderLoop (const float* params, double bpm, double sampleRate, Export::What, PatternPtr, SamplePtr kickSample, SamplePtr bassSample);      // params: as heard, macros and morphs already applied
+Export renderLoop (const float* params, double bpm, double sampleRate, Export::What, PatternPtr, SamplePtr kickSample, SamplePtr bassSample, int lane = -1);      // lane: see Engine::only. params: as heard, macros and morphs already applied
 
 Preview previewKick (const float* params, SamplePtr = {});
 Preview previewBass (const float* params, double bpm, SamplePtr = {});

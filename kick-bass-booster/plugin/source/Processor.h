@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Part.h"
 #include "SampleStore.h"
 #include <atomic>
 #include <bitset>
@@ -17,7 +18,7 @@ public:
     void processBlock (juce::AudioBuffer<double>&, juce::MidiBuffer&) override { jassertfalse; }
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "KICK BASS BOOSTER"; }
+    const juce::String getName() const override { return KBB_NAME; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 1.5; }
@@ -44,7 +45,8 @@ public:
     void playNote (int note, float velocity);                  // velocity 0: note off
     void play (bool on) { engine.preview (on); }
     bool playing() const { return engine.previewing(); }
-    const juce::AudioProcessorParameter* hostParameter (int i) const;
+    const juce::AudioProcessorParameter* hostParameter (int i) const;   // nothing for what belongs to the other half
+    static bool owns (int i) { return part::owns (kbb::paramTable()[(size_t) i].id); }
     std::vector<int> takeChangesForUi();
     bool takeFullRefresh() { return fullRefresh.exchange (false); }
     juce::var names() const { const juce::ScopedLock l (nameLock); return soundNames; }
@@ -76,7 +78,7 @@ private:
     static void mark (Flags& f, int i) { f[(size_t) (i >> 5)].fetch_or (1u << (i & 31), std::memory_order_release); }
     template <typename F> static void take (Flags& f, F&& use) { for (int w = 0; w < kWords; ++w) if (const auto bits = f[(size_t) w].exchange (0, std::memory_order_acquire)) for (int b = 0; b < 32; ++b) if (bits >> b & 1) use (w * 32 + b); }
     std::array<std::atomic<float>, kbb::P_COUNT> tried {}; std::atomic<bool> trying { false }, triedChanged { false };
-    Flags audioDirty {}, uiDirty {};
+    Flags audioDirty {}, uiDirty {}; Values quiet {};              // what the parameters of the other half stay at: nothing plays them
     std::array<HostParam*, kbb::P_COUNT> hostParams {}; std::bitset<kbb::P_COUNT> inGesture;
     struct Key { int note; float velocity; }; juce::AbstractFifo keyFifo { 128 }; std::array<Key, 128> keys {};
     juce::CriticalSection nameLock; juce::var soundNames; std::array<juce::var, kbb::Engine::kSlots> loops; std::array<kbb::PatternPtr, kbb::Engine::kSlots> played; juce::var sceneList; kbb::ScenePtr scene; std::atomic<bool> fullRefresh { false };

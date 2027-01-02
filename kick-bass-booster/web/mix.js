@@ -8,7 +8,7 @@ function takeMeters(d, samplesOrBands) {
   if (samplesOrBands) { const s = samplesOrBands; scan.spectrum = scan.spectrum ? scan.spectrum.map((v, i) => Math.max(s[i], v - 2.2)) : [...s]; scan.peaks = scan.peaks ? scan.peaks.map((v, i) => Math.max(s[i], v - .25)) : [...s]; }
 }
 function settleMeters() { for (const i of IS_PEAK) { level[i] = Math.max(meters[i] || 0, level[i] * .9); if (level[i] < .002) level[i] = 0; meters[i] = 0; if (level[i] >= tops[i] || performance.now() - since[i] > 1500) { tops[i] = level[i]; since[i] = performance.now(); } } for (const i of [9, 10, 11]) level[i] = playing || meters[4] >= 0 || meters[i] > .002 ? meters[i] || 0 : 0; }
-let scopeOf = "loop";                                                // what the big picture shows: the analysis of the loop, or the output as it plays
+let scopeOf = ONLY ? "live" : "loop";                                                // what the big picture shows: the analysis of the loop, or the output as it plays
 function buildMix() {
   $("#clip").onclick = () => { clipped = false; drawn = ""; }; seg("#scopeof", [["Whole loop", "loop"], ["Live output", "live"]], (v) => { scopeOf = v; drawn = ""; });
   const c = $('[data-draw="timeline"]'); c.addEventListener("pointerdown", (e) => { const r = c.getBoundingClientRect(), at = (e.clientX - r.left) / r.width * (heard?.bars || 1) * BAR; let best = null; heard?.moments.forEach((m, k) => { const d = Math.abs(m.at - at); if (best === null || d < Math.abs(heard.moments[best].at - at)) best = k; }); smart.spot = best; if (circling) circle(false); showSpot(); drawn = ""; });

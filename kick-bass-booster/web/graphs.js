@@ -28,7 +28,7 @@ const filterX = (hz) => Math.log(Math.max(20, hz) / 20) / Math.log(1000), filter
 /** The same shapes as filterLfo in Bass.cpp. */
 const lfoShape = (shape, turn) => { const t = turn - Math.floor(turn); return shape === 0 ? Math.sin(2 * Math.PI * t) : shape === 1 ? t < .25 ? 4 * t : t < .75 ? 2 - 4 * t : 4 * t - 4 : shape === 2 ? 1 - 2 * t : t < .5 ? 1 : -1; };
 function filterPlaces() { const cut = heardNow("b_cutoff"), top = cut * 2 ** heardNow("b_fenv"), lfo = heardNow("b_flfo"); return { cut, top: Math.min(20000, top), low: Math.max(20, cut * 2 ** -lfo), high: Math.min(20000, top * 2 ** lfo), lfo }; }
-function watchFilter() { if (page !== "bass") return; const f = filterPlaces(), key = [f.cut, f.top, f.low, f.high, ...["b_fmode", "b_res", "b_slope", "b_circuit", "b_fdrive"].map(heardNow)].join(); if (key === filterKey) return; filterKey = key; askFilter([f.cut, f.top, f.low, f.high], FILTER_COUNT); }
+function watchFilter() { if (page !== "bass" && !(ONLY === "bass" && page === "main")) return; const f = filterPlaces(), key = [f.cut, f.top, f.low, f.high, ...["b_fmode", "b_res", "b_slope", "b_circuit", "b_fdrive"].map(heardNow)].join(); if (key === filterKey) return; filterKey = key; askFilter([f.cut, f.top, f.low, f.high], FILTER_COUNT); }
 function takeFilter(curves) { filterCurves = curves; drawn = ""; }
 function filterGrips() {
   const c = $('[data-draw="filter"]'), w = c.clientWidth, h = c.clientHeight - 20, f = filterPlaces(), res = heardNow("b_res"), y = 14 + (1 - res) * (h - 60); if (!w) return []; const say2 = (...ids) => () => ids.map((id) => `${P[index[id]].name.replace("Filter ", "")} ${format(index[id], heardNow(id))}`).join(", ");

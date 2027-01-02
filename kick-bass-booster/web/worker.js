@@ -1,5 +1,5 @@
 // The assistants of the web version: the same engine in a thread of its own, so that the page and the sound go on while it listens. Where a browser refuses that, the page runs these functions itself.
-function analystOf(module) { const imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0; const x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); return x; }
+function analystOf(module) { const imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0; const x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); x.kb_only?.(/*LANE*/-1); return x; }
 function analyseWith(x, m) {
   const list = (d) => { new Float32Array(x.memory.buffer, x.kb_incoming(d.length), d.length).set(d); return d.length; }, text = (at) => { const mem = new Uint8Array(x.memory.buffer); let end = at; while (mem[end]) end++; let s = ""; for (let i = at; i < end; i += 8192) s += String.fromCharCode(...mem.subarray(i, Math.min(end, i + 8192))); return s; };
   if (m.t === "sample") return void x.kb_sample(m.slot, list(m.data), m.rate);
