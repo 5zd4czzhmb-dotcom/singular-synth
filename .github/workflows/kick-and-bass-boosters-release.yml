@@ -1,0 +1,37 @@
+# Puts the plugins of a tested "kick-and-bass-boosters" run behind links that never change, one release for each:
+#   https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/tag/latest-kick-booster   and   .../latest-bass-booster
+# Runs when this file changes: edit VERSION, RUN (kick-and-bass-boosters, for Windows), MACRUN and MACOS (kick-and-bass-boosters-mac and the Mac that built it), the new files take the place of the old ones. Release nothing before looking at the pictures of its windows.
+# The tags must not begin with "v" (that would build SINGULAR), and the releases stay prereleases: SINGULAR's updater reads the latest one.
+name: kick-and-bass-boosters-release
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-and-bass-boosters-release.yml"] }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { slug: KICK-BOOSTER, title: KICK BOOSTER, tag: latest-kick-booster, what: "Le kick seul", other: "BASS BOOSTER, pour la basse, est un plugin à part : latest-bass-booster" }
+          - { slug: BASS-BOOSTER, title: BASS BOOSTER, tag: latest-bass-booster, what: "La basse seule", other: "KICK BOOSTER, pour le kick, est un plugin à part : latest-kick-booster" }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: 0.19.0, RUN: "53311039824", MACRUN: "53314876127", MACOS: macos-15-intel, SLUG: "${{ matrix.slug }}", NAME: "${{ matrix.title }}", TAG: "${{ matrix.tag }}", WHAT: "${{ matrix.what }}", OTHER: "${{ matrix.other }}" }
+    steps:
+      - run: |
+          R="-R $GITHUB_REPOSITORY"; gh run download "$RUN" $R -n "$SLUG-Windows" -D in; gh run download "$RUN" $R -n "window-$SLUG-Windows" -D in; mv in/window.png in/window-Windows.png
+          gh run download "$MACRUN" $R -n "BOOSTERS-$MACOS" -D mac; mv "mac/$SLUG-macOS.zip" in/; mv "mac/window-${SLUG%%-*}.png" in/window-macOS.png; ls -l in
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          cat > notes.md <<EOF
+          $WHAT, pour la Psytrance, en VST3. Version d'essai, macOS 11 ou plus récent (Apple Silicon et Intel) et Windows 10 ou 11 (64 bits). $OTHER.
+
+          **Mac** : décompresse \`$SLUG-macOS.zip\` et copie \`$NAME.vst3\` dans \`/Library/Audio/Plug-Ins/VST3\`. Si macOS le bloque, ouvre le Terminal et tape : \`sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/$NAME.vst3"\`
+
+          **Windows** : ouvre \`$SLUG-Setup.exe\` et accepte la demande de Windows. Le plugin n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », choisis Informations complémentaires, puis Exécuter quand même.
+
+          Puis dans FL Studio : Options > Manage plugins > Find installed plugins. Ensuite le plugin annonce lui-même ses nouvelles versions et les installe en un clic.
+
+          Code source : https://github.com/$GITHUB_REPOSITORY/tree/$SHA/kick-bass-booster
+          EOF
+          FILES="in/$SLUG-Setup.exe in/$SLUG-Windows.zip in/$SLUG-macOS.zip in/window-Windows.png in/window-macOS.png"; T="$NAME $VERSION (test)"
+          if gh release view "$TAG" $R >/dev/null 2>&1; then gh release upload "$TAG" $FILES $R --clobber; gh release edit "$TAG" $R --title "$T" --notes-file notes.md --prerelease --latest=false
+          else gh release create "$TAG" $FILES $R --target "$SHA" --title "$T" --notes-file notes.md --prerelease --latest=false; fi
