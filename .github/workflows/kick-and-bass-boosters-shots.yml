@@ -1,0 +1,11 @@
+# Pictures of the windows of KICK BOOSTER and BASS BOOSTER from the run RUN, written in the log, to look at before a release. Runs when this file changes, changes no release. Looked at: 0.19.0, Windows.
+name: kick-and-bass-boosters-shots
+on:
+  push: { branches: [kick-bass-booster], paths: [".github/workflows/kick-and-bass-boosters-shots.yml"] }
+permissions: { contents: read, actions: read }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "53311039824" }
+    steps:
+      - run: gh run download "$RUN" -R "$GITHUB_REPOSITORY" -p "window-*"; for d in window-*; do base64 -w 30000 "$d/window.png" | sed "s/^/PICTURE $d /"; done
