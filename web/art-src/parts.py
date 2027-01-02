@@ -1,5 +1,5 @@
 """Carves the controls out of the same matter as the skull: knob caps, knob rings, frames and a tile of engraved bone.
-Everything is a height map lit by one lamp from above, so that a cap can turn while its light stays still.
+Everything is a height map lit by one lamp from above.
 Run: python3 web/art-src/parts.py   (writes web/src/art/{cap,ring,frame,cell,bone}.webp)"""
 import os
 import numpy as np
@@ -26,34 +26,20 @@ def save(rgb, a, name, size, q=90):
 def polar(n):
     y, x = (np.mgrid[:n, :n] + .5) / n * 2 - 1; return np.hypot(x, y), np.arctan2(y, x)
 
-def cap(turn, n):
-    """six-fold, like the drawing on the forehead: 24 pictures over a sixth of a turn are enough for the whole circle"""
-    r, t = polar(n); t = t - turn; px = n / 2
-    knurl = .5 + .5 * np.cos(30 * t); band = step(.80, .84, r) * (1 - step(.93, .99, r))
-    h = .30 * np.sqrt(np.clip(1 - (r * .93) ** 2, 0, 1))                                # dome
-    h += .035 * band * (knurl ** .6) - .05 * np.exp(-((r - .785) / .022) ** 2)            # ribbed edge, like the cables
-    lines = [np.abs(r * np.cos(t - k * np.pi / 3) - .365) for k in range(6)]; star = np.exp(-(np.min(lines, 0) / .021) ** 2) * (1 - step(.715, .735, r)) * step(.25, .30, r); h -= .034 * star     # the star of the forehead
-    hexa = r * np.cos((t + np.pi / 6) % (np.pi / 3) - np.pi / 6); field = (hexa * .55 + r * .45) * 9.5 + .55 * np.cos(6 * t); fine = np.exp(-(((field % 1) - .5) / .17) ** 2) * step(.27, .33, r) * (1 - step(.68, .75, r)) * (1 - star); h -= .013 * fine   # bone lines around it
-    iris = 1 - step(.215, .25, r); h += .05 * np.exp(-((r - .245) / .03) ** 2) - .07 * iris * (1 - r / .25 * .4)
-    glow = .50 * star * (1 - step(.3, .75, r) * .35) + iris * (.14 + .62 * np.exp(-(r / .085) ** 2) + .10 * (.5 + .5 * np.cos(18 * t)) * step(.08, .14, r))
-    c = light(h * px, .95, [.315, .345, .335], np.clip(glow, 0, .95)); shade = 1 - .62 * step(.90, 1., r)
-    return c * shade[..., None], 1 - step(.975, .995, r)
-
-def caps(f=176):
-    sheet = Image.new("RGBA", (f * 6, f * 4))
-    for k in range(24):
-        c, a = cap(k * np.pi / 72, f * S); sheet.paste(Image.fromarray((np.dstack([np.clip(c, 0, 1), a]) * 255).astype("uint8"), "RGBA").resize((f, f), Image.LANCZOS), (f * (k % 6), f * (k // 6)))
-    p = os.path.join(OUT, "cap.webp"); sheet.save(p, quality=78, method=6); print("cap", sheet.size, os.path.getsize(p) // 1024, "KB"); return sheet
+def cap(f=320):
+    """smooth and plain: a low dome of dark bone with a chamfered edge. It is round, so it never has to turn; the needle does"""
+    n = f * S; r, t = polar(n); px = n / 2
+    h = .20 * np.sqrt(np.clip(1 - (r * .80) ** 2, 0, 1)) - .085 * step(.80, .97, r) + .012 * np.exp(-((r - .79) / .03) ** 2)
+    c = light(h * px, 1.15, [.27, .315, .305], rough=26) * (1 - .55 * step(.92, 1., r))[..., None]
+    c += GREEN * (.05 * np.exp(-((r - .86) / .05) ** 2) * np.clip(.4 + .6 * np.sin(t), 0, 1))[..., None]      # a breath of green on the lower edge
+    return save(c, 1 - step(.975, .995, r), "cap", (f, f))
 
 def ring(f=352):
-    """the seat of the knob: a dark channel for the light and a twisted root around it, open at the bottom"""
-    n = f * S; r, t = polar(n); r = r * 54; px = n / 108; a = (np.degrees(t) - 135) % 360; on = step(-1, 5, a) * (1 - step(265, 271, a)); gap = np.minimum(np.abs(a - 270), np.abs(a - 360)); ends = np.exp(-((np.minimum(a, 360 - a)) / 5) ** 2) + np.exp(-((a - 270) / 5) ** 2)
-    w = 3.1 + 1.3 * ends; d = (r - 48.3) / w; root = np.sqrt(np.clip(1 - d * d, 0, 1)) * np.clip(on + ends, 0, 1)
-    twist = np.cos(46 * t + d * 1.5); h = root * (3.2 + .75 * twist) + .5 * root * np.cos(138 * t - d * 2)
-    h -= 3.4 * step(34.5, 36.2, r) * (1 - step(43.6, 45.2, r)); h += 1.1 * np.exp(-((r - 33.4) / 1.1) ** 2)
-    glow = .34 * np.clip(-twist - .35, 0, 1) * (root > .2) * root
-    c = light(h * px, .62, [.31, .35, .34], glow); deep = step(34.5, 36.5, r) * (1 - step(43.4, 45, r)); c *= (1 - .80 * deep)[..., None]; c *= (1 - .55 * (r < 34))[..., None]
-    alpha = np.maximum(1 - step(44.6, 45.4, r), np.clip(root * 3, 0, 1)); alpha = alpha * (r < 53.8); shadow = .5 * (1 - step(44, 53, r)); return save(c, np.maximum(alpha, shadow * .6), "ring", (f, f))
+    """the seat of the knob: a dark channel for the light and a slim plain lip around it"""
+    n = f * S; r, t = polar(n); r = r * 54; px = n / 108; w = 1.5; d = (r - 46.6) / w; lip = np.sqrt(np.clip(1 - d * d, 0, 1))
+    h = lip * 1.5 - 3. * step(34.5, 36.5, r) * (1 - step(43.2, 45.1, r)); c = light(h * px, .55, [.22, .26, .25])
+    c *= (1 - .84 * step(34, 36.5, r) * (1 - step(43.6, 45.1, r)))[..., None]; c *= (1 - .6 * (r < 34.5))[..., None]
+    a = 1 - step(47.6, 48.2, r); return save(c, np.maximum(a, .32 * (1 - step(46, 53.5, r))), "ring", (f, f))
 
 def box(x, y, w, h, rad):
     qx, qy = np.abs(x) - w + rad, np.abs(y) - h + rad; return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - rad   # < 0 inside
@@ -84,6 +70,4 @@ def bone(f=420):
     return save(light((h + fine) * 5.2, .5, [.27, .31, .30], .20 * np.clip(-h - .55, 0, 1), wrap=True), np.ones((n, n)), "bone", (f, f), 80)
 
 if __name__ == "__main__":
-    s, r, fr, ce, bo = caps(), ring(), frame(), cell(), bone(); o = Image.new("RGB", (1560, 820), (26, 32, 37))
-    k = r.resize((400, 400)); o.paste(k, (0, 0), k); c = s.crop((0, 0, 176, 176)).resize((236, 236)); o.paste(c, (82, 82), c)
-    o.paste(fr.resize((400, 400)), (420, 0), fr.resize((400, 400))); o.paste(ce.resize((300, 300)), (840, 0), ce.resize((300, 300))); o.paste(bo.convert("RGB"), (1140, 0)); q = s.resize((1056 * 400 // 704, 400)); o.paste(q, (0, 420), q); o.save("/tmp/parts.png")
+    cap(), ring(), frame(), cell(), bone()

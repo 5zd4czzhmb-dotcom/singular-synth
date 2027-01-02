@@ -12,8 +12,6 @@ function arc(from: number, to: number, r: number) {
   return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-/** The cap is carved six times the same, so 24 pictures over a sixth of a turn show every position with the light standing still; CSS turns the last degree. */
-function capAt(angle: number) { const a = ((angle % 60) + 60) % 60, k = Math.round(a / 2.5) % 24, rest = a - Math.round(a / 2.5) * 2.5; return { backgroundPosition: `${(k % 6) * 20}% ${Math.floor(k / 6) * (100 / 3)}%`, transform: `rotate(${rest.toFixed(2)}deg)` }; }
 
 /** Numeric read-out that turns into a text field. */
 export function Value({ i, className }: { i: number; className?: string }) {
@@ -107,12 +105,12 @@ export function Knob({ id, label, size = "m", snap, idle, title }: { id: string;
   return (
     <div className={`knob knob-${size}${store.armed ? (p.mod ? " can-mod" : " no-mod") : ""}${idle ? " idle" : ""}`} title={title} data-p={i}>
       <div ref={root} className="dial" role="slider" tabIndex={0} aria-label={name} aria-valuemin={p.min} aria-valuemax={p.max} aria-valuenow={v} aria-valuetext={format(i, v)} data-param={p.mod ? i : undefined} onKeyDown={key} {...drag}>
-        <i className="cap" style={capAt(angle)} /><svg viewBox="0 0 100 100" aria-hidden="true">
+        <i className="cap" /><svg viewBox="0 0 100 100" aria-hidden="true">
           <path className="track" d={arc(0, 1, 40)} />
           <path className="amount-halo" d={arc(zero, n, 40)} /><path className="amount" d={arc(zero, n, 40)} /><path className="amount-core" d={arc(zero, n, 40)} />
           {routes.map((r) => <path key={r.k} className="mod-range" d={arc(Math.max(0, Math.min(1, n - (r.src <= 4 || (r.src >= 9 && r.src <= 14) ? r.amt : 0))), Math.max(0, Math.min(1, n + r.amt)), 46.5)} />)}
           <path ref={ring} className="mod-live" style={{ opacity: 0 }} />
-          <g transform={`rotate(${angle} 50 50)`}><path className="needle-halo" d="M66 50 L78 50" /><path className="needle" d="M67 50 L78 50" /></g>
+          <g transform={`rotate(${angle} 50 50)`}><path className="needle-halo" d="M64 50 L77 50" /><path className="needle" d="M64 50 L77 50" /></g>
           <circle ref={dot} className="live" r="3.4" style={{ opacity: 0 }} />
         </svg>
       </div>

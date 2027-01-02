@@ -51,7 +51,7 @@ void Updater::announce (const Release& r) {
 void Updater::check() {
    #if JUCE_WINDOWS || JUCE_MAC
     if (isThreadRunning() || status().state != State::idle) return;
-    const auto f = memo(); if (f.existsAsFile() && juce::Time::getCurrentTime() - f.getLastModificationTime() < juce::RelativeTime::hours (20)) {
+    const auto f = memo(); if (f.existsAsFile() && juce::Time::getCurrentTime() - f.getLastModificationTime() < juce::RelativeTime::hours (1)) {
         // a version already found is still announced, without asking again
         announce (parse (f.loadFileAsString(), kAsset));
         return;
