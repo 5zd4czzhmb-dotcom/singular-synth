@@ -57,15 +57,15 @@ function showMotion() { const b = $("#motion"), way = motionNow(), text = `Anima
 function buildMotion() { $("#motion").onclick = () => { const all = Object.keys(MOTIONS); names.motion = all[(all.indexOf(motionNow()) + 1) % 3]; label(); showMotion(); say(`Animation: ${names.motion}. ${MOTIONS[names.motion]}`); }; showMotion(); }
 /** The light and the air of each style. light: eyes and throat. tint: on the bone. cable: the three shades that run through the cables. scene: a filter on the place behind. fog: its colour and how thick it is. */
 const MOODS = {
-  Progressive: { cable: [[.34, .07, .03], [.95, .34, .07], [1, .62, .3]], light: [1, .26, .06], tint: [1.05, .99, .9], scene: "sepia(.2) saturate(1.1) brightness(1.06)", fog: ["#b5653a", .08] },
-  Twilight: { cable: [[.06, .08, .5], [.26, .2, .92], [.85, .22, .8]], light: [1, .06, .17], tint: [1, .94, 1.02], scene: "hue-rotate(-14deg) saturate(1.1) brightness(1.01)", fog: ["#6b2f42", .15] },
-  Forest: { cable: [[.02, .22, .07], [.1, .62, .16], [.52, .86, .2]], light: [1, .2, .05], tint: [.95, 1, .87], scene: "sepia(.25) hue-rotate(18deg) brightness(1.01)", fog: ["#8b9a78", .24] },
-  Darkpsy: { cable: [[.07, .01, .18], [.17, .03, .40], [.32, .08, .62]], light: [.9, .03, .03], tint: [.86, .8, .8], scene: "brightness(.88) saturate(.9)", fog: ["#4a0a10", .22] },
-  "Hi-Tech": { cable: [[.03, .2, .34], [.07, .66, .86], [.62, .92, 1]], light: [1, .2, .2], tint: [.95, .99, 1.07], scene: "saturate(.4) contrast(1.1) brightness(1.06)", fog: ["#8b9096", .07] },
-  Psycore: { cable: [[.42, .01, .04], [.96, .08, .05], [1, .3, .3]], light: [1, .06, .02], tint: [1.12, .9, .86], scene: "saturate(1.6) brightness(1.11)", fog: ["#b3131c", .25] },
-  Hypnotic: { cable: [[.05, .12, .28], [.22, .44, .78], [.6, .78, .95]], light: [.95, .15, .2], tint: [.86, .96, 1.1], scene: "saturate(.35) hue-rotate(-20deg) brightness(1.01)", fog: ["#8fa3b8", .21] },
-  Classic: { cable: [[.34, .16, .02], [.92, .6, .08], [1, .86, .36]], light: [1, .36, .08], tint: [1.1, 1.01, .84], scene: "sepia(.4) brightness(1.06)", fog: ["#c08a4a", .11] },
-  Experimental: { cable: [[.03, .34, .36], [.1, .8, .68], [.95, .22, .62]], light: [1, .04, .3], tint: [1, .95, 1.06], scene: "hue-rotate(-32deg) saturate(1.1) brightness(1.01)", fog: ["#7a4468", .2] },
+  Progressive: { cable: [[.34, .1, .06], [.82, .35, .14], [.93, .62, .37]], light: [1, .26, .06], tint: [1.05, .99, .9], scene: "sepia(.2) saturate(1.1) brightness(1.06)", fog: ["#b5653a", .08] },
+  Twilight: { cable: [[.07, .12, .44], [.2, .3, .78], [.76, .29, .7]], light: [1, .06, .17], tint: [1, .94, 1.02], scene: "hue-rotate(-14deg) saturate(1.1) brightness(1.01)", fog: ["#6b2f42", .15] },
+  Forest: { cable: [[.05, .23, .12], [.16, .55, .21], [.54, .76, .27]], light: [1, .2, .05], tint: [.95, 1, .87], scene: "sepia(.25) hue-rotate(18deg) brightness(1.01)", fog: ["#8b9a78", .24] },
+  Darkpsy: { cable: [[.09, .03, .2], [.21, .07, .41], [.38, .16, .6]], light: [.9, .03, .03], tint: [.86, .8, .8], scene: "brightness(.88) saturate(.9)", fog: ["#4a0a10", .22] },
+  "Hi-Tech": { cable: [[.07, .22, .34], [.18, .59, .74], [.64, .86, .92]], light: [1, .2, .2], tint: [.95, .99, 1.07], scene: "saturate(.4) contrast(1.1) brightness(1.06)", fog: ["#8b9096", .07] },
+  Psycore: { cable: [[.39, .04, .07], [.81, .12, .1], [.91, .36, .32]], light: [1, .06, .02], tint: [1.12, .9, .86], scene: "saturate(1.6) brightness(1.11)", fog: ["#b3131c", .25] },
+  Hypnotic: { cable: [[.09, .15, .29], [.27, .43, .69], [.62, .75, .88]], light: [.95, .15, .2], tint: [.86, .96, 1.1], scene: "saturate(.35) hue-rotate(-20deg) brightness(1.01)", fog: ["#8fa3b8", .21] },
+  Classic: { cable: [[.34, .18, .05], [.79, .53, .14], [.92, .79, .41]], light: [1, .36, .08], tint: [1.1, 1.01, .84], scene: "sepia(.4) brightness(1.06)", fog: ["#c08a4a", .11] },
+  Experimental: { cable: [[.07, .32, .34], [.18, .69, .6], [.82, .29, .59]], light: [1, .04, .3], tint: [1, .95, 1.06], scene: "hue-rotate(-32deg) saturate(1.1) brightness(1.01)", fog: ["#7a4468", .2] },
 }, moodNow = () => MOODS[styleNow()] || MOODS.Darkpsy;
 function showMood() { const m = moodNow(), beast = $("#beast"); if (beast.dataset.mood === styleNow()) return; beast.dataset.mood = styleNow(); $("#scene").style.filter = m.scene; beast.style.setProperty("--fog", m.fog[0]); beast.style.setProperty("--thick", m.fog[1]); beast.style.setProperty("--light", `rgb(${m.light.map((v) => Math.round(255 * v)).join()})`); }
 function drawRex(now) {
