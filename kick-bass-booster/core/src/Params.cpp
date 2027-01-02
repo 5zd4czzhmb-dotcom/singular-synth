@@ -319,7 +319,7 @@ std::string describeJson() {
     s += "],\"scene\":["; { const auto list = Scene::standard().write(); for (size_t k = 0; k < list.size(); ++k) { std::snprintf (num, sizeof num, "%s%g", k ? "," : "", list[k]); s += num; } } s += "]";
     s += ",\"deprecated\":["; for (size_t k = 0; k < keptButReplaced().size(); ++k) s += (k ? "," : "") + quoted (keptButReplaced()[k]);
     // the sounds added by the latest version: the banks only grow at their end, so the place of the first one says it all
-    s += "],\"fresh\":["; { constexpr size_t since[] { 261, 291 }; bool first = true; for (const bool kick : { true, false }) { const auto& bank = kick ? kickSounds() : bassSounds(); for (size_t k = since[kick ? 0 : 1]; k < bank.size(); ++k) { s += (first ? "" : ",") + quoted (bank[k].name); first = false; } } }
+    s += "],\"fresh\":["; { constexpr size_t since[] { 261, 327 }; bool first = true; for (const bool kick : { true, false }) { const auto& bank = kick ? kickSounds() : bassSounds(); for (size_t k = since[kick ? 0 : 1]; k < bank.size(); ++k) { s += (first ? "" : ",") + quoted (bank[k].name); first = false; } } }
     return s + "]}";
 }
 
