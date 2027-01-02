@@ -6,7 +6,10 @@
  #include <windows.h>
  #include <shellapi.h>
 
-juce::String win_update::versionOf (const juce::File& bundle) { return bundle == juce::File() ? juce::String() : bundle.getChildFile ("Contents/x86_64-win/" + bundle.getFileName()).getVersion(); }
+// read from the description beside the plugin: asked about the file itself, Windows answers with the copy that is loaded
+juce::String win_update::versionOf (const juce::File& bundle) {
+    return bundle == juce::File() ? juce::String() : bundle.getChildFile ("Contents/Resources/moduleinfo.json").loadFileAsString().fromFirstOccurrenceOf ("\"Version\"", false, false).fromFirstOccurrenceOf ("\"", false, false).upToFirstOccurrenceOf ("\"", false, false);
+}
 
 win_update::Result win_update::install (const juce::File& setup, juce::Thread& t) {
     const auto path = setup.getFullPathName(); SHELLEXECUTEINFOW x {}; x.cbSize = sizeof (x); x.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;

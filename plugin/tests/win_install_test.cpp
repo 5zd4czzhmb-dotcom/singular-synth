@@ -13,7 +13,7 @@ int main (int argc, char** argv) {
     check (! dll.deleteFile(), "Windows refuses to delete it meanwhile");
     auto r = win_update::Result::refused; Worker w; w.f = [&] (juce::Thread& t) { r = win_update::install (setup, t); }; const auto t0 = juce::Time::getMillisecondCounter(); w.startThread(); w.waitForThreadToExit (180000);
     check (r == win_update::Result::done, "installed in " + String ((juce::Time::getMillisecondCounter() - t0) / 1000.0, 1) + " s");
-    const auto after = win_update::versionOf (bundle); check (after.startsWith (wanted + "."), "on the disk: " + before + " became " + after);
+    const auto after = win_update::versionOf (bundle); check (after == wanted && before != wanted, "on the disk: " + before + " became " + after);
     check (module != nullptr && GetProcAddress (module, "GetPluginFactory") != nullptr, "the copy in use still answers");
     std::printf (failures ? "%d failure(s)\n" : "all good\n", failures); return failures ? 1 : 0;
 }
