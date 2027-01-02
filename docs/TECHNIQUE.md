@@ -31,7 +31,7 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 - `Processor` : les valeurs sont des atomiques ; un preset complet passe par une zone d'échange protégée par un verrou que le thread audio n'attend jamais ; les wavetables passent par des files sans verrou et sont libérées hors du thread audio. Les événements MIDI et la synchro sont précis à l'échantillon près.
 - `Editor` : affiche `web/dist-single/index.html`. Messages décrits dans `web/src/engine/plugin.ts`.
 - `PresetFormat` : lecture et écriture des presets. L'état sauvegardé dans le projet est un preset.
-- `Updater` : cherche une version plus récente dans les publications du dépôt, une fois par jour au plus. Téléchargement au clic seulement, empreinte SHA-256 vérifiée.
+- `Updater` : cherche une version plus récente dans les publications du dépôt, une fois par heure au plus. Téléchargement au clic seulement, empreinte SHA-256 vérifiée.
 - `Focus` : après un clic dans la fenêtre, rend le clavier de l'ordinateur à l'hôte.
 - `tests/projects-2.1.0` : projets écrits par la vraie version 2.1.0 ; chaque version doit les rouvrir à l'identique.
 
@@ -41,7 +41,7 @@ core/ (C++20, sans dépendance) ─┬─ plugin/ : processeur VST3 ⇄ interfac
 - **Couleurs** (`styles/base.css`, `COLORS` dans `ui/frame.ts`) : vert = ce qui fait le son, bleu = ce qui le module, violet = les effets psychédéliques. Un panneau change de rôle avec les classes `hue-mod`, `hue-psy`, `hue-snd`, qui redéfinissent l'accent.
 - **Page OSC** (`views/Osc.tsx`) : wavetable, warp et FM tiennent sur une ligne tant que le son ne s'en sert pas ; la place rendue agrandit le reste. L'ouverture à la main dure le temps du preset.
 - **Images des presets** (`presets/shapes.json`, `state/shapes.ts`) : tirées du son lui-même par `python3 presets/src/shapes.py <render_tool>`, à relancer après `build.py`. Un preset personnel est dessiné d'après son enveloppe.
-- **Animation** (`ui/alive.ts`, `ui/art.tsx`, `ui/Keyboard.tsx`) : le moteur donne le niveau entendu, les graves, les aigus et une valeur par note MIDI ; l'interface les lisse à chaque image. La mâchoire est découpée dans l'image d'origine par `art-src/jaw.py` ; bouche fermée, rien n'est dessiné par-dessus.
+- **Animation** (`ui/alive.ts`, `ui/art.tsx`, `ui/Keyboard.tsx`) : le moteur donne le niveau entendu, les graves, les aigus et une valeur par note MIDI ; l'interface les lisse à chaque image. Une note ouvre la bouche une fois, pour trois secondes, sans suivre le volume. La mâchoire est découpée dans l'image d'origine par `art-src/jaw.py` ; bouche fermée, rien n'est dessiné par-dessus.
 - **Décor de l'Atmospheric Engine** (`ui/Portal.tsx`, WebGL) : un lieu par caractère ; les boutons (densité, espace, obscurité, harmoniques…), le niveau du moteur, les graves, les aigus et ses deux filtres le transforment. Moteur éteint : une seule image. Sans WebGL, l'ancien paysage dessiné prend sa place.
 - **Lumière des branches** (`ui/Flow.tsx`, WebGL) : `art-src/branches.py` décrit chaque branche visible (distance depuis le crâne le long de son tracé, numéro, relief) sans toucher aux images. Le moteur signale les huit derniers débuts de note ; chaque note lance une vague qui suit son enveloppe. Sans son, rien n'est dessiné. L'effet mesure son coût réel à l'ouverture : sans carte graphique, il prend moins de pixels, puis moins d'images par seconde, pour que la fenêtre reste rapide. Sans WebGL, cet effet seul est absent.
 

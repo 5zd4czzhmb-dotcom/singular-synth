@@ -44,7 +44,7 @@ const parts = {
   },
   async settings() {
     const o = await open({ on: true, skull: true, piano: true, colours: false }), { p } = o; await p.keyboard.down("a"); await p.waitForTimeout(700); const j = await o.jaw(), s = await o.state(); await p.keyboard.up("a"); ok("colours off: light and jaw still move", j > 3 && s.gain > 0.1, `${j} px, ${s.gain}`);
-    await p.waitForTimeout(1500); await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Branch Animation" }).click(); await p.getByLabel("Close").click(); await p.keyboard.down("a"); await p.waitForTimeout(700); ok("branches off: the jaw goes on", (await o.jaw()) > 3 && (await o.state()).waves === 0); await p.keyboard.up("a");
+    await p.waitForTimeout(4500); await p.getByLabel("Settings").first().click(); await p.locator(".animation summary").click(); await p.locator(".animation .toggle", { hasText: "Branch Animation" }).click(); await p.getByLabel("Close").click(); await p.keyboard.down("a"); await p.waitForTimeout(700); ok("branches off: the jaw goes on", (await o.jaw()) > 3 && (await o.state()).waves === 0); await p.keyboard.up("a");
     await p.context().close();
     const g = await open({ ...only, colours: false }); await g.p.locator("footer").getByLabel("Octave up").click(); await g.p.locator("footer").getByLabel("Octave up").click(); await g.p.keyboard.down("k"); await g.p.waitForTimeout(800); const d = await diff(g.rest, await g.shot()); ok("colours off: only the green of the picture", d.total > 200 && d.col[1] > d.col[2] && d.col[1] > d.col[0] * 3, d.col.join());
   },

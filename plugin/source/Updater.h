@@ -1,7 +1,7 @@
 #pragma once
 #include "MacUpdate.h"
 
-/** Looks for a newer release of SINGULAR, once a day at most, in the background, and only while an editor is open.
+/** Looks for a newer release of SINGULAR, once an hour at most, in the background, and only while an editor is open.
     Nothing is downloaded without a click; the installer must come from the project's own releases and match the checksum published there. */
 class Updater final : private juce::Thread, public juce::ChangeBroadcaster {
 public:

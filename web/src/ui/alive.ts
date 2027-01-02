@@ -2,8 +2,8 @@
 import { audio } from "../engine/audio";
 import { onFrame, reducedMotion } from "./frame";
 
-export type AliveSettings = { on: boolean; skull: boolean; sensitivity: number; jaw: number; eyes: number; squint: number; piano: boolean; keys: number; colour: number; smooth: number; branches: boolean; colours: boolean; bColour: number; bFlow: number; bGlow: number; bGrains: number; bSense: number; bVariety: number; bSmooth: number };
-export const aliveDefaults = (): AliveSettings => ({ on: !reducedMotion(), skull: true, sensitivity: 0.5, jaw: 0.6, eyes: 0.5, squint: 0.8, piano: true, keys: 0.6, colour: 0.5, smooth: 0.4,
+export type AliveSettings = { on: boolean; skull: boolean; jaw: number; eyes: number; squint: number; piano: boolean; keys: number; colour: number; smooth: number; branches: boolean; colours: boolean; bColour: number; bFlow: number; bGlow: number; bGrains: number; bSense: number; bVariety: number; bSmooth: number };
+export const aliveDefaults = (): AliveSettings => ({ on: !reducedMotion(), skull: true, jaw: 0.6, eyes: 0.5, squint: 0.8, piano: true, keys: 0.6, colour: 0.5, smooth: 0.4,
   branches: true, colours: true, bColour: 0.6, bFlow: 0.4, bGlow: 0.5, bGrains: 0.35, bSense: 0.5, bVariety: 0.6, bSmooth: 0.5 });
 
 /** jaw 0 to 1; squint: 0 eyes open, 1 a slit; light, low and high 0 to 1; keys: one level per MIDI note. */
@@ -12,17 +12,21 @@ export const alive = { set: aliveDefaults(), jaw: 0, squint: 0, light: 0, low: 0
 // 0 at the bottom of the range, 1 at the top, even steps in decibels: the way loudness is heard
 const loud = (x: number, floor: number, top: number) => Math.max(0, Math.min(1, (20 * Math.log10(x + 1e-9) - floor) / (top - floor)));
 let speed = 0, last = 0, mood = 0, frown = 0;
-const STARE = 3; // seconds
+const STARE = 3; // seconds: how long the eyes stay narrow and the mouth open
+let open = -1, again = false; const sounding = new Uint8Array(128); // since when the mouth is open, -1 when it is shut; whether a note is waiting for it to open again
 const ages = new Float32Array(128); // for how long each note has been held, in seconds
 function step(t: number) {
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)), s = alive.set; last = t;
   const near = (a: number, b: number, up: number, down: number) => a + (b - a) * (1 - Math.exp(-dt / (b > a ? up : down)));
   const run = s.on && audio.running;
-  // the mouth is a damped spring pulled by the level: no jump when notes overlap, no trembling on the waves of a bass
-  const want = run && s.skull ? Math.pow(loud(audio.meta(21), -34 - 18 * s.sensitivity, -2 - 10 * s.sensitivity), 1.35) : 0;
-  const w = 46 - 34 * s.smooth, close = want < alive.jaw ? 0.62 : 1, k = w * close; // it closes a little slower than it opens
+  // a note opens the mouth once; it stays open for three seconds, then shuts, whatever the notes and the level do meanwhile: the teeth never chatter.
+  // A note that comes late in that time opens it again once it is shut, so music that goes on makes it breathe slowly
+  let fresh = false; for (let n = 0; n < 128; n++) { const v = run ? audio.note(n) : 0; if (v > 0.3) { if (!sounding[n]) fresh = true; sounding[n] = 1; } else if (v < 0.2) sounding[n] = 0; }
+  if (open >= 0) { open += dt; if (fresh && open > STARE / 2) again = true; if (open > STARE && alive.jaw < 0.01) open = -1; }
+  if (open < 0 && run && (fresh || again)) { open = 0; again = false; } if (!run) { open = -1; again = false; }
+  const want = s.skull && open >= 0 && open < STARE ? 0.9 : 0, w = 46 - 34 * s.smooth, k = w * (want ? 0.45 : 0.34); // a damped spring: it shuts more slowly than it opens
   speed += (k * k * (want - alive.jaw) - 2 * k * speed) * dt; alive.jaw += speed * dt;
-  if (alive.jaw < 0.0005 && want === 0) alive.jaw = speed = 0;
+  if (alive.jaw < 0.008 && want === 0) alive.jaw = speed = 0;
   alive.jaw = Math.max(0, Math.min(1.04, alive.jaw));
   const m = 0.6 + s.smooth;
   alive.light = near(alive.light, run ? loud(audio.meta(21), -46, -4) : 0, 0.03 * m, 0.22 * m);
