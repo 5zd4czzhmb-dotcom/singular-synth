@@ -12,7 +12,7 @@ static void wait (KbbProcessor& p) { for (int i = 0; i < 500 && p.samples.busy()
 /** A key, or the loop when `note` is negative. Gives the sound and the levels of each half. */
 static juce::AudioBuffer<float> hear (KbbProcessor& p, int note, float* top = nullptr) {
     p.setPlayConfigDetails (0, 2, 48000, 512); p.prepareToPlay (48000, 512); juce::AudioBuffer<float> all (2, 512 * 90), b (2, 512); float level[kbb::Engine::kMeters]; if (top != nullptr) top[0] = top[1] = 0; p.play (note < 0);
-    for (int k = 0; k < 90; ++k) { juce::MidiBuffer m; if (k == 0 && note >= 0) m.addEvent (juce::MidiMessage::noteOn (1, note, 1.f), 0); b.clear(); p.processBlock (b, m); for (int c = 0; c < 2; ++c) all.copyFrom (c, k * 512, b, c, 0, 512); p.meters (level); if (top != nullptr) for (int c = 0; c < 2; ++c) top[c] = std::max (top[c], level[c]); } p.play (false); return all;
+    for (int k = 0; k < 90; ++k) { juce::MidiBuffer m; if (k == 0 && note >= 0) m.addEvent (juce::MidiMessage::noteOn (1, note, 1.f), 0); if (k == 60 && note >= 0) m.addEvent (juce::MidiMessage::noteOff (1, note), 0); b.clear(); p.processBlock (b, m); for (int c = 0; c < 2; ++c) all.copyFrom (c, k * 512, b, c, 0, 512); p.meters (level); if (top != nullptr) for (int c = 0; c < 2; ++c) top[c] = std::max (top[c], level[c]); } p.play (false); return all;
 }
 static float apart (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b) { float w = 0; for (int i = 0; i < a.getNumSamples(); ++i) w = std::max (w, std::abs (a.getSample (0, i) - b.getSample (0, i))); return w; }
 int main() {
