@@ -9,14 +9,14 @@ void main(){
   float side=p.x<.5?0.:1.;vec2 at=vec2(side<.5?p.x*2.:2.-p.x*2.,p.y);vec4 b=texture2D(body,at);if(b.g<.012){gl_FragColor=vec4(0.);return;}
   float half_=smoothstep(.47,.53,p.x);deep=mix(tone[0],tone[3],half_);main_=mix(tone[1],tone[4],half_);high=mix(tone[2],tone[5],half_);
   vec4 w=texture2D(way,at);float d=w.r*510.,id=floor(w.g*63.75+.5),own=hash(id);
-  float calm=rest.x*(.55+.45*sin(d/34.-rest.y*1.1+own*6.283+side*2.)),energy=calm,weight=calm*calm;vec3 sum=shade(.25+.3*own+.25*sin(d/60.-rest.y*.5+own*9.))*weight;
+  float calm=rest.x*(.55+.45*sin(d/34.-rest.y*1.1+own*6.283+side*2.)),energy=calm,weight=calm*calm;vec3 sum=shade(.5+.5*sin(d/52.-rest.y*.55+own*9.+b.r*2.2))*weight;   // the shade turns with the relief too, like oil on black metal
   for(int i=0;i<${WAVES};i++){vec4 v=wave[i];if(v.y<.003)continue;float a=hash(id+v.z*53.),c=hash(id*1.7+v.z*91.),x=v.x-a*46.-d;if(x<=0.)continue;   // each cable answers in its own time and with its own strength
-    float e=v.y*smoothstep(0.,26.,x)*(exp(-x/62.)+.45*pow(.5+.5*cos(x*.105+c*6.283),7.)*exp(-x/190.))*mix(.28,1.,smoothstep(.1,.7,c))*mix(1.,.26,abs(side-v.w));
-    float s=.5+.5*sin(d/44.-v.x/85.+v.z*6.283+c*3.);sum+=shade(s)*e*e;weight+=e*e;energy+=e;}                                                          // the shade changes on the way; where waves meet, the stronger one gives it
-  vec3 hue=sum/max(weight,1e-6);energy=min(energy,1.5);
+    float e=v.y*smoothstep(0.,64.,x)*(exp(-x/96.)+.18*pow(.5+.5*cos(x*.07+c*6.283),4.)*exp(-x/190.))*mix(.28,1.,smoothstep(.1,.7,c))*mix(1.,.26,abs(side-v.w));
+    float s=.5+.5*sin(d/52.-v.x/110.+v.z*6.283+c*3.+b.r*2.2);sum+=shade(s)*e*e;weight+=e*e;energy+=e;}                                                          // the shade changes on the way; where waves meet, the stronger one gives it
+  vec3 hue=sum/max(weight,1e-6);energy=min(energy,1.);
   float cell=(d-rest.y*46.)/30.,k=floor(cell),h=hash(k*3.1+id*7.7),grain=step(h,.34)*exp(-pow((fract(cell)-.3-.4*hash(k+id))*30./2.1,2.))*b.b;                // grains of light carried along
-  vec3 col=hue*energy*(b.r*(.45+2.9*b.r)+b.g*.42+grain*1.5);float m=max(col.r,max(col.g,col.b)),top=1.-exp(-m*1.5),edge=smoothstep(0.,.09,p.y)*smoothstep(1.,.86,p.y);col*=top/max(m,1e-4)*.95*edge;   // bright, never white
-  gl_FragColor=vec4(col,min(.8,top)*edge);
+  float crest=b.r*b.r,edge=smoothstep(0.,.09,p.y)*smoothstep(1.,.86,p.y);vec3 col=hue*energy*(2.3*crest+.30*b.r+.10*b.g+grain*.5);                       // only the crests of the cable catch the light: the black matter stays black
+  float m=max(col.r,max(col.g,col.b)),top=.66*(1.-exp(-m*1.7));col*=top/max(m,1e-4)*edge;gl_FragColor=vec4(col,.75*top*edge);
 }`;
 const cables = { gl: null, at: null, waves: [], tone: null, last: 0, time: 0, fine: .5, pace: 1, turn: 0, slow: 0, look: "", plain: false };
 function buildCables() { const img = new Image(); img.onload = () => setTimeout(() => wakeCables(img), 120); img.src = $("#cables").dataset.map; }
@@ -43,7 +43,7 @@ function measureCables() {
 }
 function fitCables() { const { gl } = cables, c = gl.canvas, k = Math.min(cables.fine, (devicePixelRatio || 1) * scale * (c.getBoundingClientRect().width / scale / c.clientWidth || 1)), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H); } }
 /** A note starts: a wave of light leaves the skull for the wall, the kick through the cables on the left, the bass through those on the right. */
-function cableNote(kick, force) { const way = motionNow(); if (way === "still") return; const fresh = { head: 0, gain: (kick ? 1.15 : .95) * (.55 + .45 * force) * (way === "calm" ? .4 : 1), seed: Math.random(), side: kick ? 0 : 1, speed: way === "calm" ? 210 : 560 }; if (cables.waves.length >= WAVES) cables.waves.splice(cables.waves.reduce((a, v, i, all) => v.gain < all[a].gain ? i : a, 0), 1); cables.waves.push(fresh); }
+function cableNote(kick, force) { const way = motionNow(); if (way === "still") return; const fresh = { head: 0, gain: (kick ? .9 : .75) * (.55 + .45 * force) * (way === "calm" ? .4 : 1), seed: Math.random(), side: kick ? 0 : 1, speed: way === "calm" ? 190 : 430 }; if (cables.waves.length >= WAVES) cables.waves.splice(cables.waves.reduce((a, v, i, all) => v.gain < all[a].gain ? i : a, 0), 1); cables.waves.push(fresh); }
 const cableStyles = () => `${styleOfHalf("kick")}|${styleOfHalf("bass")}`, cableTone = () => ["kick", "bass"].flatMap((k) => (MOODS[styleOfHalf(k)] || moodNow()).cable.flat());
 function drawCables(now) {
   const dt = Math.min(.05, (now - cables.last) / 1000), late = now - cables.last; if (page !== "main") { cables.waves = []; cables.last = now; return; } const way = motionNow(), goal = cableTone(), before = cables.tone, tone = cables.tone = !before || way === "still" ? goal : before.map((v, i) => v + (goal[i] - v) * (1 - Math.exp(-dt / .14))), turning = tone.some((v, i) => Math.abs(v - goal[i]) > .004);
@@ -52,10 +52,10 @@ function drawCables(now) {
   const c = gl.canvas, look = `${cableStyles()}|${way}|${c.clientWidth}|${scale}`, fresh = look !== cables.look; if (way === "still" && !fresh) return; const busy = cables.waves.length || turning;   // nothing plays: the light only breathes, a few pictures a second are enough
   if (!fresh && ++cables.turn % (busy ? cables.pace : Math.max(3, cables.pace))) return; cables.look = look; if (fresh) fitCables(); if (!c.width) return;
   cables.slow = busy && late > 34 ? cables.slow + 1 : Math.max(0, cables.slow - .5); if (cables.slow > 25) { cables.slow = 0; if (cables.fine > .3) cables.fine = Math.max(.3, cables.fine * .7); else cables.pace = Math.min(5, cables.pace + 1); fitCables(); }
-  const data = new Float32Array(WAVES * 4); cables.waves.forEach((v, i) => data.set([v.head, v.gain * (.75 + .25 * get("w_energy")), v.seed, v.side], i * 4)); gl.uniform4fv(at.wave, data); gl.uniform3fv(at.tone, tone); gl.uniform2f(at.rest, .3, cables.time); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const data = new Float32Array(WAVES * 4); cables.waves.forEach((v, i) => data.set([v.head, v.gain * (.75 + .25 * get("w_energy")), v.seed, v.side], i * 4)); gl.uniform4fv(at.wave, data); gl.uniform3fv(at.tone, tone); gl.uniform2f(at.rest, .34, cables.time); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 /** Without WebGL: the cables keep the colours of the style, painted once, and the whole of them brightens with the notes. */
 function plainCables(way, tone) {
   const c = $("#cables"), { body, way: far, W, H } = cables.plain, most = Math.max(0, ...cables.waves.map((v) => v.gain)); c.style.opacity = Math.min(1, .45 + .55 * most).toFixed(2); if (!tone || cables.look === cableStyles()) return; cables.look = cableStyles();
-  const w = W / 2, h = H / 2, x = c.getContext("2d"), out = x.createImageData(w * 2, h); c.width = w * 2; c.height = h; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = 4 * (2 * j * W + 2 * i), r = body[q] / 255, g = body[q + 1] / 255; if (g < .012) continue; const s = .5 + .5 * Math.sin(far[q] / 22 + far[q + 1]), a = s < .5 ? 0 : 3, f = s < .5 ? s * 2 : s * 2 - 1, m = .8 * (r * (.45 + 2.9 * r) + g * .62); for (const at of [i, 2 * w - 1 - i]) { const o = 4 * (j * w * 2 + at), b = a + (at < w ? 0 : 9); for (let k = 0; k < 3; k++) out.data[o + k] = 255 * (tone[b + k] * (1 - f) + tone[b + 3 + k] * f); out.data[o + 3] = 200 * (1 - Math.exp(-m * 1.5)); } } x.putImageData(out, 0, 0);
+  const w = W / 2, h = H / 2, x = c.getContext("2d"), out = x.createImageData(w * 2, h); c.width = w * 2; c.height = h; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = 4 * (2 * j * W + 2 * i), r = body[q] / 255, g = body[q + 1] / 255; if (g < .012) continue; const s = .5 + .5 * Math.sin(far[q] / 22 + far[q + 1]), a = s < .5 ? 0 : 3, f = s < .5 ? s * 2 : s * 2 - 1, m = .7 * (2.3 * r * r + .3 * r + .1 * g); for (const at of [i, 2 * w - 1 - i]) { const o = 4 * (j * w * 2 + at), b = a + (at < w ? 0 : 9); for (let k = 0; k < 3; k++) out.data[o + k] = 255 * (tone[b + k] * (1 - f) + tone[b + 3 + k] * f); out.data[o + 3] = 160 * (1 - Math.exp(-m * 1.6)); } } x.putImageData(out, 0, 0);
 }
