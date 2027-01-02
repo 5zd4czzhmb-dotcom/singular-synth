@@ -11,6 +11,7 @@ struct Make {
         float intensity = 0, complexity = 0, aggression = 0, organic = 0, clean = 0, variation = .4f;       // -1 to 1, variation from 0 to 1
         int type = -1;                                                   // of bass; -1: any
         unsigned seed = 1; int count = 4;
+        bool alone = false;                                              // the other half is not there: a typical one of the style, on the same note, stands in for it while the new sounds are heard
     };
     struct Result { std::string name[2], from; std::vector<std::pair<int, float>> values; Hearing::Score score; };      // name: of the kick, of the bass; empty when it did not change
     static std::vector<Result> of (const float* params, double bpm, const Wish&, SamplePtr kickSample = {}, SamplePtr bassSample = {}, std::function<bool()> going = {});

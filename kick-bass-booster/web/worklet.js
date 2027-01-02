@@ -3,7 +3,7 @@
 class KickBassCore {
   constructor(module, rate, post) {
     const imports = {}; for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0;
-    const x = this.x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); x.kb_prepare(rate); this.rate = rate; this.post = post; this.since = 0; this.size = x.kb_meter_count();
+    const x = this.x = new WebAssembly.Instance(module, imports).exports; x._initialize?.(); x.kb_only?.(/*LANE*/-1); x.kb_prepare(rate); this.rate = rate; this.post = post; this.since = 0; this.size = x.kb_meter_count();
   }
   message(m) {
     const x = this.x;

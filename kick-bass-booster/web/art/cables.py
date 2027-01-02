@@ -5,7 +5,7 @@ Needs Blender as a module (pip install bpy OpenEXR scikit-image). Usage: cables.
 Writes scene.webp (background, cables and skull) and flow.webp (lossless, for the light of cables.js): upper half  red: way from the skull along the cable, in pixels / 2   green: which cable
                                                                                                        lower half  red: relief of the cable   green: soft light around it   blue: how close to its middle"""
 import math, pathlib, random, sys
-here = pathlib.Path(__file__).parent; out = pathlib.Path(sys.argv[1]); title = sys.argv[2]; samples = int(sys.argv[3]) if len(sys.argv) > 3 else 48
+here = pathlib.Path(__file__).parent; out = pathlib.Path(sys.argv[1]); title = sys.argv[2]; samples = int(sys.argv[3]) if len(sys.argv) > 3 else 48; other = sys.argv[4] if len(sys.argv) > 4 else ""      # raptor: the cables of KICK BOOSTER. That skull is narrower, so they begin further in
 sys.argv = ["places.py", str(out)]; sys.path.insert(0, str(here))
 import bpy, numpy as np
 from mathutils import Vector
@@ -41,6 +41,7 @@ FAR = [
     (12, "bark", [(330, 486), (296, 520), (250, 508), (226, 470)]),
     (4, "line", [(306, 448), (280, 486), (242, 430), (214, 428)]),
 ]
+if other: NEAR = [(r, kind, [(654 - 5 * (k % 4), .62 * points[0][1] + 96 - 7 * (k % 3))] + points) for k, (r, kind, points) in enumerate(NEAR)]
 # the left edge of the skull, from the top to the chin, in the 470 x 556 pixels of its picture
 BONE_EDGE = [(235, 13), (220, 18), (200, 19), (182, 19), (170, 27), (158, 35), (145, 35), (132, 27), (122, 23), (112, 25), (103, 33), (93, 40), (87, 49), (85, 59), (77, 67), (69, 81), (63, 95), (56, 107), (51, 121), (47, 134), (48, 148), (51, 160), (45, 175), (39, 190), (37, 205), (33, 219), (32, 234), (41, 247), (46, 251), (43, 262), (46, 275), (57, 291), (63, 307), (69, 326), (77, 346), (86, 365), (93, 385), (101, 401), (119, 417), (133, 431), (147, 447), (159, 463), (171, 479), (183, 491), (199, 504), (220, 510), (235, 508)]
 at = lambda x, y, deep=0.: V((x / 100, deep, (H - y) / 100))
@@ -117,13 +118,14 @@ def finish():
     ground += np.array([.20, .018, .014], "f4") * (np.clip((x - 400) / 120, 0, 1) * np.clip((y - 200) / 330, 0, 1) * fog)[..., None]
     a = np.clip(lit[..., 3:], 0, 1); c = np.clip(lit[..., :3] / np.maximum(a, 1e-3), 0, None); c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); c = np.clip(c, 0, 1) ** (1 / 2.2); c = np.clip(c + .8 * (c - gaussian_filter(c, (1.4, 1.4, 0))), 0, 1)
     half = ground * (1 - a) + c * a; both = np.concatenate([half, half[:, ::-1]], 1)
+    tail = f"-{other}" if other else ""
     # the skull alone, every bone as it was: the hoses that hung around it and ended nowhere are left out
-    full = sheet.crop((437, 200, 907, 756)).resize((940, 1112), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2.2, 70, 2)); mask = Image.new("L", (1880, 2224), 0); ImageDraw.Draw(mask).polygon([(4 * q[0], 4 * q[1]) for q in BONE_EDGE] + [(4 * (469.5 - q[0]), 4 * q[1]) for q in BONE_EDGE[::-1]], fill=255); full.putalpha(mask.resize((940, 1112), Image.LANCZOS).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.8))); full.save(here / "skull.webp", quality=84, method=6)
-    both += np.random.default_rng(1).normal(0, .005, both.shape[:2])[..., None]; Image.fromarray((np.clip(both, 0, 1) * 255 + .5).astype("u1")).save(here / "scene.webp", quality=76, method=6)
+    if not other: full = sheet.crop((437, 200, 907, 756)).resize((940, 1112), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2.2, 70, 2)); mask = Image.new("L", (1880, 2224), 0); ImageDraw.Draw(mask).polygon([(4 * q[0], 4 * q[1]) for q in BONE_EDGE] + [(4 * (469.5 - q[0]), 4 * q[1]) for q in BONE_EDGE[::-1]], fill=255); full.putalpha(mask.resize((940, 1112), Image.LANCZOS).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.8))); full.save(here / "skull.webp", quality=84, method=6)
+    both += np.random.default_rng(1).normal(0, .005, both.shape[:2])[..., None]; Image.fromarray((np.clip(both, 0, 1) * 255 + .5).astype("u1")).save(here / f"scene{tail}.webp", quality=76, method=6)
     on = way[..., 2] > .5; lum = (c.mean(2) * on); lum = np.clip(lum / np.quantile(lum[on], .985), 0, 1); soft = gaussian_filter(on.astype("f4"), 4.5 * FINE); inside = np.clip(gaussian_filter(on.astype("f4"), 1.6 * FINE) * 2 - 1, 0, 1) * on
     from scipy.ndimage import distance_transform_edt
     i = distance_transform_edt(~on, return_distances=False, return_indices=True); d, n = way[..., 0][i[0], i[1]], way[..., 1][i[0], i[1]]; seen = soft > .012                 # the light around a cable belongs to the nearest one
-    top = np.stack([np.clip(d * 256, 0, 255) * seen, n * 64 * 4 * seen, 0 * d], 2); low = np.round(np.stack([lum, soft, inside], 2) * seen[..., None] * 31) * (255 / 31); Image.fromarray((np.concatenate([top, low]) + .5).clip(0, 255).astype("u1")).save(here / "flow.webp", lossless=True, quality=100, method=6)
+    top = np.stack([np.clip(d * 256, 0, 255) * seen, n * 64 * 4 * seen, 0 * d], 2); low = np.round(np.stack([lum, soft, inside], 2) * seen[..., None] * 31) * (255 / 31); Image.fromarray((np.concatenate([top, low]) + .5).clip(0, 255).astype("u1")).save(here / f"flow{tail}.webp", lossless=True, quality=100, method=6)
 
 
 if __name__ == "__main__":

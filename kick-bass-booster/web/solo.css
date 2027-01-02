@@ -1,0 +1,12 @@
+/* KICK BOOSTER and BASS BOOSTER: the same pages with one half. What belongs to the other half stays in the document, out of sight and out of reach, so that the code is the same for the three plugins */
+.only :is(.power,article .lock,.core>.pick,#fit,#mba,#gosmart,#pkind,#smart,canvas[data-draw=timeline],.spot,#scopeof,#pwith,#sqboth,#sqlanes,#fsound){display:none!important}
+.only-kick :is(article.bass,[data-page=bass],#bass,.strip-bass,#sqknobs1,#sqsound1,#ppreset1,#ptypeOf,#plook1,#ctype,.kickkey,[data-export=bass],[data-export=both],[data-choose=pair]){display:none!important}
+.only-bass :is(article.kick,[data-page=kick],#kick,.strip-kick,.strip-drums,#sqknobs0,#sqsound0,#ppreset0,#plook0,#pdrum,.kickkey,[data-export=kick],[data-export=both],[data-export=full],[data-choose=pair],#fills [data-param=d_level],#fills .drumsonly){display:none!important}
+.only-bass article.bass:not(.second){order:-1}.second h2{color:var(--dim)!important}.second #secondNote{font-size:13.5px;color:#c6b9ae;white-space:nowrap}.only-kick .second canvas{background:#0c090a}
+.only .trio .second .knob:first-child span{color:var(--dim)}.second .ends{margin-top:-4px}
+.only .quick{display:flex!important}.only:not(.easy) #egroove{display:none}.only .altar .row[data-see=none]{justify-content:space-between}.only .core .do{margin-left:auto}.only .core .do button{width:170px}
+.only:not(.phone):not(.easy) .altar .duo{flex:1;max-width:690px;justify-content:space-between}.only:not(.phone):not(.easy) .core{flex:none}
+.only:not(.phone) #ftype{grid-template-columns:repeat(5,1fr)}.only-bass:not(.phone) #ftype{grid-template-columns:repeat(4,1fr)}
+.only #scope{flex:1!important}.only:not(.phone) #mix .groups .strip-cross{flex:1 1 300px!important}
+.phone.only #main .second{order:4}.phone.only #main .duo .knob{flex:1 0 30%;display:flex;justify-items:center}.phone.only #main .duo .knob :is(span,b){align-self:center}.phone.only .core .do button{width:auto}
+.easy.only:not(.phone) .core{grid-template-columns:1fr auto;max-width:740px}.easy.only .quick{display:contents!important}.easy.only:not(.phone) #egroove{grid-column:1/3;height:50px}.easy.only:not(.phone) .core .do button{width:360px}.easy.only:not(.phone) .altar .row[data-see=none]{justify-content:space-around}

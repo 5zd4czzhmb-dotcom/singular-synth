@@ -25,25 +25,51 @@ void main(){
   if(ring<1.4)for(int i=0;i<30;i++){float n=float(i);if(n>6.+24.*wild)break;float life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.5)*2.6;vec2 at=vec2(235.+(hash(n+40.)-.5)*80.,380.)+vec2(sin(way)*220.,-cos(way)*170.)*life*(.5+hash(n+60.))*(.75+.5*wild)+vec2(0.,90.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
   gl_FragColor=vec4(min(col,1.)*a,a);
 }`;
+/** The raptor of KICK BOOSTER: two layers of one sculpture, the head and the lower jaw (art/raptor.py), and the light of the eyes and of the throat on each. `jaw` is in degrees. */
+const RAPTOR_PIXEL = `precision highp float;varying vec2 p;uniform sampler2D skull,beam;uniform float jaw,lift,tilt,glow,flash,ring,time,seed,wild;uniform vec3 light,tint;
+float hash(float n){return fract(sin(n*127.1+seed*3.7)*43758.5453);}
+float blob(vec2 v,vec2 c,vec2 r){v=(v-c)/r;return exp(-dot(v,v));}
+vec4 cell(sampler2D s,vec2 v,float n){vec2 k=v/vec2(470.,556.);return k.x<.002||k.x>.998||k.y<.002||k.y>.998?vec4(0.):texture2D(s,vec2((k.x+n)*.5,k.y));}
+vec4 bone(vec2 v,float n,float el,float tl){
+  vec4 t=cell(skull,v,n);vec2 b=cell(beam,v,n).rg;vec3 c=t.rgb*tint;float lum=dot(c,vec3(.3,.6,.1));
+  c+=(light+.02)*b.r*(.25+lum)*el+(light+vec3(0.,.07,.02))*b.g*(.2+lum)*tl;
+  return vec4(c,t.a);}
+void main(){
+  vec2 q=p*vec2(470.,556.),c=vec2(235.,250.),m=vec2(290.,330.),d=q-c;
+  d/=1.+.03*lift;float s=sin(tilt),k=cos(tilt);d=vec2(k*d.x+s*d.y,k*d.y-s*d.x);
+  float r=length(q-m),wave=exp(-pow((r-ring*460.)/28.,2.))*max(0.,1.-ring*1.3)*smoothstep(.04,.2,ring);d+=normalize(q-m+.01)*wave*-6.;
+  vec2 u=c+d,v=u-jaw*vec2(-.001705*u.x-.007099*u.y+1.858332,.004205*u.x+.016858*u.y-4.394276);
+  float power=.55+.9*wild,el=(.5+glow*2.2+flash*2.4)*power,tl=(.3+flash*1.9+glow*.5)*power;
+  vec4 head=bone(u,0.,el,tl),low=bone(v,1.,el,tl);
+  float dark=smoothstep(.22,.02,dot(head.rgb,vec3(.3,.6,.1)))*head.a,eye=blob(u,vec2(157.6,129.5),vec2(21.,27.)),core=blob(u,vec2(160.,131.),vec2(8.,10.));
+  head.rgb+=light*dark*eye*(.28+glow*.6+flash*.8)*power+mix(light,vec3(1.,.8,.5),.5)*dark*core*(.3+glow*.7+flash*.9)*power;
+  float a=head.a+low.a*(1.-head.a);vec3 col=(head.rgb*head.a+low.rgb*low.a*(1.-head.a))/max(a,.001);
+  col+=vec3(1.,.25,.2)*wave*.14;
+  if(ring<1.4)for(int i=0;i<30;i++){float n=float(i);if(n>6.+24.*wild)break;float life=ring*(.75+hash(n)*.7);if(life>0.&&life<1.){float way=(hash(n+20.)-.35)*2.4;vec2 at=vec2(320.+(hash(n+40.)-.5)*90.,350.)+vec2(sin(way)*230.,-cos(way)*150.)*life*(.5+hash(n+60.))*(.75+.5*wild)+vec2(0.,90.*life*life);float spark=exp(-dot(q-at,q-at)/(1.4+3.*hash(n+80.)))*(1.-life);col+=vec3(1.,.5,.22)*spark*1.6;a=max(a,spark);}}
+  gl_FragColor=vec4(min(col,1.)*a,a);
+}`, RAPTOR = ONLY === "kick", JAW = RAPTOR ? { rest: -10, open: 13.5, more: 2 } : { rest: -14, open: 32, more: 12 };
 const rex = { gl: null, hit: 0, bite: 0, hold: 0, held: 0, jaw: 0, lift: 0, lean: 1, last: [0, 0], struck: -1e9, look: "", own: 0, awake: false, count: 0, fine: 1.5, took: 16, drew: 0 };
 /** The page is seen first: without a graphics card, building the shader can hold it for many seconds. */
-function buildRex() { const go = () => setTimeout(() => requestAnimationFrame(() => setTimeout(wakeRex, 60)), 0); $("#rex img").decode().then(go, go); }
+function buildRex() {
+  const img = $("#rex img"), go = () => setTimeout(() => requestAnimationFrame(() => setTimeout(wakeRex, 60)), 0), load = (src) => { const i = new Image(); i.src = src; return i; };
+  rex.sheets = RAPTOR ? [load(img.dataset.move), load(img.dataset.light)] : [img]; Promise.all([img, ...rex.sheets].map((i) => i.decode())).then(go, go);
+}
 function wakeRex() {
   const img = $("#rex img"), c = $("#rex canvas"), gl = c.getContext("webgl", { alpha: true, antialias: false }); if (!gl) return;                        // without WebGL the picture itself moves, see drawRex
   const part = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); return s; };
   const make = () => {
-    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, REX_VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, REX_PIXEL)); gl.linkProgram(prog); const aside = gl.getExtension("KHR_parallel_shader_compile");
+    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, REX_VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, RAPTOR ? RAPTOR_PIXEL : REX_PIXEL)); gl.linkProgram(prog); const aside = gl.getExtension("KHR_parallel_shader_compile");
     const ready = () => { if (gl.isContextLost()) return; if (aside && !gl.getProgramParameter(prog, aside.COMPLETION_STATUS_KHR)) setTimeout(ready, 40); else if (gl.getProgramParameter(prog, gl.LINK_STATUS)) start(prog); }; ready();
   };
   const start = (prog) => {
     gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    rex.sheets.forEach((sheet, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }); if (RAPTOR) gl.uniform1i(gl.getUniformLocation(prog, "beam"), 1);
     rex.at = Object.fromEntries(["jaw", "lift", "tilt", "glow", "flash", "ring", "time", "seed", "wild", "light", "tint"].map((n) => [n, gl.getUniformLocation(prog, n)])); rex.gl = gl; rex.awake = true; img.style.opacity = 0;
   };
   c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); rex.gl = null; img.style.opacity = 1; }); c.addEventListener("webglcontextrestored", make); make();
 }
 /** A note starts: a kick opens the jaws wide and snaps them shut, a bass holds them half open as long as it sounds. */
-function rexNote(kick, force = 1) { rex.count++; rex.awake = true; cableNote(kick, force); const now = performance.now(); if (kick) { rex.hit = now; rex.bite = force; rex.lean = -rex.lean; } else { rex.struck = now; rex.held = now; rex.hold = Math.max(rex.hold, .55 * force); } }
+function rexNote(kick, force = 1) { if (ONLY === "bass" && !kick) { const now = performance.now(); rex.count++; rex.awake = true; cableNote(false, force); rex.hit = rex.struck = rex.held = now; rex.bite = .62 * force; rex.hold = Math.max(rex.hold, .34 * force); rex.lean = -rex.lean; return; } rex.count++; rex.awake = true; cableNote(kick, force); const now = performance.now(); if (kick) { rex.hit = now; rex.bite = force; rex.lean = -rex.lean; } else { rex.struck = now; rex.held = now; rex.hold = Math.max(rex.hold, .55 * force); } }
 /** Notes that do not come from this page are seen in the levels of the engine. */
 function rexMeters(kick, bass) {
   const now = performance.now(), was = rex.last; rex.last = [kick, bass]; if (now - rex.own < 140) return;
@@ -77,16 +103,17 @@ function drawRex(now) {
   // a machine without a graphics card gets fewer points, then the plain picture that moves: the sound and the rest of the window come first
   const step = now - rex.drew; rex.drew = now; if (step < 400) rex.took += (step - rex.took) * .15; if (rex.took > 45) { rex.took = 16; rex.fine /= 2; if (rex.fine < .5) { rex.gl = null; $("#rex canvas").hidden = true; $("#rex img").style.opacity = 1; return; } }
   const gl = rex.gl, c = gl.canvas, k = Math.min(rex.fine, (devicePixelRatio || 1) * scale), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", (32 + 12 * (wild - .5)) * rex.jaw * quiet - 14); u("lift", rex.lift * quiet); u("tilt", rex.lean * .014 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("wild", wild); { const m = moodNow(); gl.uniform3fv(rex.at.light, m.light); gl.uniform3fv(rex.at.tint, m.tint); } u("ring", quiet === 1 ? ring : 1.5); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.viewport(0, 0, W, H); const u = (n, v) => gl.uniform1f(rex.at[n], v); u("jaw", (JAW.open + JAW.more * (wild - .5)) * rex.jaw * quiet + JAW.rest); u("lift", rex.lift * quiet); u("tilt", rex.lean * .014 * rex.lift * quiet); u("glow", glow); u("flash", flash); u("wild", wild); { const m = moodNow(); gl.uniform3fv(rex.at.light, m.light); gl.uniform3fv(rex.at.tint, m.tint); } u("ring", quiet === 1 ? ring : 1.5); u("time", now / 1000); u("seed", rex.lean * (rex.count % 97)); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
 // ---------------------------------------------------------------- the keyboard of the main page
-const keyboard = { on: false, low: 24, down: new Map(), size: 0 };
-function keyDown(id, n) { if (keyboard.down.get(id) === n) return; keyUp(id); keyboard.down.set(id, n); post({ t: "on", n, v: 1 }); rex.own = performance.now(); rexNote(n >= KICK_KEY); for (const k of $$(`#keys [data-key="${n}"]`)) k.classList.add("down"); }
-function keyUp(id) { const n = keyboard.down.get(id); if (n === undefined) return; keyboard.down.delete(id); if (![...keyboard.down.values()].includes(n)) { for (const k of $$(`#keys [data-key="${n}"]`)) k.classList.remove("down"); if (n < KICK_KEY) post({ t: "off", n }); } if (n < KICK_KEY) rex.held = performance.now() - 80; }
+const isKick = (n) => ONLY ? ONLY === "kick" : n >= KICK_KEY, FIRST_KEY = ONLY === "kick" ? 48 : 24;      // one half alone has every key
+const keyboard = { on: false, low: ONLY === "kick" ? 60 : 24, down: new Map(), size: 0 };
+function keyDown(id, n) { if (keyboard.down.get(id) === n) return; keyUp(id); keyboard.down.set(id, n); post({ t: "on", n, v: 1 }); rex.own = performance.now(); rexNote(isKick(n)); for (const k of $$(`#keys [data-key="${n}"]`)) k.classList.add("down"); }
+function keyUp(id) { const n = keyboard.down.get(id); if (n === undefined) return; keyboard.down.delete(id); if (![...keyboard.down.values()].includes(n)) { for (const k of $$(`#keys [data-key="${n}"]`)) k.classList.remove("down"); if (!isKick(n)) post({ t: "off", n }); } if (!isKick(n)) rex.held = performance.now() - 80; }
 function showKeyboard() {
   const phone = document.body.classList.contains("phone"), size = phone ? 12 : 36, box = $("#keys"); $("#main").classList.toggle("keys", keyboard.on); $("#showkeys").setAttribute("aria-pressed", keyboard.on); $("#keyboard").hidden = !keyboard.on; $('[data-draw="sequencer"]').hidden = keyboard.on && !phone; $("#lower").hidden = $("#higher").hidden = !phone; if (!keyboard.on) return;
-  if (!phone) keyboard.low = 24; box.replaceChildren(); const white = [0, 2, 4, 5, 7, 9, 11], whites = size / 12 * 7;
+  if (!phone) keyboard.low = FIRST_KEY; box.replaceChildren(); const white = [0, 2, 4, 5, 7, 9, 11], whites = size / 12 * 7;
   for (let n = keyboard.low; n < keyboard.low + size; n++) { const o = n % 12, light = white.includes(o), at = Math.floor((n - keyboard.low) / 12) * 7 + white.filter((w) => w < o).length, k = el("button", light ? "white" : "black", o ? "" : noteName(n)); k.type = "button"; k.tabIndex = -1; k.dataset.key = n; k.setAttribute("aria-label", noteName(n)); const w = 100 / whites; k.style.left = `${light ? at * w : at * w - w * .3}%`; k.style.width = `${light ? w : w * .6}%`; box.append(k); }
   drawn = "";
 }
@@ -95,9 +122,9 @@ function buildKeyboard() {
   box.addEventListener("pointerdown", (e) => { const k = e.target.closest("[data-key]"); if (!k || e.button) return; e.preventDefault(); box.setPointerCapture(e.pointerId); keyDown(e.pointerId, +k.dataset.key); });
   box.addEventListener("pointermove", (e) => { if (!keyboard.down.has(e.pointerId)) return; const k = key(e); if (k) keyDown(e.pointerId, +k.dataset.key); });
   for (const t of ["pointerup", "pointercancel"]) box.addEventListener(t, (e) => keyUp(e.pointerId));
-  $("#showkeys").onclick = () => { keyboard.on = !keyboard.on; showKeyboard(); }; const by = (d) => { keyboard.low = Math.min(48, Math.max(12, keyboard.low + d)); showKeyboard(); }; $("#lower").onclick = () => by(-12); $("#higher").onclick = () => by(12);
+  $("#showkeys").onclick = () => { keyboard.on = !keyboard.on; showKeyboard(); }; const by = (d) => { keyboard.low = Math.min(ONLY ? 84 : 48, Math.max(12, keyboard.low + d)); showKeyboard(); }; $("#lower").onclick = () => by(-12); $("#higher").onclick = () => by(12);
   // the letters of the computer play too, by their place: A W S E D... from C2, the space bar is the kick. In the plugin the host keeps its own.
-  const LETTERS = "KeyA KeyW KeyS KeyE KeyD KeyF KeyT KeyG KeyY KeyH KeyU KeyJ KeyK KeyO KeyL".split(" "), noteOf = (e) => native || page !== "main" || !keyboard.on || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) ? -1 : e.code === "Space" ? KICK_KEY : LETTERS.includes(e.code) ? 24 + LETTERS.indexOf(e.code) : -1;
+  const LETTERS = "KeyA KeyW KeyS KeyE KeyD KeyF KeyT KeyG KeyY KeyH KeyU KeyJ KeyK KeyO KeyL".split(" "), noteOf = (e) => native || page !== "main" || !keyboard.on || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) ? -1 : e.code === "Space" && ONLY !== "bass" ? KICK_KEY : LETTERS.includes(e.code) ? (ONLY === "kick" ? 60 : 24) + LETTERS.indexOf(e.code) : -1;
   addEventListener("keydown", (e) => { const n = noteOf(e); if (n < 0) return; e.preventDefault(); if (!e.repeat) keyDown(e.code, n); }); addEventListener("keyup", (e) => { if (keyboard.down.has(e.code)) { e.preventDefault(); keyUp(e.code); } }); addEventListener("blur", () => { for (const id of [...keyboard.down.keys()]) keyUp(id); });
   keyboard.on = document.body.classList.contains("phone");       // on a phone it sits right under the skull
   showKeyboard();

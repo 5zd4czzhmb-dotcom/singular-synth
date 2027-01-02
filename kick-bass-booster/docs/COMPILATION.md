@@ -16,3 +16,10 @@ cmake --build build/plugin --config Release --target KickBassBooster_VST3 kbb_ho
 Sous Windows, ajouter `-DJUCE_WEBVIEW2_PACKAGE_LOCATION=<dossier>` avec le paquet NuGet Microsoft.Web.WebView2. La recette exacte est dans `.github/workflows/kick-bass-booster.yml`, qui compile et teste chaque envoi sur la branche `kick-bass-booster`.
 
 `build/core/kbb_render <dossier>` écrit les sons de départ en WAV.
+
+## KICK BOOSTER et BASS BOOSTER
+```bash
+mkdir -p build/kick && cp build/web/kbb.wasm build/kick/ && python3 web/build.py build/kick build/web/table.json kick
+cmake -B build/plugin-kick -S plugin -DCMAKE_BUILD_TYPE=Release -DKBB_PART=kick -DKBB_UI=$PWD/build/kick/plugin.html
+```
+De même avec `bass`. Recette exacte : `.github/workflows/kick-and-bass-boosters.yml`.

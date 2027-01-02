@@ -22,6 +22,14 @@ hôte (FL Studio) ──> plugin/Processor ──> core/Engine ──> Kick, Bas
 - `Engine` : voix, suréchantillonnage x4, partage du grave, limiteur.
 - Après `prepare()`, le moteur n'alloue rien, ne verrouille rien et ne touche à aucun fichier. Un test compte les allocations.
 
+## Une moitié seule (KICK BOOSTER, BASS BOOSTER)
+Trois plugins sortent des mêmes sources. `KBB_PART` (CMake : vide, `kick` ou `bass`) et le dernier argument de `web/build.py` choisissent lequel.
+- Moteur : `Engine::only` ne fait jouer qu'une piste, au clavier comme dans la boucle ; `renderLoop` et `Make` suivent.
+- `plugin/source/Part.h` : nom, dossiers, identifiants et release de chacun. **Ils ne changent jamais** : les projets et les mises à jour s'en servent. `part::owns` dit quels paramètres l'hôte voit ; `ownParam` dans `web/app.js` dit la même chose à la page.
+- Page : `solo()` dans `build.py` et `solo.css` cachent l'autre moitié, `ONLY` dans le code choisit les sons, les patterns, les fills et les textes. **Low Boost** remplace le partage du grave.
+- Presets : même format de fichier. D'une paire, chaque plugin garde sa moitié. À la première ouverture, `Library::welcome` copie les presets enregistrés dans KICK BASS BOOSTER.
+- Raptor : sculpté et rendu par `web/art/raptor.py` (Blender), deux images, la tête et la mâchoire, et leurs lumières ; `cables.py ... raptor` fait les câbles qui vont avec, `title.py` les titres.
+
 ## Partage du grave
 Sous **Crossover**, la basse s'efface pendant que le kick sonne, et **Booster** relève le grave de l'ensemble (jusqu'à 6 dB, en douceur). **Phase** tourne la phase du grave de la basse, de 0 à 180° à 50 Hz.
 

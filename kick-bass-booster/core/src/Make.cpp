@@ -49,7 +49,13 @@ float distance (const Hearing& a, const Hearing& b, bool kick, bool bass) {     
 } // namespace
 
 std::vector<Make::Result> Make::of (const float* params, double bpm, const Wish& w, SamplePtr ks, SamplePtr bs, std::function<bool()> going) {
-    auto here = clean (params); if (here[G_GROOVE] < 1) here[G_GROOVE] = 2; const auto& style = styleNamed (w.style); const Hearing now = Hearing::of (here.data(), bpm, {}, ks, bs); if (! w.kick && ! w.bass) return {};
+    auto here = clean (params); if (here[G_GROOVE] < 1) here[G_GROOVE] = 2; const auto& style = styleNamed (w.style);
+    if (w.alone && w.kick != w.bass) {
+        int k = 0; while (k < 11 && starters()[(size_t) k].style != style.id) ++k; const auto typical = starterValues (k); const float note = here[B_ROOT] + here[B_PITCH] + here[B_FINE] / 100;
+        for (int i = w.kick ? B_TYPE : K_START; i <= (w.kick ? B_LEVEL : K_LEVEL); ++i) here[(size_t) i] = typical[(size_t) i];
+        if (w.kick) { here[B_PITCH] = here[B_FINE] = 0; here[B_ROOT] = sanitise (B_ROOT, std::round (69 + 12 * std::log2 (here[K_END] / 440))); } else { float hz = noteToHz (note); while (hz > 66) hz /= 2; while (hz < 33) hz *= 2; here[K_END] = sanitise (K_END, hz); } here[X_PHASE] = 0;
+    }
+    const Hearing now = Hearing::of (here.data(), bpm, {}, ks, bs); if (! w.kick && ! w.bass) return {};
     const int tries = std::clamp (w.count * 4, 8, 24); std::vector<Try> all ((size_t) tries); const std::array<std::vector<Range>, 2> spans { ranges (w.wild ? std::string_view {} : style.id, true), ranges (w.wild ? std::string_view {} : style.id, false) }; std::atomic<int> next { 0 }; std::atomic<bool> stop { false };
     const auto make = [&] (int number) {
         auto& t = all[(size_t) number]; std::mt19937 dice (w.seed * 7919u + (unsigned) number * 104729u); const auto chance = [&] { return (float) (dice() % 100000) / 100000.f; }; const auto bell = [&] { return chance() + chance() + chance() - 1.5f; }; t.v = here; auto& v = t.v; const float reach = std::clamp (w.variation, 0.f, 1.f);
@@ -72,10 +78,10 @@ std::vector<Make::Result> Make::of (const float* params, double bpm, const Wish&
         if (w.bass) { push (v, w.aggression, { { B_DRIVE, .2f }, { B_AGGR, .3f }, { B_FDRIVE, .25f }, { B_RES, .08f } }); push (v, w.organic, { { B_ORGANIC, .4f }, { B_MOVE, .2f }, { B_WARM, .15f } }); push (v, w.complexity, { { B_FM, .2f }, { B_RES, .12f }, { B_FENV, .08f }, { B_MOVE, .2f } }); push (v, w.intensity, { { B_PUNCH, .35f }, { B_FENV, .06f }, { B_BODY, .15f } }); if (w.complexity > .4f && chance() < w.complexity) { v[B_FLFO] = .4f + 1.4f * chance() * w.complexity; v[B_FSYNC] = (float) (4 + (int) (dice() % 5)); v[B_FSHAPE] = (float) (dice() % 3); } }
         if (w.clean != 0) for (int i : { K_DRIVE, K_SAT, K_CLIP, K_FOLD, K_AGGR, B_DRIVE, B_SAT, B_CLIP, B_FOLD, B_CRUSH, B_MULTI, B_AGGR, B_FDRIVE }) if (Scene::ofKick (i) ? w.kick : w.bass) v[(size_t) i] = sanitise (i, v[(size_t) i] * (1 - .8f * w.clean));
         // the pair has to work: one note, a kick that leaves room at this tempo, balance, phase
-        if (w.kick) { float hz = noteToHz (v[B_ROOT] + v[B_PITCH] + v[B_FINE] / 100); while (hz > 66) hz /= 2; while (hz < 33) hz *= 2; v[K_END] = sanitise (K_END, hz); const float most = std::min (style.length.high, 60000 / (float) bpm * (v[G_GROOVE] == 1 ? .56f : .42f)); if (const float l = v[K_TAIL] + v[K_RELEASE]; l > most) { v[K_TAIL] *= most / l; v[K_RELEASE] *= most / l; v[K_DECAY] *= most / l; } v[K_SWEEP] = std::min (v[K_SWEEP], .55f * (v[K_TAIL] + v[K_RELEASE])); }
+        if (w.kick) { float hz = w.alone ? here[K_END] : noteToHz (v[B_ROOT] + v[B_PITCH] + v[B_FINE] / 100); while (hz > 66) hz /= 2; while (hz < 33) hz *= 2; v[K_END] = sanitise (K_END, hz); const float most = std::min (style.length.high, 60000 / (float) bpm * (v[G_GROOVE] == 1 ? .56f : .42f)); if (const float l = v[K_TAIL] + v[K_RELEASE]; l > most) { v[K_TAIL] *= most / l; v[K_RELEASE] *= most / l; v[K_DECAY] *= most / l; } v[K_SWEEP] = std::min (v[K_SWEEP], .55f * (v[K_TAIL] + v[K_RELEASE])); }
         Ear ear ({}, v, bpm, ks, bs); auto h = hear (ear); if (h.kick.rms < -60 || h.bass.rms < -60) return;
         const float wanted = .5f * (style.lead.low + style.lead.high), by = h.lead - wanted; auto x = ear.v; if (w.kick && w.bass) { const float down = h.peak + 1.2f; x[K_LEVEL] -= std::max (0.f, by) + std::max (-6.f, down); x[B_LEVEL] += std::min (0.f, by) - std::max (-6.f, down); } else if (w.kick) x[K_LEVEL] -= by; else x[B_LEVEL] += by;
-        if (h.shared > .03f) { const auto ways = phases (ear); if (ways[0].gain > h.together + .5f) { x[X_PHASE] = ways[0].degrees; if (ways[0].flip) { const int flip = w.bass ? B_POLARITY : K_POLARITY; x[(size_t) flip] = 1 - x[(size_t) flip]; } } }
+        if (! w.alone && h.shared > .03f) { const auto ways = phases (ear); if (ways[0].gain > h.together + .5f) { x[X_PHASE] = ways[0].degrees; if (ways[0].flip) { const int flip = w.bass ? B_POLARITY : K_POLARITY; x[(size_t) flip] = 1 - x[(size_t) flip]; } } }
         for (int i : { K_LEVEL, B_LEVEL }) x[(size_t) i] = sanitise (i, x[(size_t) i]); ear = ear.with (x); h = hear (ear);
         if (h.bassLeft > -18 && w.bass) { x[B_RELEASE] = std::max (4.f, x[B_RELEASE] * .4f); ear = ear.with (x); h = hear (ear); }
         if (h.peak > -.8f) { const float down = h.peak + 1.2f; if (w.kick) x[K_LEVEL] -= down; if (w.bass) x[B_LEVEL] -= down; ear = ear.with (x); h = hear (ear); }

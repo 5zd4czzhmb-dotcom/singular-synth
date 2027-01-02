@@ -82,7 +82,7 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Host }
-          $version = [regex]::Match((Get-Content plugin\CMakeLists.txt -Raw), 'KickBassBooster VERSION ([0-9.]+)').Groups[1].Value
+          $version = [regex]::Match((Get-Content plugin\CMakeLists.txt -Raw), 'KBB_VERSION ([0-9.]+)').Groups[1].Value
           & $iscc "/DAppVersion=$version" "/DBundle=$PWD\out" "/DOut=$PWD" plugin\installer\windows.iss; if ($LASTEXITCODE) { exit 1 }
           $vst = "$env:CommonProgramFiles\VST3\KICK BASS BOOSTER.vst3"; $bin = "$vst\Contents\x86_64-win"; $dll = "$bin\KICK BASS BOOSTER.vst3"; $want = (Get-FileHash "out\KICK BASS BOOSTER.vst3\Contents\x86_64-win\KICK BASS BOOSTER.vst3").Hash
           function Setup { $p = Start-Process .\KICK-BASS-BOOSTER-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "setup returned $($p.ExitCode)" }; if ((Get-FileHash $dll).Hash -ne $want) { throw "the plugin in place is not the new one" } }

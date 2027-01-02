@@ -15,6 +15,8 @@ struct TracedWeb : juce::WebBrowserComponent {
     bool pageLoadHadNetworkError (const String& why) override { say ("error " + why); return true; }
 };
 #endif
+/** Whether a sample of this slot is of use here: 0 the kick, 1 the bass. */
+static bool ours (int slot) { return slot >= 0 && slot < 2 && (! part::alone || slot == part::lane); }
 static constexpr int kWidth = 1344, kHeight = 896;
 static var object (std::initializer_list<std::pair<const char*, var>> l) { auto* o = new juce::DynamicObject(); for (auto& [k, v] : l) o->setProperty (k, v); return var (o); }
 
@@ -28,7 +30,7 @@ KbbEditor::KbbEditor (KbbProcessor& p) : AudioProcessorEditor (p), processor (p)
        #if JUCE_WINDOWS
         .withBackend (Web::Options::Backend::webview2)
        #endif
-        .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (data.getChildFile ("KICK BASS BOOSTER").getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (juce::Colour (0xff080607)))
+        .withWinWebView2Options (Web::Options::WinWebView2().withUserDataFolder (data.getChildFile (KBB_NAME).getChildFile ("WebView")).withStatusBarDisabled().withBackgroundColour (juce::Colour (0xff080607)))
         .withNativeIntegrationEnabled().withKeepPageLoadedWhenBrowserIsHidden().withEventListener ("msg", [this] (var v) { receive (v); })
         .withResourceProvider ([] (const String& path) -> std::optional<Web::Resource> { if (path != "/" && path != "/index.html") return std::nullopt; const auto* d = reinterpret_cast<const std::byte*> (BinaryData::plugin_html); return Web::Resource { { d, d + BinaryData::plugin_htmlSize }, "text/html; charset=utf-8" }; });
     if (Web::areOptionsSupported (options)) { 
@@ -60,7 +62,7 @@ void KbbEditor::resized() {
 }
 void KbbEditor::paint (juce::Graphics& g) {
     g.fillAll (juce::Colour (0xff080607)); if (! help.isVisible()) return; g.setColour (juce::Colour (0xffe9dfcd)); g.setFont (juce::FontOptions (18.f));
-    g.drawFittedText ("KICK BASS BOOSTER is playing, but its interface needs the free Microsoft Edge WebView2 component.\nInstall it, then reopen this window.", getLocalBounds().withSizeKeepingCentre (getWidth() - 60, 80), juce::Justification::centred, 3);
+    g.drawFittedText (KBB_NAME " is playing, but its interface needs the free Microsoft Edge WebView2 component.\nInstall it, then reopen this window.", getLocalBounds().withSizeKeepingCentre (getWidth() - 60, 80), juce::Justification::centred, 3);
 }
 void KbbEditor::send (const var& v) {
    #if JUCE_WEB_BROWSER
@@ -97,7 +99,7 @@ void KbbEditor::receive (const var& m) {
             if (! still()) return; const auto& style = styleNamed (m["style"].toString().toStdString()); std::string text;
             if (t == "hear") text = toJson (Hearing::of (heard.data(), bpm, loop, kick, bass), style);
             else if (t == "smart") text = Smart::of (heard.data(), bpm, style, loop, kick, bass, still).json();
-            else if (t == "make") { const auto w = m["wish"]; Make::Wish x; x.style = style.id; x.kick = w["kick"]; x.bass = w["bass"]; x.near = w["near"]; x.wild = w["wild"]; const auto number = [&w] (const char* n) { return (float) (double) w[n]; }; x.intensity = number ("intensity"); x.complexity = number ("complexity"); x.aggression = number ("aggression"); x.organic = number ("organic"); x.clean = number ("clean"); x.variation = number ("variation"); x.type = w["type"]; x.seed = (unsigned) (int) w["seed"]; x.count = juce::jlimit (1, 6, (int) w["count"]); text = Make::json (Make::of (raw.data(), bpm, x, kick, bass, still)); }
+            else if (t == "make") { const auto w = m["wish"]; Make::Wish x; x.style = style.id; x.kick = w["kick"]; x.bass = w["bass"]; x.alone = part::alone; x.near = w["near"]; x.wild = w["wild"]; const auto number = [&w] (const char* n) { return (float) (double) w[n]; }; x.intensity = number ("intensity"); x.complexity = number ("complexity"); x.aggression = number ("aggression"); x.organic = number ("organic"); x.clean = number ("clean"); x.variation = number ("variation"); x.type = w["type"]; x.seed = (unsigned) (int) w["seed"]; x.count = juce::jlimit (1, 6, (int) w["count"]); text = Make::json (Make::of (raw.data(), bpm, x, kick, bass, still)); }
             else {
                 std::vector<std::vector<std::pair<int, float>>> list; if (const auto* a = m["sounds"].getArray()) for (auto& s : *a) { std::vector<std::pair<int, float>> one; for (int i = 0; i + 1 < s.size(); i += 2) one.push_back ({ (int) s[i], (float) (double) s[i + 1] }); list.push_back (std::move (one)); }
                 text = "["; for (const auto& s : scoreAgainst (heard.data(), m["kicks"], list, bpm, style)) { text += text.size() > 1 ? ",[" : "["; text += std::to_string (s.total); for (float p : s.parts) text += "," + std::to_string (p); text += "]"; } text += "]";
@@ -120,7 +122,7 @@ void KbbEditor::receive (const var& m) {
     else if (t == "favourite") { library.favourite (m["id"].toString(), m["on"]); sendLibrary(); }
     else if (t == "used") { library.used (m["id"].toString()); sendLibrary(); }
     else if (t == "preset-sounds") {                            // the samples that come with a preset of the player's
-        const auto p = library.read (m["id"].toString()); for (int k = 0; k < 2; ++k) if (p["samples"][k]["audio"].toString().isNotEmpty()) processor.samples.put (k, p["samples"][k]);
+        const auto p = library.read (m["id"].toString()); for (int k = 0; k < 2; ++k) if (ours (k) && p["samples"][k]["audio"].toString().isNotEmpty()) processor.samples.put (k, p["samples"][k]);
         send (object ({ { "t", "samples" }, { "samples", juce::Array<var> { processor.samples.describe (0), processor.samples.describe (1) } } }));
     }
     else if (t == "preset-export") {
@@ -137,11 +139,11 @@ void KbbEditor::receive (const var& m) {
     }
     else if (t == "export") exportLoop (juce::jlimit (0, 3, (int) m["what"]));
     else if (t == "import") {
-        const int slot = m["slot"]; if (slot < 0 || slot > 1) return;
+        const int slot = m["slot"]; if (! ours (slot)) return;
         chooser = std::make_unique<juce::FileChooser> (slot == 0 ? "Import a kick" : "Import a bass", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, slot] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) processor.samples.loadFile (slot, c.getResult()); });
     }
-    else if (t == "file") { const int slot = m["slot"]; juce::MemoryOutputStream d; if ((slot == 0 || slot == 1) && juce::Base64::convertFromBase64 (d, m["data"].toString())) processor.samples.loadMemory (slot, d.getMemoryBlock(), m["name"].toString().substring (0, 120)); }
+    else if (t == "file") { const int slot = m["slot"]; juce::MemoryOutputStream d; if (ours (slot) && juce::Base64::convertFromBase64 (d, m["data"].toString())) processor.samples.loadMemory (slot, d.getMemoryBlock(), m["name"].toString().substring (0, 120)); }
     else if (t == "remove") { const int slot = m["slot"]; if (slot == 0 || slot == 1) processor.samples.clear (slot); }
     else if (t == "menu") {                                     // the host's own menu: in FL Studio, "Link to controller", "Create automation clip"...
         const int i = m["i"]; const auto* h = processor.hostParameter (i); if (h == nullptr) return; std::unique_ptr<juce::HostProvidedContextMenu> menu;
@@ -160,7 +162,7 @@ void KbbEditor::sendLibrary() { librarySeen = library.changed(); send (object ({
 void KbbEditor::auditionPreset (const var& m) {
     processor.endAudition(); const auto* a = m["state"].getArray(); if (a == nullptr || a->size() != P_COUNT) return;
     KbbProcessor::Values v; for (int i = 0; i < P_COUNT; ++i) v[(size_t) i] = (float) (double) a->getReference (i); processor.audition (v); processor.tryPattern ((int) v[G_SLOT], m["pattern"]);
-    if (const auto id = m["id"].toString(); id.isNotEmpty()) { const auto p = library.read (id); for (int k = 0; k < 2; ++k) processor.samples.audition (k, p["samples"][k]); }
+    if (const auto id = m["id"].toString(); id.isNotEmpty()) { const auto p = library.read (id); for (int k = 0; k < 2; ++k) if (ours (k)) processor.samples.audition (k, p["samples"][k]); }
 }
 void KbbEditor::exportLoop (int what) {
     if (processor.value (G_GROOVE) == 0) { send (object ({ { "t", "error" }, { "text", "Choose a pattern first" } })); return; }

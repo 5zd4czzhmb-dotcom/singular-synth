@@ -2,6 +2,8 @@
 
 Instrument VST3 pour la Psytrance : le kick et la basse dans un seul plugin, accordés l'un à l'autre. Windows et macOS, FL Studio et autres hôtes VST3.
 
+Les mêmes sources font aussi deux plugins séparés, **KICK BOOSTER** (le kick seul, crâne de raptor) et **BASS BOOSTER** (la basse seule, crâne de T-Rex) : voir « Une moitié seule » dans [Architecture](docs/ARCHITECTURE.md).
+
 | Dossier | Contenu |
 |---|---|
 | `core/` | Le moteur audio, en C++20 sans dépendance, et ses tests |
