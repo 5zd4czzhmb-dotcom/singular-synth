@@ -54,6 +54,8 @@ jobs:
         run: |
           # 1. the way the plugin does it from 4.0.3 on: its own code, with the installed file loaded in this very program
           foreach ($l in cmd /c "`"$(& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath)\VC\Auxiliary\Build\vcvars64.bat`" >nul && set") { $k, $v = $l -split '=', 2; if ($v) { Set-Item "env:$k" $v } }
+          New-Item -ItemType Directory -Force web\dist-single | Out-Null; Set-Content web\dist-single\index.html "<html></html>"   # the page is not part of this test
+          nuget install Microsoft.Web.WebView2 -Version 1.0.1901.177 -OutputDirectory packages | Out-Null
           cmake -B b -S plugin -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$PWD\packages" | Select-Object -Last 3 | Out-Host
           cmake --build b --target singular_win_install_test | Select-Object -Last 3 | Out-Host; if ($LASTEXITCODE) { exit 1 }
           $vst = "$env:CommonProgramFiles\VST3\SINGULAR.vst3"; $dll = "$vst\Contents\x86_64-win\SINGULAR.vst3"; $new = (Get-FileHash bundle\SINGULAR.vst3\Contents\x86_64-win\SINGULAR.vst3).Hash; $want = (Get-ChildItem bundle\SINGULAR.vst3 -Recurse -File -Force).Count
