@@ -11,11 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.16.0
-      RUN: 53189460532
+      VERSION: 0.18.0
+      RUN: 53253394124
       MAC: ""   # empty: RUN also holds the Mac plugin. A version: the Mac plugin of the release stays that one, under its own name, so no Mac is offered it as new
-      MACRUN: 53191436688   # a kick-bass-booster-mac run and MACOS its kind of machine, when the Mac plugin was built apart
-      MACOS: macos-26-intel
+      MACRUN: ""   # a kick-bass-booster-mac run and MACOS its kind of machine, when the Mac plugin was built apart
+      MACOS: ""
     steps:
       - run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n KICK-BASS-BOOSTER-Windows -D in; gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n window-Windows -D in; mv in/window.png in/window-Windows.png;
