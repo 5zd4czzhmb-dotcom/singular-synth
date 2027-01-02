@@ -1,22 +1,21 @@
 name: probe-header
 on: { push: { branches: [probe-header] } }
 concurrency: { group: probe, cancel-in-progress: true }
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  update:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: cd web && npm ci --no-audit --no-fund && npm run build:single
-      - run: clang -fobjc-arc -undefined dynamic_lookup -framework Cocoa -framework WebKit probe/probe.m -o probe/run
+        with: { ref: v3.3.1 }
       - run: |
-          mkdir -p out; P="$PWD/web/dist-single/index.html"
-          shot() { echo "== $1"; probe/run "$P" out/$1.png direct "js:$2" & p=$!; ( sleep 80; kill $p 2>/dev/null ) & wait $p || true; sleep 5; }
-          shot mod "document.querySelectorAll('.tabs button')[2].click()"
-          shot squint "document.querySelector('[data-note=\\\"40\\\"]').click();setInterval(()=>{dispatchEvent(new KeyboardEvent('keyup',{key:'a',code:'KeyA',bubbles:true}));setTimeout(()=>dispatchEvent(new KeyboardEvent('keydown',{key:'a',code:'KeyA',bubbles:true})),150)},2900)"
-          ls -l out
+          mkdir -p web/dist-single; echo "<html></html>" > web/dist-single/index.html
+          sed -i '' 's/JucePlugin_VersionString="0.0.1"/JucePlugin_VersionString="3.3.1"/' plugin/CMakeLists.txt
+          cmake -B build -S plugin -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release --parallel 4 --target singular_install_test
       - run: |
-          cd out; git init -q; git checkout -q -b probe-pictures-${{ matrix.os }}; git add .; git -c user.name=probe -c user.email=noreply@github.com commit -qm "Pictures [skip ci]"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-pictures-${{ matrix.os }}
+          curl -fsSLo old.zip https://github.com/5zd4czzhmb-dotcom/singular-synth/releases/download/v3.3.1/SINGULAR-macOS.zip; mkdir plug; ditto -x -k old.zip plug
+          T=$(find build -name "singular_install_test*" -type f -perm -u+x | head -1); M="$HOME/Library/Application Support/SINGULAR"; mkdir -p "$M"
+          echo "== this morning's answer (3.3.1) is still remembered"; curl -fsSL https://api.github.com/repos/5zd4czzhmb-dotcom/singular-synth/releases/tags/v3.3.1 -H "Authorization: Bearer ${{ github.token }}" > "$M/last-update-check"
+          ( sleep 20; pkill -f singular_install_test ) & "$T" live "$PWD/plug/SINGULAR.vst3" || echo "nothing announced within 20 seconds"
+          echo "== after deleting it"; rm -f "$M/last-update-check"; "$T" live "$PWD/plug/SINGULAR.vst3"
