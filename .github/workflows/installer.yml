@@ -63,8 +63,8 @@ jobs:
           if ((Get-FileHash $dll).Hash -ne $new) { throw "not the new file" }; if ((Get-ChildItem $vst -Recurse -File -Force).Count -ne $want) { throw "something left in the plugin's folder" }
           # 2. the way the versions before 4.0.3 do it: the installer started without options while the plugin is in use, and nobody clicks
           $p = Start-Process old\SINGULAR-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait; if ($p.ExitCode) { throw "old setup returned $($p.ExitCode)" }
-          $load = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"kernel32\", CharSet=CharSet.Unicode)] public static extern System.IntPtr LoadLibrary(string f);'; if ([W.K]::LoadLibrary('$dll') -eq 0) { exit 9 }; Set-Content loaded.txt x; Start-Sleep 90"
-          Set-Content hold.ps1 $load.Replace('\"', '"'); $h = Start-Process pwsh "-File hold.ps1" -PassThru; for ($i = 0; $i -lt 30 -and !(Test-Path loaded.txt); $i++) { Start-Sleep 1 }; if (!(Test-Path loaded.txt)) { throw "the plugin could not be held open" }
+          $load = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(`"kernel32`", CharSet=CharSet.Unicode)] public static extern System.IntPtr LoadLibrary(string f);'; if ([W.K]::LoadLibrary('$dll') -eq 0) { exit 9 }; Set-Content loaded.txt x; Start-Sleep 90"
+          Set-Content hold.ps1 $load; $h = Start-Process pwsh "-File hold.ps1" -PassThru; for ($i = 0; $i -lt 30 -and !(Test-Path loaded.txt); $i++) { Start-Sleep 1 }; if (!(Test-Path loaded.txt)) { throw "the plugin could not be held open" }
           $p = Start-Process .\SINGULAR-Setup.exe -PassThru
           for ($i = 0; $i -lt 40 -and (Get-FileHash $dll -ErrorAction SilentlyContinue).Hash -ne $new; $i++) { Start-Sleep 1 }
           Start-Sleep 3; Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table | Out-Host
